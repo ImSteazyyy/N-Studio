@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget colours: light values of lib/app/design_tokens.dart (card, raised, text, text2). -->
+<resources>
+    <color name="widget_surface">#FCFCFC</color>
+    <color name="widget_chip">#E9E9E9</color>
+    <color name="widget_text">#1C1C1C</color>
+    <color name="widget_text2">#484848</color>
+    <color name="widget_preview">#E9E9E9</color>
+</resources>

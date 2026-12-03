@@ -11,7 +11,6 @@ import 'package:icon_formatter/app/storage.dart';
 import 'package:icon_formatter/l10n/strings.dart';
 import 'package:icon_formatter/screens/settings_screen.dart';
 import 'package:icon_formatter/screens/setup_screen.dart';
-import 'package:icon_formatter/widgets/coach_hint.dart';
 import 'package:icon_formatter/widgets/tour2_visibility.dart';
 
 // Settings > Processing, the first-run hints and the tour's last page.
@@ -85,25 +84,15 @@ void main() {
               find.byKey(const ValueKey('processing-fine-tune')),
               findsOneWidget,
             );
-            // engine details are collapsed by default
+            // the engine details are developer-only: not shown in normal mode
             expect(
               find.byKey(const ValueKey('processing-advanced')),
-              findsOneWidget,
+              findsNothing,
             );
+            expect(find.textContaining('remove.bg'), findsNothing);
             expect(
               find.byKey(const ValueKey('processors-choice')),
               findsNothing,
-            );
-            await tester.ensureVisible(
-              find.byKey(const ValueKey("collapsible-header")),
-            );
-            await tester.pump();
-            await tester.pump();
-            await tester.tap(find.byKey(const ValueKey("collapsible-header")));
-            await tester.pump(const Duration(milliseconds: 400));
-            expect(
-              find.byKey(const ValueKey('processors-choice')),
-              findsOneWidget,
             );
             expect(tester.takeException(), isNull);
           },
@@ -111,36 +100,45 @@ void main() {
       }
     }
 
-    testWidgets('processors choice is stored in the settings', (tester) async {
+    testWidgets('processing has no processor, cut-out or size controls', (
+      tester,
+    ) async {
       setView(tester);
       final st = AppState.I;
       await tester.pumpWidget(
         wrap(SettingsScreen(initial: SettingsCat.processing)),
       );
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.ensureVisible(
-        find.byKey(const ValueKey("collapsible-header")),
-      );
-      await tester.pump();
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey("collapsible-header")));
-      await tester.pump(const Duration(milliseconds: 400));
-      final cores = Platform.numberOfProcessors;
-      await tester.ensureVisible(find.text(S.ux1a2ProcTutti));
-      await tester.pump();
-      await tester.tap(find.text(S.ux1a2ProcTutti));
-      await tester.pump();
-      expect(st.threads, cores);
-      await tester.ensureVisible(find.text(S.ux1a2ProcPochi));
-      await tester.pump();
-      await tester.tap(find.text(S.ux1a2ProcPochi));
-      await tester.pump();
-      expect(st.threads, cores >= 2 ? cores ~/ 2 : 1);
-      await tester.ensureVisible(find.text(S.ux1a2ProcAuto));
-      await tester.pump();
-      await tester.tap(find.text(S.ux1a2ProcAuto));
-      await tester.pump();
+      expect(find.byKey(const ValueKey('processors-choice')), findsNothing);
+      // the worker count is automatic whatever was saved
       expect(st.threads, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('developer mode shows the advanced engine details', (
+      tester,
+    ) async {
+      setView(tester);
+      AppState.I.developerMode = true;
+      addTearDown(() => AppState.I.developerMode = false);
+      await tester.pumpWidget(
+        wrap(SettingsScreen(initial: SettingsCat.processing)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('processing-advanced')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Extras is a bottom tab now, not a Settings row', (
+      tester,
+    ) async {
+      setView(tester);
+      await tester.pumpWidget(wrap(const SettingsScreen()));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('cat-extras')), findsNothing);
+      // the other rows stay where they were
+      expect(find.byKey(const ValueKey('cat-export')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     test('built-in preset names are localised, user names are kept', () {
@@ -158,126 +156,22 @@ void main() {
     });
   });
 
-  group('first-run hints', () {
-    testWidgets(
-      'shown once, dismissed for good, hidden while the tour is open',
-      (tester) async {
-        setView(tester);
-        final st = AppState.I;
-        st.seenGuides.remove('coach-studio');
-        await tester.pumpWidget(
-          wrap(
-            CoachHintLayer(tabId: 'studio', bottom: 0, child: const SizedBox()),
-          ),
-        );
-        await tester.pump();
-        expect(find.text(S.ux1a2CoachStudio), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('coach-ok-studio')));
-        await tester.pump();
-        expect(find.text(S.ux1a2CoachStudio), findsNothing);
-        expect(st.seenGuides, contains('coach-studio'));
-        // a new start: already seen, nothing shown
-        await tester.pumpWidget(
-          wrap(
-            CoachHintLayer(tabId: 'studio', bottom: 0, child: const SizedBox()),
-          ),
-        );
-        await tester.pump();
-        expect(find.text(S.ux1a2CoachStudio), findsNothing);
-        // the tour owns the screen: no hint for a section not seen yet
-        st.seenGuides.remove('coach-builder');
-        tourOpen.value = true;
-        await tester.pumpWidget(
-          wrap(
-            CoachHintLayer(
-              tabId: 'builder',
-              bottom: 0,
-              child: const SizedBox(),
-            ),
-          ),
-        );
-        await tester.pump();
-        expect(find.text(S.ux1a2CoachPack), findsNothing);
-        tourOpen.value = false;
-        await tester.pump();
-        expect(find.text(S.ux1a2CoachPack), findsOneWidget);
-        st.seenGuides.remove('coach-builder');
-      },
-    );
-
-    for (final scale in const [1.0, 1.3]) {
-      for (final light in const [true, false]) {
-        testWidgets('hint fits at $scale, ${light ? 'light' : 'dark'}', (
-          tester,
-        ) async {
-          setView(tester, size: const Size(360, 640));
-          AppState.I.appearance.themeChoice = light
-              ? ThemeChoice.light
-              : ThemeChoice.dark;
-          AppState.I.appearance.syncLight();
-          AppState.I.seenGuides.remove('coach-apps');
-          await tester.pumpWidget(
-            wrap(
-              CoachHintLayer(
-                tabId: 'apps',
-                bottom: 90,
-                child: const SizedBox(),
-              ),
-              scale: scale,
-            ),
-          );
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-          expect(find.text(S.ux1a2CoachApps), findsOneWidget);
-          final rect = tester.getRect(
-            find.byKey(const ValueKey('coach-card-apps')),
-          );
-          expect(rect.bottom, lessThanOrEqualTo(640 - 90));
-          AppState.I.seenGuides.remove('coach-apps');
-        });
-      }
-    }
-  });
-
   group('tour', () {
-    testWidgets(
-      'last page: three steps close the tour and open their section',
-      (tester) async {
-        setView(tester, size: const Size(360, 640));
-        await tester.pumpWidget(wrap(const OnboardingScreen()));
-        await tester.pumpAndSettle();
-        for (var i = 0; i < 3; i++) {
-          await tester.tap(find.byKey(const ValueKey('tour-next')));
-          await tester.pumpAndSettle();
-        }
-        expect(find.text(S.ux1a2Step1), findsOneWidget);
-        expect(find.text(S.ux1a2Step3), findsOneWidget);
-        final pack = find.byKey(const ValueKey('tour-step-pack'));
-        await tester.ensureVisible(pack);
-        await tester.pumpAndSettle();
-        await tester.tap(pack);
-        await tester.pumpAndSettle();
-        expect(AppState.I.setupDone, isTrue);
-        expect(requestedTab.value, 'builder');
-      },
-    );
-
-    testWidgets('texts follow the language chosen on the Language page', (
-      tester,
-    ) async {
-      setView(tester);
+    testWidgets('three slides; the last one finishes the tour', (tester) async {
+      setView(tester, size: const Size(360, 640));
       await tester.pumpWidget(wrap(const OnboardingScreen()));
       await tester.pumpAndSettle();
-      // the tour opens on the language page (the host has no permissions page)
-      // the language page: the app sets S.current and notifies, the page follows at once
-      final en = stringsFor('en');
-      S.current = en;
-      AppState.I.update(() => AppState.I.appearance.language = 'en');
-      await tester.pump();
-      expect(find.text(en.lingua), findsWidgets);
-      expect(find.text(stringsFor('it').lingua), findsNothing);
-      AppState.I.update(() => AppState.I.appearance.language = '');
-      S.current = stringsFor('it');
+      expect(find.text(S.tourImportTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tour-next')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.tourMatchTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tour-next')));
+      await tester.pumpAndSettle();
+      expect(find.text(S.tourApplyTitle), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tour-next')));
+      await tester.pumpAndSettle();
+      expect(AppState.I.setupDone, isTrue);
+      AppState.I.setupDone = false;
     });
   });
 }

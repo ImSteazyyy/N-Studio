@@ -6,9 +6,18 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextUtils;
@@ -18,10 +27,12 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowInsets;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -40,7 +51,8 @@ import java.util.Locale;
 /**
  * Icon pack browser: every icon of the pack with the app it belongs to
  * (label, package, and whether that app is installed on this phone).
- * Data comes from assets/mapping.json written by Icon Formatter.
+ * Data comes from assets/mapping.json written by N-Studio. Colours follow the
+ * system theme (res/values and res/values-night, tokens of N-Studio's design).
  */
 public class MainActivity extends Activity {
 
@@ -57,10 +69,10 @@ public class MainActivity extends Activity {
     private String query = "";
     private int filterMode; // 0 all, 1 installed, 2 missing
     private boolean sortInstalled;
-    private boolean styleNothing = true;
     private int styleAccent = 0xFFBA4CD4;
-    private final TextView[] filterPills = new TextView[3];
-    private TextView sortPill;
+    private final TextView[] filterChips = new TextView[3];
+    private TextView sortChip;
+    private ImageView clearButton;
     // texts, overridden by pack.json meta
     private String txtCopy = "Copia package", txtOpen = "Apri app", txtCopied = "Package copiato";
     private String txtAll = "Tutte", txtInstalled = "Installate", txtMissing = "Mancanti";
@@ -74,6 +86,11 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         load();
+        if (state != null) {
+            query = state.getString("query", "");
+            filterMode = state.getInt("filter", 0);
+            sortInstalled = state.getBoolean("sort", false);
+        }
 
         int accent;
         try {
@@ -81,15 +98,15 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             accent = 0xFFBA4CD4;
         }
-        // packs built on the phone share one base APK: name and accent come from assets/pack.json
+        styleAccent = accent;
+        // packs built on the phone share one base APK: name and texts come from assets/pack.json
         String packTitle = getString(R.string.app_name);
-        // style and texts of the app that made the pack (Nothing style by default)
         boolean nothing = true;
         String subFmt = "%1$d icone · %2$d app installate su questo telefono";
         String searchHint = "Cerca per nome o package";
         try (InputStream in = getAssets().open("pack.json")) {
             JSONObject meta = new JSONObject(readAll(in));
-            if (meta.has("accent")) accent = Color.parseColor(meta.getString("accent"));
+            if (meta.has("accent")) styleAccent = Color.parseColor(meta.getString("accent"));
             if (meta.has("name")) packTitle = meta.getString("name");
             nothing = !"glass".equals(meta.optString("style", "nothing"));
             subFmt = meta.optString("sub", subFmt);
@@ -105,99 +122,130 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             // Windows build: values are compiled into the resources
         }
+        int installedCount = 0;
+        for (Item i : all) if (i.installed) installedCount++;
+        String sub;
+        try {
+            sub = String.format(Locale.ROOT, subFmt, all.size(), installedCount);
+        } catch (Exception e) {
+            sub = "";
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        // dark background with a soft accent glow, like Icon Formatter's backdrop
-        if (nothing) {
-            root.setBackgroundColor(0xFF000000);
-        } else {
-            GradientDrawable rootBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{(accent & 0x00FFFFFF) | 0x33000000, 0xFF0E0E0F, 0xFF0E0E0F});
-            root.setBackground(rootBg);
-        }
-        root.setPadding(dp(16), dp(28), dp(16), 0);
-        // edge-to-edge (enforced on Android 15+): keep content below the status bar
-        root.setOnApplyWindowInsetsListener((v, insets) -> {
-            @SuppressWarnings("deprecation") int top = insets.getSystemWindowInsetTop();
-            @SuppressWarnings("deprecation") int bottom = insets.getSystemWindowInsetBottom();
-            v.setPadding(dp(16), top + dp(12), dp(16), bottom);
-            return insets;
-        });
+        root.setBackgroundColor(getColor(R.color.pack_page));
+        root.setPadding(dp(16), dp(8), dp(16), 0);
 
-        // header: accent tile + name, as in Icon Formatter's title bar
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER);
+        // large header, centred like N-Studio's page titles
         TextView title = new TextView(this);
         title.setText(packTitle);
-        title.setTextColor(0xFFE9E7E2);
-        title.setTextSize(nothing ? 42 : 30);
         title.setGravity(Gravity.CENTER);
-        title.setLetterSpacing(nothing ? -0.01f : -0.03f);
-        android.graphics.Typeface serif = null;
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setTextColor(getColor(R.color.pack_text));
+        Typeface serif = null;
         if (nothing) {
             try {
-                serif = android.graphics.Typeface.createFromAsset(getAssets(), "fonts/InstrumentSerif-Regular.ttf");
+                serif = Typeface.createFromAsset(getAssets(), "fonts/InstrumentSerif-Regular.ttf");
             } catch (Exception ignored) {
             }
         }
-        title.setTypeface(serif != null ? serif : android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL));
-        head.addView(title);
-        root.addView(head);
+        if (serif != null) {
+            title.setTypeface(serif);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 32);
+            title.setLetterSpacing(-0.01f);
+        } else {
+            title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            title.setLetterSpacing(-0.03f);
+        }
+        root.addView(title, matchWrap());
 
-        int installed = 0;
-        for (Item i : all) if (i.installed) installed++;
-        root.addView(new View(this), new LinearLayout.LayoutParams(1, dp(14)));
+        TextView subtitle = text(sub, 14, getColor(R.color.pack_text2));
+        subtitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams sp = matchWrap();
+        sp.topMargin = dp(4);
+        sp.bottomMargin = dp(16);
+        root.addView(subtitle, sp);
 
+        // search pill: card fill, no border, 48 dp, magnifier and clear button
+        LinearLayout searchBox = new LinearLayout(this);
+        searchBox.setOrientation(LinearLayout.HORIZONTAL);
+        searchBox.setGravity(Gravity.CENTER_VERTICAL);
+        searchBox.setPadding(dp(16), 0, dp(4), 0);
+        searchBox.setBackground(pill(getColor(R.color.pack_card), dp(24)));
+        ImageView searchIcon = icon(new Glyph(Glyph.SEARCH, dp(20), getColor(R.color.pack_text3), 0), 20);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(20), dp(20));
+        iconLp.rightMargin = dp(12);
+        searchBox.addView(searchIcon, iconLp);
         EditText search = new EditText(this);
-        search.setHint(searchHint);
-        search.setHintTextColor(0xFF6E6C67);
-        search.setTextColor(0xFFE9E7E2);
-        search.setSingleLine(true);
-        GradientDrawable sbg = new GradientDrawable();
-        sbg.setColor(nothing ? 0x0DFFFFFF : 0x66232226);
-        sbg.setCornerRadius(dp(24));
-        sbg.setStroke(dp(1), nothing ? 0x24FFFFFF : ((accent & 0x00FFFFFF) | 0x55000000));
-        search.setBackground(sbg);
-        search.setPadding(dp(16), 0, dp(16), 0);
+        search.setBackground(null);
+        search.setPadding(0, 0, 0, 0);
         search.setMinHeight(dp(48));
-        search.setHeight(dp(48));
-        search.setCompoundDrawablePadding(dp(12));
-        search.setCompoundDrawablesRelativeWithIntrinsicBounds(new SearchIcon(dp(22)), null, null, null);
-        root.addView(search);
-        // filter pills and sort toggle under the search field
-        styleNothing = nothing;
-        styleAccent = accent;
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        filterPills[0] = pill(txtAll);
-        filterPills[1] = pill(txtInstalled);
-        filterPills[2] = pill(txtMissing);
-        filterPills[0].setOnClickListener(v -> setFilter(0));
-        filterPills[1].setOnClickListener(v -> setFilter(1));
-        filterPills[2].setOnClickListener(v -> setFilter(2));
-        for (TextView t : filterPills) row.addView(t, pillLp(true));
-        sortPill = pill("");
-        sortPill.setOnClickListener(v -> toggleSort());
-        row.addView(sortPill, pillLp(false));
-        refreshPills();
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rp.setMargins(0, dp(10), 0, dp(8));
-        root.addView(row, rp);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setHint(searchHint);
+        search.setHintTextColor(getColor(R.color.pack_text3));
+        search.setTextColor(getColor(R.color.pack_text));
+        search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        search.setSingleLine(true);
+        search.setText(query);
+        searchBox.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        clearButton = new ImageView(this);
+        clearButton.setImageDrawable(new Glyph(Glyph.CLEAR, dp(20), getColor(R.color.pack_text2), 0));
+        clearButton.setScaleType(ImageView.ScaleType.CENTER);
+        clearButton.setBackground(new RippleDrawable(ColorStateList.valueOf(getColor(R.color.pack_ripple)), null, null));
+        clearButton.setContentDescription(getString(R.string.pack_clear_search));
+        clearButton.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+        clearButton.setOnClickListener(v -> search.setText(""));
+        searchBox.addView(clearButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(searchBox, matchWrap());
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                clearButton.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+                filter(s.toString());
+            }
+        });
 
-        GridView grid = new GridView(this);
-        grid.setNumColumns(3);
-        grid.setVerticalSpacing(dp(10));
-        grid.setHorizontalSpacing(dp(8));
+        // filter chips and the sort chip: tonal pills in one row that scrolls sideways
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        String[] labels = {txtAll, txtInstalled, txtMissing};
+        for (int k = 0; k < 3; k++) {
+            final int mode = k;
+            filterChips[k] = chip(labels[k]);
+            filterChips[k].setOnClickListener(v -> setFilter(mode));
+            chips.addView(filterChips[k], chipLp());
+        }
+        sortChip = chip("");
+        sortChip.setOnClickListener(v -> toggleSort());
+        chips.addView(sortChip, chipLp());
+        HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        chipScroll.addView(chips);
+        LinearLayout.LayoutParams chipsRow = matchWrap();
+        chipsRow.topMargin = dp(12);
+        chipsRow.bottomMargin = dp(8);
+        root.addView(chipScroll, chipsRow);
+        refreshChips();
+
+        // grid of cards: as many columns as fit, so landscape gets more
+        final GridView grid = new GridView(this);
+        grid.setNumColumns(GridView.AUTO_FIT);
+        grid.setColumnWidth(dp(104));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setPadding(0, dp(14), 0, dp(24));
+        grid.setHorizontalSpacing(dp(8));
+        grid.setVerticalSpacing(dp(8));
+        grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        grid.setPadding(0, dp(8), 0, dp(16));
         grid.setClipToPadding(false);
-        // rows fade out under the filters instead of being cut by a hard edge
+        // cards fade out under the chips instead of being cut by a hard edge
         grid.setVerticalFadingEdgeEnabled(true);
-        grid.setFadingEdgeLength(dp(28));
+        grid.setFadingEdgeLength(dp(16));
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        final int fAccent = accent;
-        final boolean fNothing = nothing;
         adapter = new BaseAdapter() {
             @Override public int getCount() { return shown.size(); }
             @Override public Object getItem(int p) { return shown.get(p); }
@@ -209,50 +257,37 @@ public class MainActivity extends Activity {
                 LinearLayout cell = new LinearLayout(MainActivity.this);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.setPadding(dp(6), dp(6), dp(6), dp(8));
-                GradientDrawable bg;
-                if (fNothing) {
-                    bg = new GradientDrawable();
-                    bg.setColor(0xFF141414);
-                } else {
-                    bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0x40FFFFFF & 0x22FFFFFF | 0x1A000000, 0x14FFFFFF});
-                    bg.setStroke(dp(1), 0x26FFFFFF);
-                }
-                bg.setCornerRadius(dp(22));
-                cell.setBackground(bg);
-                // the icon on its own window (as in Icon Formatter's cards) with a
-                // small symbol bottom right: the app is installed here or not
-                FrameLayout win = new FrameLayout(MainActivity.this);
-                GradientDrawable wbg = new GradientDrawable();
-                wbg.setColor(fNothing ? 0xFF1C1C1C : 0x14FFFFFF);
-                wbg.setCornerRadius(dp(14));
-                win.setBackground(wbg);
+                cell.setPadding(dp(12), dp(12), dp(12), dp(12));
+                cell.setBackground(touchable(pill(getColor(R.color.pack_card), dp(24))));
+                cell.setContentDescription(it.label + ", " + it.pkg + ", "
+                        + getString(it.installed ? R.string.pack_installed : R.string.pack_not_installed));
+
+                // the icon on a raised tile; installed apps get a small tonal check
+                FrameLayout tile = new FrameLayout(MainActivity.this);
+                tile.setBackground(pill(getColor(R.color.pack_raised), dp(16)));
                 ImageView iv = new ImageView(MainActivity.this);
                 if (it.res != 0) iv.setImageResource(it.res);
-                win.addView(iv, new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
-                TextView mark = new TextView(MainActivity.this);
-                mark.setText(it.installed ? "\u2713" : "\u2013");
-                mark.setTextSize(12);
-                mark.setTextColor(it.installed ? (fNothing ? 0xFF8FB58A : fAccent) : 0xFF5A5A5A);
-                FrameLayout.LayoutParams mp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-                mp.setMargins(0, 0, dp(8), dp(4));
-                win.addView(mark, mp);
-                cell.addView(win, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(76)));
-                TextView label = new TextView(MainActivity.this);
-                label.setText(it.label);
-                label.setTextColor(0xFFE9E7E2);
-                label.setTextSize(12);
-                label.setMaxLines(2);
+                tile.addView(iv, new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER));
+                if (it.installed) {
+                    ImageView badge = icon(new Glyph(Glyph.CHECK, dp(16), styleAccent, tonal(styleAccent)), 16);
+                    tile.addView(badge, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.BOTTOM | Gravity.END));
+                }
+                cell.addView(tile, new LinearLayout.LayoutParams(dp(72), dp(72)));
+
+                TextView label = text(it.label, 14, getColor(R.color.pack_text));
+                label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                label.setSingleLine(true);
+                label.setEllipsize(TextUtils.TruncateAt.END);
                 label.setGravity(Gravity.CENTER);
-                label.setPadding(0, dp(6), 0, 0);
-                cell.addView(label);
-                TextView pkg = new TextView(MainActivity.this);
-                pkg.setText(it.pkg.isEmpty() ? "—" : it.pkg);
-                pkg.setTextColor(fNothing ? (it.installed ? 0xFF929292 : 0xFF5A5A5A) : (it.installed ? fAccent : 0xFF6E6C67));
-                pkg.setTextSize(9);
+                LinearLayout.LayoutParams lp = matchWrap();
+                lp.topMargin = dp(8);
+                cell.addView(label, lp);
+
+                TextView pkg = text(it.pkg.isEmpty() ? "—" : it.pkg, 12, getColor(R.color.pack_text2));
                 pkg.setSingleLine(true);
+                pkg.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 pkg.setGravity(Gravity.CENTER);
-                cell.addView(pkg);
+                cell.addView(pkg, matchWrap());
                 return cell;
             }
         };
@@ -263,14 +298,26 @@ public class MainActivity extends Activity {
         });
         root.addView(grid, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) { filter(s.toString()); }
+        // edge-to-edge: the status bar and cutout push the header down and the
+        // navigation bar or the keyboard pushes the last row of cards up
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            int[] s = insetsOf(in);
+            v.setPadding(s[1] + dp(16), s[0] + dp(8), s[2] + dp(16), 0);
+            grid.setPadding(0, dp(8), 0, s[3] + dp(16));
+            return in;
         });
-        filter("");
-        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+
+        filter(query);
         setContentView(root);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("query", query);
+        out.putInt("filter", filterMode);
+        out.putBoolean("sort", sortInstalled);
     }
 
     private void filter(String q) {
@@ -296,99 +343,75 @@ public class MainActivity extends Activity {
 
     private void setFilter(int mode) {
         filterMode = mode;
-        refreshPills();
+        refreshChips();
         applyFilter();
     }
 
     private void toggleSort() {
         sortInstalled = !sortInstalled;
-        refreshPills();
+        refreshChips();
         applyFilter();
     }
 
-    private void refreshPills() {
-        for (int k = 0; k < 3; k++) stylePill(filterPills[k], k == filterMode);
-        sortPill.setTag(sortInstalled ? txtSortInstalled : txtSortName);
-        stylePill(sortPill, false);
+    private void refreshChips() {
+        for (int k = 0; k < 3; k++) styleChip(filterChips[k], k == filterMode);
+        sortChip.setText(sortInstalled ? txtSortInstalled : txtSortName);
+        styleChip(sortChip, sortInstalled);
     }
 
-    private TextView pill(String text) {
+    private TextView chip(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextSize(14);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(8), 0, dp(8), 0);
-        t.setTag(text);
+        t.setPadding(dp(16), 0, dp(16), 0);
         return t;
     }
 
-    private LinearLayout.LayoutParams pillLp(boolean weighted) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(weighted ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT, dp(44), weighted ? 1f : 0f);
-        lp.setMargins(dp(3), 0, dp(3), 0);
+    private LinearLayout.LayoutParams chipLp() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+        lp.rightMargin = dp(8);
         return lp;
     }
 
-    // same look as the app's filter pills: an outline; the selected one has a
-    // soft accent fill, an accent outline and a check mark
-    private void stylePill(TextView t, boolean selected) {
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(22));
-        Object base = t.getTag();
-        String label = base instanceof String ? (String) base : t.getText().toString();
-        if (selected) {
-            g.setColor((styleAccent & 0x00FFFFFF) | 0x33000000);
-            g.setStroke(dp(1), (styleAccent & 0x00FFFFFF) | 0xB3000000);
-            t.setTextColor(0xFFFFFFFF);
-            t.setText("✓ " + label);
-        } else {
-            g.setColor(0x00000000);
-            g.setStroke(dp(1), styleNothing ? 0x24FFFFFF : ((styleAccent & 0x00FFFFFF) | 0x55000000));
-            t.setTextColor(0xFFE0E0E0);
-            t.setText(label);
-        }
-        t.setBackground(g);
+    // selected = the selection tone (`on`, as in NSegmented and ChoicePill); idle = control fill
+    private void styleChip(TextView t, boolean selected) {
+        t.setBackground(touchable(pill(getColor(selected ? R.color.pack_on : R.color.pack_control), dp(22))));
+        t.setTextColor(getColor(selected ? R.color.pack_on_on : R.color.pack_text2));
+        t.setSelected(selected);
     }
 
-    private TextView action(String text, int color) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(15);
-        t.setTextColor(color);
-        t.setPadding(0, dp(12), 0, dp(12));
-        TypedValue tv = new TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        t.setBackgroundResource(tv.resourceId);
-        return t;
-    }
-
-    // long press: app name, package and the actions, in a dark card like the page
+    // long press: app name, package and the actions, in an overlay card like the page
     private void showItemDialog(Item it) {
         Dialog d = new Dialog(this);
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         d.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(20), dp(20), dp(20), dp(8));
-        card.setMinimumWidth(dp(260));
-        GradientDrawable cbg = new GradientDrawable();
-        cbg.setColor(styleNothing ? 0xFF141414 : 0xFF1A1A1D);
-        cbg.setCornerRadius(dp(22));
-        cbg.setStroke(dp(1), styleNothing ? 0x14FFFFFF : 0x26FFFFFF);
-        card.setBackground(cbg);
-        TextView name = new TextView(this);
-        name.setText(it.label);
-        name.setTextColor(0xFFE9E7E2);
-        name.setTextSize(18);
-        card.addView(name);
-        TextView pkg = new TextView(this);
-        pkg.setText(it.pkg.isEmpty() ? "—" : it.pkg);
-        pkg.setTextColor(0xFF929292);
-        pkg.setTextSize(12);
-        pkg.setPadding(0, dp(4), 0, dp(4));
-        card.addView(pkg);
-        TextView copy = action(txtCopy, 0xFFE9E7E2);
+        card.setPadding(dp(24), dp(24), dp(24), dp(24));
+        card.setMinimumWidth(dp(280));
+        card.setBackground(pill(getColor(R.color.pack_overlay), dp(20)));
+        TextView name = text(it.label, 22, getColor(R.color.pack_text));
+        name.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        card.addView(name, matchWrap());
+        TextView pkg = text(it.pkg.isEmpty() ? "—" : it.pkg, 14, getColor(R.color.pack_text2));
+        LinearLayout.LayoutParams pkgLp = matchWrap();
+        pkgLp.topMargin = dp(4);
+        pkgLp.bottomMargin = dp(16);
+        card.addView(pkg, pkgLp);
+        // shortcut: "open" only for installed apps that have a launcher entry
+        Intent launch = it.installed ? getPackageManager().getLaunchIntentForPackage(it.pkg) : null;
+        if (launch != null) {
+            TextView open = button(txtOpen, true);
+            open.setOnClickListener(v -> {
+                startActivity(launch);
+                d.dismiss();
+            });
+            card.addView(open);
+        }
+        TextView copy = button(txtCopy, false);
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("package", it.pkg));
@@ -396,18 +419,75 @@ public class MainActivity extends Activity {
             d.dismiss();
         });
         card.addView(copy);
-        // shortcut: "open" only for installed apps that have a launcher entry
-        Intent launch = it.installed ? getPackageManager().getLaunchIntentForPackage(it.pkg) : null;
-        if (launch != null) {
-            TextView open = action(txtOpen, styleAccent);
-            open.setOnClickListener(v -> {
-                startActivity(launch);
-                d.dismiss();
-            });
-            card.addView(open);
-        }
         d.setContentView(card);
         d.show();
+    }
+
+    // dialog actions: the primary one a 52 dp pill in `on`, the other a 48 dp pill in `control`
+    private TextView button(String text, boolean primary) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 15 : 14);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setTextColor(getColor(primary ? R.color.pack_on_on : R.color.pack_text));
+        t.setPadding(dp(16), 0, dp(16), 0);
+        int h = primary ? 52 : 48;
+        t.setBackground(touchable(pill(getColor(primary ? R.color.pack_on : R.color.pack_control), dp(h / 2f))));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(h));
+        lp.topMargin = dp(8);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
+    private TextView text(String s, int sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private ImageView icon(Drawable d, int dpSize) {
+        ImageView v = new ImageView(this);
+        v.setImageDrawable(d);
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(dpSize), dp(dpSize)));
+        return v;
+    }
+
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static GradientDrawable pill(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        return g;
+    }
+
+    // ripple in the pill's own shape, so touches show on every tappable surface
+    private Drawable touchable(Drawable content) {
+        return new RippleDrawable(ColorStateList.valueOf(getColor(R.color.pack_ripple)), content, null);
+    }
+
+    // the accent at 20 % alpha, the tonal background of the installed check
+    private static int tonal(int accent) {
+        return (accent & 0x00FFFFFF) | 0x33000000;
+    }
+
+    // top, left, right, bottom padding for the window insets (bars, cutout, keyboard)
+    @SuppressWarnings("deprecation")
+    private static int[] insetsOf(WindowInsets in) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            int ime = in.getInsets(WindowInsets.Type.ime()).bottom;
+            return new int[]{bars.top, bars.left, bars.right, Math.max(bars.bottom, ime)};
+        }
+        return new int[]{in.getSystemWindowInsetTop(), in.getSystemWindowInsetLeft(),
+                in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom()};
     }
 
     private static String readAll(InputStream in) throws java.io.IOException {
@@ -453,30 +533,45 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Small magnifier, drawn so the pack needs no extra resource. */
-    static final class SearchIcon extends android.graphics.drawable.Drawable {
-        private final int size;
-        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    /** Search, clear and check glyphs drawn in code, so the pack needs no extra drawable resource. */
+    static final class Glyph extends Drawable {
+        static final int SEARCH = 0, CLEAR = 1, CHECK = 2;
+        private final int kind, size;
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        SearchIcon(int size) {
+        // tint is the disc behind a CHECK glyph; unused by the other kinds
+        Glyph(int kind, int size, int color, int tint) {
+            this.kind = kind;
             this.size = size;
-            paint.setColor(0xFFA8A8A8);
-            paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeWidth(size / 11f);
-            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            stroke.setColor(color);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            stroke.setStrokeWidth(size / 11f);
+            fill.setColor(tint);
+            fill.setStyle(Paint.Style.FILL);
         }
 
-        @Override public void draw(android.graphics.Canvas c) {
-            float r = size * 0.30f;
-            float cx = size * 0.42f, cy = size * 0.42f;
-            c.drawCircle(cx, cy, r, paint);
-            c.drawLine(cx + r * 0.72f, cy + r * 0.72f, size * 0.84f, size * 0.84f, paint);
+        @Override public void draw(Canvas c) {
+            float s = size;
+            if (kind == SEARCH) {
+                float r = s * 0.30f, cx = s * 0.42f;
+                c.drawCircle(cx, cx, r, stroke);
+                c.drawLine(cx + r * 0.72f, cx + r * 0.72f, s * 0.84f, s * 0.84f, stroke);
+            } else if (kind == CLEAR) {
+                c.drawLine(s * 0.3f, s * 0.3f, s * 0.7f, s * 0.7f, stroke);
+                c.drawLine(s * 0.7f, s * 0.3f, s * 0.3f, s * 0.7f, stroke);
+            } else {
+                c.drawCircle(s / 2f, s / 2f, s / 2f, fill);
+                c.drawLine(s * 0.30f, s * 0.52f, s * 0.45f, s * 0.67f, stroke);
+                c.drawLine(s * 0.45f, s * 0.67f, s * 0.72f, s * 0.37f, stroke);
+            }
         }
 
         @Override public int getIntrinsicWidth() { return size; }
         @Override public int getIntrinsicHeight() { return size; }
-        @Override public void setAlpha(int a) { paint.setAlpha(a); }
-        @Override public void setColorFilter(android.graphics.ColorFilter f) { paint.setColorFilter(f); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public void setAlpha(int a) { stroke.setAlpha(a); fill.setAlpha(a); }
+        @Override public void setColorFilter(android.graphics.ColorFilter f) { stroke.setColorFilter(f); fill.setColorFilter(f); }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }

@@ -12,9 +12,31 @@ import '../../src/rust/api/engine.dart';
 import '../../widgets/common.dart';
 import 'pb_controller.dart';
 
+/// Explicit theme tag for generated dual-variant icons so Studio and Pack never
+/// confuse or overwrite Dark and Light bitmaps.
+enum IconThemeVariant { dark, light }
+
 /// One icon on either side of the association.
 class PbIcon {
-  PbIcon({required this.id, this.label = '', this.package = '', this.activity = '', this.file = '', this.path, this.bytes, this.isSystem = false, this.calendarDay = 0, this.isFresh = false});
+  PbIcon({
+    required this.id,
+    this.label = '',
+    this.package = '',
+    this.activity = '',
+    this.file = '',
+    this.path,
+    this.darkPath,
+    this.lightPath,
+    this.variant,
+    this.bytes,
+    this.isSystem = false,
+    this.calendarDay = 0,
+    this.isFresh = false,
+    this.alphaForeground = false,
+  });
+
+  /// Adaptive foreground of the launcher (already a glyph): placed without a cut-out.
+  final bool alphaForeground;
 
   /// 1..31: one day of a dynamic calendar icon (0 = normal icon).
   final int calendarDay;
@@ -25,7 +47,13 @@ class PbIcon {
   String activity;
   final String file;
   String? path;
+  String? darkPath;
+  String? lightPath;
+  IconThemeVariant? variant;
   Uint8List? bytes;
+
+  /// The source a Studio icon was rendered from; [path] is then the Pack's render.
+  String? sourcePath;
 
   /// System app (catalogue only).
   final bool isSystem;
@@ -34,9 +62,12 @@ class PbIcon {
   bool isFresh;
 
   /// Stable key used to persist corrections between sessions.
-  String get key => package.isNotEmpty ? 'pkg:$package' : 'file:${file.toLowerCase()}';
+  String get key =>
+      package.isNotEmpty ? 'pkg:$package' : 'file:${file.toLowerCase()}';
 
-  String get title => label.isNotEmpty ? label : (file.isNotEmpty ? p.basenameWithoutExtension(file) : package);
+  String get title => label.isNotEmpty
+      ? label
+      : (file.isNotEmpty ? p.basenameWithoutExtension(file) : package);
 
   /// Decoded at the size shown (grids show 432-1024 px icons at ~52 px).
   Widget image({double size = 56}) {
@@ -54,11 +85,41 @@ class PbIcon {
     );
   }
 
-  PbIcon withId(String newId) => PbIcon(id: newId, label: label, package: package, activity: activity, file: file, path: path, bytes: bytes, isSystem: isSystem, calendarDay: calendarDay, isFresh: isFresh);
+  PbIcon withId(String newId) => PbIcon(
+    id: newId,
+    label: label,
+    package: package,
+    activity: activity,
+    file: file,
+    path: path,
+    darkPath: darkPath,
+    lightPath: lightPath,
+    variant: variant,
+    bytes: bytes,
+    isSystem: isSystem,
+    calendarDay: calendarDay,
+    isFresh: isFresh,
+    alphaForeground: alphaForeground,
+  );
 
-  MatchInput toInput() => MatchInput(id: id, label: label, package: package, file: file, path: path, png: path == null ? bytes : null);
+  MatchInput toInput() => MatchInput(
+    id: id,
+    label: label,
+    package: package,
+    file: file,
+    path: path,
+    png: path == null ? bytes : null,
+  );
 
-  Map<String, Object?> toJson() => {'id': id, 'label': label, 'package': package, 'activity': activity, 'file': file, 'path': path, if (calendarDay > 0) 'calendarDay': calendarDay};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    'package': package,
+    'activity': activity,
+    'file': file,
+    'path': path,
+    if (calendarDay > 0) 'calendarDay': calendarDay,
+  };
 
   static PbIcon? fromJson(Map m) {
     final path = m['path'] as String?;
@@ -77,7 +138,7 @@ class PbIcon {
 
 /// confident = matched, review = to check (name ok, drawing differs),
 /// doubtful = weak or visual-only match, missing = icon missing.
-enum PbState { confident, review, doubtful, missing, excluded, verified }
+enum PbState { confident, review, doubtful, missing, excluded }
 
 class PbRow {
   PbRow(this.original);
@@ -86,7 +147,6 @@ class PbRow {
   MatchState auto = MatchState.missing;
   String reason = '';
   bool excluded = false;
-  bool verified = false;
   bool manual = false;
 
   /// Icon replaced by hand ("Edit icon").
@@ -105,7 +165,8 @@ class PbRow {
     if (excluded) return PbState.excluded;
     if (generatedId == null) return PbState.missing;
     if (changedOriginal) return PbState.review;
-    if (verified || manual || custom || variant) return PbState.verified;
+    // a hand-picked, edited or variant icon is matched whatever the automatic match said
+    if (manual || custom || variant) return PbState.confident;
     return switch (auto) {
       MatchState.confident => PbState.confident,
       MatchState.review => PbState.review,
@@ -166,6 +227,8 @@ ProcessSettings plateSettings(ProcessSettings s, PlateOverride? o) {
     ink: l.ink,
     backdrop: (alpha << 24) | rgb,
     shape: l.shape,
+    customShape: l.customShape,
+    nothingTone: l.nothingTone,
     monochrome: l.monochrome,
     keepComposition: l.keepComposition,
     glyphScale: l.glyphScale,
@@ -173,6 +236,7 @@ ProcessSettings plateSettings(ProcessSettings s, PlateOverride? o) {
     launcherShadow: l.launcherShadow,
     launcherEncode: l.launcherEncode,
     strategy: l.strategy,
+    plateReplace: l.plateReplace,
   );
   return ProcessSettings(
     size: s.size,

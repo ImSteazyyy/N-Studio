@@ -1,25 +1,26 @@
+import 'design_tokens.dart';
+
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
 
+import '../custom_widget/cw_home_page.dart';
+import '../extras/extras_entry.dart';
 import '../screens/settings_whats_new.dart';
-import '../screens/installed_apps_screen.dart';
 import '../screens/pack_builder_screen.dart';
+import '../services/haptics.dart';
 import '../services/platform_service.dart';
 import '../services/update_check.dart';
 import '../screens/settings_screen.dart';
 import '../screens/studio_screen.dart';
 import '../widgets/common.dart';
-import '../widgets/barfold_geometry.dart';
 import '../widgets/liquid_glass.dart';
+import 'nav_pill.dart';
+import 'nav_scroll_top.dart';
 import '../widgets/tour2_visibility.dart';
 import '../widgets/toasts.dart';
-import '../widgets/coach_hint.dart';
 import 'state.dart';
-import 'theme.dart';
 import '../l10n/strings.dart';
 
 class _Dest {
@@ -32,13 +33,27 @@ class _Dest {
 
   /// Compact label for the phone tab bar.
   String get short => shortLabel ?? label;
+
+  /// Filled icon of the selected tab (the outline [icon] is shown when idle).
+  IconData get selectedIcon => switch (id) {
+    'studio' => Icons.auto_awesome_mosaic_rounded,
+    'builder' => Icons.apps_rounded,
+    'widget' => Icons.widgets_rounded,
+    'extras' => Icons.extension_rounded,
+    'settings' => Icons.settings_rounded,
+    _ => icon,
+  };
 }
 
 /// Destinations (Android only).
 List<_Dest> get _dests => [
   _Dest('studio', S.studio, Icons.auto_awesome_mosaic_outlined),
-  _Dest('builder', S.pbTitolo, Icons.dashboard_customize_outlined, S.pack),
-  _Dest('apps', S.app, Icons.apps_rounded),
+  // one Icons tab: the Pack builder with the selection of the former "Your apps"
+  _Dest('builder', S.ux3uIcons, Icons.apps_outlined),
+  // Widget tab: custom home-screen widgets (docs/WIDGETS.md)
+  _Dest('widget', S.cwTab, Icons.widgets_outlined),
+  // Extras: the optional tools (dock, inspector, suggestions, QR, wallpaper, AI)
+  _Dest('extras', S.xtExtras, Icons.extension_outlined),
   _Dest('settings', S.impostazioni, Icons.settings_outlined, S.opzioni),
 ];
 
@@ -51,132 +66,27 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int index = 0;
-  final _navKey = GlobalKey();
-  double _navCovered = 90;
 
-  /// Scrolling down folds the bar into two round buttons (the current
-  /// section and Opzioni); scrolling up or tapping the section unfolds it.
-  bool _navFolded = false;
+  /// Height of the floating nav pill plus its margin at the chosen size: content scrolls under it.
+  double get _navH => NavMetrics.current.stackH;
 
-  /// The floating action bars sit low, next to the folded button. They move
-  /// together with the tab bar (see FloatingBarSlot for the timing that
-  /// keeps the two apart).
-  bool _barsDown = false;
-  bool _wantFold = false;
+  /// The pill is always open; it never folds into a round button.
+  Widget _nothingNav(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: _pillCompact,
+    builder: (_, compact, _) => NavPill(
+      index: index,
+      icons: [for (final x in dests) x.icon],
+      labels: [for (final x in dests) x.label],
+      selectedIcons: [for (final x in dests) x.selectedIcon],
+      animate: AppState.I.appearance.animations,
+      compact: compact,
+      onTap: _select,
+    ),
+  );
 
-  /// The one fold timeline (0 open, 1 folded) read by the tab bar, the action
-  /// bar and the jump buttons; see barfold_geometry.dart.
-  late final AnimationController _fold = AnimationController(vsync: this, duration: const Duration(milliseconds: 380));
-  Timer? _foldDebounce;
-
-  /// Moves from the current progress, so a reversal mid-way carries on from there.
-  void _runFold(bool fold) {
-    final target = fold ? 1.0 : 0.0;
-    if (AppState.I.appearance.animations) {
-      _fold.animateTo(target, curve: Curves.easeInOutCubic);
-    } else {
-      _fold.value = target;
-    }
-  }
-
-  void _setFold(bool fold) {
-    _foldDebounce?.cancel();
-    if (fold == _wantFold) return;
-    _wantFold = fold;
-    setState(() => _navFolded = _barsDown = fold);
-    _runFold(fold);
-  }
-
-  /// A scroll that flips direction for a moment must not reverse the fold: the
-  /// new state applies only once it has held for 120 ms.
-  void _requestFold(bool fold) {
-    if (fold == _wantFold) {
-      _foldDebounce?.cancel();
-      return;
-    }
-    if (_foldDebounce?.isActive ?? false) return;
-    _foldDebounce = Timer(const Duration(milliseconds: 120), () => _setFold(fold));
-  }
-
-  bool _onScroll(UserScrollNotification n) {
-    if (n.metrics.axis != Axis.vertical) return false;
-    final fold = switch (n.direction) {
-      ScrollDirection.reverse => n.metrics.extentAfter > 0,
-      ScrollDirection.forward => false,
-      ScrollDirection.idle => _wantFold,
-    };
-    _requestFold(fold);
-    return false;
-  }
-
-  /// Nothing style bar: a dark blurred pill in the middle, icons only; the
-  /// open section sits in a darker circle.
-  Widget _nothingNav() {
-    const d = 60.0;
-    // scrolling down folds the pill into a 50 dp button with the open
-    // section (like the Glass bar); tapping it opens the pill again
-    return Padding(
-      key: _navKey,
-      padding: const EdgeInsets.all(12),
-      child: LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: Alignment.bottomLeft,
-          child: AnimatedBuilder(
-            animation: _fold,
-            builder: (context, clip) => SizedBox(
-              width: BarFold.navWidth(_fold.value, box.maxWidth),
-              height: BarFold.navHeight(_fold.value),
-              child: clip,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(d),
-              child: BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-                child: ColoredBox(
-                  color: NothingColors.navPill,
-                  // the tabs only once there is room for them
-                  child: LayoutBuilder(
-                    builder: (context, inner) => inner.maxWidth < 200
-                        ? Material(
-                            type: MaterialType.transparency,
-                            child: InkWell(
-                              onTap: () => _setFold(false),
-                              // the open section in its own round blob, as in the open
-                              // pill (60 in 70 there, 43 in 50 here: same proportion)
-                              child: Center(
-                                child: Container(
-                                  width: 43,
-                                  height: 43,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: AppState.I.appearance.light ? NothingColors.control : NothingColors.card,
-                                  ),
-                                  child: Icon(dests[index].icon, size: 24, color: Palette.fg, semanticLabel: dests[index].label),
-                                ),
-                              ),
-                            ),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.all(5),
-                            child: _BlobTabs(
-                              index: index,
-                              size: d,
-                              animate: AppState.I.appearance.animations,
-                              icons: [for (final x in dests) x.icon],
-                              labels: [for (final x in dests) x.label],
-                              onTap: _select,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  /// The pill shrinks a little once the visible list is scrolled past [_pillCompactAt].
+  final _pillCompact = ValueNotifier<bool>(false);
+  static const _pillCompactAt = 24.0;
 
   final _settingsKey = GlobalKey<SettingsScreenState>();
   late final List<_Dest> dests = _dests;
@@ -189,6 +99,133 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   /// Android: sections side by side, reachable with a horizontal swipe.
   final _pager = PageController();
+
+  /// The scroll-to-top button shows once the visible list is well down.
+  /// Jump buttons: up past [_jumpAt] px, down while more than [_jumpAt] px remain
+  /// and the list is longer than two screens.
+  final _jumpUp = ValueNotifier<bool>(false);
+  final _jumpDown = ValueNotifier<bool>(false);
+  // the buttons fade after two idle seconds and come back with the next scroll
+  final _jumpIdle = ValueNotifier<bool>(false);
+  Timer? _jumpIdleTimer;
+  BuildContext? _scrollCtx;
+  double _lastScrollPx = 0.0;
+
+  /// Follows the vertical list of the visible section (the last one that scrolled
+  /// or reported new metrics, so the buttons show without a drag).
+  bool _onScroll(Notification n) {
+    final ScrollMetrics m;
+    final BuildContext? ctx;
+    if (n is ScrollNotification) {
+      m = n.metrics;
+      ctx = n.context;
+    } else if (n is ScrollMetricsNotification) {
+      m = n.metrics;
+      ctx = n.context;
+    } else {
+      return false;
+    }
+    if (m.axis != Axis.vertical) return false;
+    // a list off to the side (kept alive by the pager) is not the one on screen
+    if (ctx == null || !jumpOnScreen(ctx)) return false;
+    _scrollCtx = ctx;
+    final px = m.pixels;
+    final delta = px - _lastScrollPx;
+    if (px <= _pillCompactAt) {
+      _pillCompact.value = false;
+    } else if (delta < -4.0) {
+      _pillCompact.value = false;
+    } else if (delta > 4.0) {
+      _pillCompact.value = true;
+    }
+    _lastScrollPx = px;
+    final jump = jumpButtonsFor(m);
+    _jumpUp.value = jump.up;
+    _jumpDown.value = jump.down;
+    if (n is ScrollNotification) {
+      _jumpIdle.value = false;
+      _jumpIdleTimer?.cancel();
+      _jumpIdleTimer = Timer(kNavJumpIdle, () => _jumpIdle.value = true);
+    }
+    return false;
+  }
+
+  ScrollPosition? _position() => jumpPositionOf(_scrollCtx);
+
+  void _scrollTop() => _position()?.animateTo(
+    0,
+    duration: AppMotion.medium,
+    curve: Curves.easeOutCubic,
+  );
+
+  /// Down to the end. Far away (over six screens) or with animations off it jumps,
+  /// so a 3000-row list does not glide for seconds.
+  void _scrollBottom() {
+    final p = _position();
+    if (p == null) return;
+    final far = p.maxScrollExtent - p.pixels > 6 * p.viewportDimension;
+    if (far || !AppState.I.appearance.animations) {
+      p.jumpTo(p.maxScrollExtent);
+    } else {
+      p.animateTo(
+        p.maxScrollExtent,
+        duration: AppMotion.medium,
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  /// The pill, centred, and the scroll-to-top button at its trailing end on the same row.
+  /// Four tabs make the pill wide, so the button sits above its trailing end, not beside it.
+  Widget _navRow(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: Padding(
+          padding: const EdgeInsets.only(
+            right: AppSpace.lg,
+            bottom: AppSpace.sm,
+          ),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _jumpUp,
+            builder: (_, upVisible, _) => ValueListenableBuilder<bool>(
+              valueListenable: _jumpDown,
+              builder: (_, downVisible, _) => ValueListenableBuilder<bool>(
+                valueListenable: _jumpIdle,
+                builder: (_, idle, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (upVisible)
+                      NavScrollTop(
+                        visible: upVisible,
+                        idle: idle,
+                        animate: AppState.I.appearance.animations,
+                        onTap: _scrollTop,
+                      ),
+                    if (upVisible && downVisible)
+                      SizedBox(height: NavMetrics.current.jumpCellGap),
+                    if (downVisible)
+                      NavScrollTop(
+                        visible: downVisible,
+                        idle: idle,
+                        animate: AppState.I.appearance.animations,
+                        onTap: _scrollBottom,
+                        icon: Icons.arrow_downward_rounded,
+                        tooltip: S.vaiInFondo,
+                        buttonKey: const ValueKey('nav-scroll-bottom'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      _nothingNav(context),
+    ],
+  );
 
   @override
   void initState() {
@@ -221,12 +258,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           'studio' => StudioScreen(
             onOpenBases: _openBases,
             onOpenPack: () => _go('builder'),
-            onOpenApps: () => _go('apps'),
+            // the phone's apps now live in the Icons tab
+            onOpenApps: () => _go('builder'),
             onShow: () => _go('studio'),
             tabShown: studioShown,
           ),
           'builder' => const PackBuilderScreen(),
-          'apps' => InstalledAppsScreen(onOpenBases: _openBases),
+          'widget' => const CwHomePage(),
+          'extras' => const ExtrasRoutePage(embedded: true),
           _ => SettingsScreen(key: _settingsKey),
         },
     ];
@@ -245,9 +284,12 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     AppState.I.autoBackupFailed.removeListener(_onAutoBackupFailed);
     _updateTimer?.cancel();
     studioShown.dispose();
+    _jumpIdleTimer?.cancel();
+    _jumpIdle.dispose();
+    _jumpUp.dispose();
+    _jumpDown.dispose();
     _pager.dispose();
-    _foldDebounce?.cancel();
-    _fold.dispose();
+    _pillCompact.dispose();
     super.dispose();
   }
 
@@ -259,35 +301,40 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   }
 
   void _onAutoBackupFailed() {
-    if (AppState.I.autoBackupFailed.value && mounted) showMsg(context, S.extra2BkAutoFallito, error: true);
+    if (AppState.I.autoBackupFailed.value && mounted)
+      showMsg(context, S.extra2BkAutoFallito, error: true);
   }
 
-  void _go(String id) => _select(dests.indexWhere((d) => d.id == id));
+  // 'apps' (the removed tab) opens the Icons tab, for any old caller
+  void _go(String id) =>
+      _select(dests.indexWhere((d) => d.id == (id == 'apps' ? 'builder' : id)));
 
   /// Selects a section from the bar (or code); the pager follows. Adjacent
   /// sections slide, farther ones jump (no intermediate page is built).
   /// A section change closes the keyboard and the notice on screen.
   void _leaveSection() {
+    // a selection bar in the Icons tab gives the pill back when its section is left
+    navSwapped.value = false;
+    _jumpUp.value = false;
+    _jumpDown.value = false;
+    _pillCompact.value = false;
+    _scrollCtx = null;
     Toasts.dismiss();
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void _select(int i) {
     if (i < 0) return;
+    if (i != index) Haptics.selection();
     final from = index;
     _leaveSection();
-    setState(() {
-      index = i;
-      _navFolded = _barsDown = _wantFold = false;
-    });
-    _foldDebounce?.cancel();
-    _runFold(false);
+    setState(() => index = i);
     studioShown.value = dests[i].id == 'studio';
     if (!_pager.hasClients) return;
     if ((i - from).abs() == 1 && AppState.I.appearance.animations) {
       _pager.animateToPage(
         i,
-        duration: const Duration(milliseconds: 280),
+        duration: AppMotion.medium,
         curve: Curves.easeOutCubic,
       );
     } else {
@@ -306,12 +353,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     onPageChanged: (i) {
       if (i != index) {
         _leaveSection();
-        setState(() {
-          index = i;
-          _navFolded = _barsDown = _wantFold = false;
-        });
-        _foldDebounce?.cancel();
-        _runFold(false);
+        setState(() => index = i);
         studioShown.value = dests[i].id == 'studio';
       }
     },
@@ -329,31 +371,29 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    // first-run hints float above the bottom bar of the phone layout
-    final narrowPhone = Platform.isAndroid && MediaQuery.sizeOf(context).width < 840;
-    return CoachHintLayer(
-      tabId: dests[index].id,
-      bottom: narrowPhone ? _navCovered + MediaQuery.viewPaddingOf(context).bottom : 0,
-      child: _shellBody(context),
-    );
+    // no first-run hints: the sections open without overlays
+    return _shellBody(context);
   }
 
-  Widget _shellBody(BuildContext context) {
+  Widget _shellBody(BuildContext context) => ValueListenableBuilder<double>(
+    // the bar size changes in Settings: the shell redraws its insets and bars
+    valueListenable: NavMetrics.chosen,
+    builder: (context, _, _) => _shellLayout(context),
+  );
+
+  Widget _shellLayout(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
     if (Platform.isAndroid && w < 840) {
       final stack = _pagerView();
-      // Floating navigation pill: content scrolls underneath it. Its open
-      // height is fixed (12 + 70 + 12); it is set only while the bar is open,
-      // since the folded bar is lower and following it made the bars above
-      // sink and overlap the bar when it opened again.
+      // Floating navigation pill: content scrolls underneath it (fixed height).
+      // the notice floats above the bar
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        const h = 94.0;
-        if (!_navFolded && (h - _navCovered).abs() > 0.5 && mounted) setState(() => _navCovered = h);
-        // the notice floats above the bar
-        if (mounted) Toasts.bottomInset.value = _navCovered + MediaQuery.viewPaddingOf(context).bottom;
+        if (mounted)
+          Toasts.bottomInset.value =
+              _navH + MediaQuery.viewPaddingOf(context).bottom;
       });
       final inset = MediaQuery.of(context).viewPadding.bottom;
-      final covered = _navCovered + inset;
+      final covered = _navH + inset;
       return Scaffold(
         // the keyboard slides over the page instead of squeezing it: the
         // floating bars stay at the bottom, under the keyboard, and never
@@ -365,9 +405,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
               Positioned.fill(
                 child: GlassInsets(
                   bottom: covered,
-                  folded: _barsDown,
-                  fold: _fold,
-                  child: NotificationListener<UserScrollNotification>(
+                  child: NotificationListener<Notification>(
                     onNotification: _onScroll,
                     child: SafeArea(bottom: false, child: stack),
                   ),
@@ -378,22 +416,26 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                 Positioned(
                   left: 0,
                   right: 0,
-                  bottom: inset,
+                  bottom: inset + NavMetrics.current.barGap,
                   // nav redraws on every settings change (accent, theme)
                   // the tour owns the screen: the bar fades out while it is open
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: tourOpen,
-                    builder: (context, open, bar) => IgnorePointer(
-                      ignoring: open,
-                      child: AnimatedOpacity(
-                        opacity: open ? 0 : 1,
-                        duration: const Duration(milliseconds: 180),
-                        child: bar,
-                      ),
-                    ),
+                  // a selection bar takes this slot: the pill steps aside then
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([tourOpen, navSwapped]),
+                    builder: (context, bar) {
+                      final hidden = tourOpen.value || navSwapped.value;
+                      return IgnorePointer(
+                        ignoring: hidden,
+                        child: AnimatedOpacity(
+                          opacity: hidden ? 0 : 1,
+                          duration: AppMotion.fast,
+                          child: bar,
+                        ),
+                      );
+                    },
                     child: ListenableBuilder(
                       listenable: AppState.I,
-                      builder: (context, _) => _nothingNav(),
+                      builder: (context, _) => _navRow(context),
                     ),
                   ),
                 ),
@@ -447,143 +489,5 @@ class _KeepAliveState extends State<_KeepAlive>
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
-  }
-}
-
-/// Nothing style tabs: the dark circle of the open section travels to the
-/// next one as a drop, its front edge leaving first and the back catching up,
-/// so it stretches into a pill and settles back into a circle.
-class _BlobTabs extends StatefulWidget {
-  const _BlobTabs({
-    required this.index,
-    required this.size,
-    required this.animate,
-    required this.icons,
-    required this.labels,
-    required this.onTap,
-  });
-
-  final int index;
-  final double size;
-  final bool animate;
-  final List<IconData> icons;
-  final List<String> labels;
-  final ValueChanged<int> onTap;
-
-  @override
-  State<_BlobTabs> createState() => _BlobTabsState();
-}
-
-class _BlobTabsState extends State<_BlobTabs>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 460),
-    value: 1,
-  );
-  late double _from = widget.index.toDouble();
-  late double _to = widget.index.toDouble();
-
-  /// Edges of the blob in tab units at animation time [t].
-  (double, double) _edges(double t) {
-    final lead = Curves.easeOutCubic.transform(t);
-    final trail = Curves.easeInOutCubic.transform(
-      ((t - 0.18) / 0.82).clamp(0.0, 1.0),
-    );
-    final a = _from + (_to - _from) * lead;
-    final b = _from + (_to - _from) * trail;
-    return (a < b ? a : b, a < b ? b : a);
-  }
-
-  @override
-  void didUpdateWidget(_BlobTabs old) {
-    super.didUpdateWidget(old);
-    if (old.index == widget.index) return;
-    // starts from where the blob is now, even mid-way
-    final (l, r) = _edges(_c.value);
-    _from = (l + r) / 2;
-    _to = widget.index.toDouble();
-    if (widget.animate) {
-      _c.forward(from: 0);
-    } else {
-      _c.value = 1;
-    }
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.size;
-    return LayoutBuilder(
-      builder: (context, box) {
-        // tabs share the bar's width; the blob is a circle in the middle of one
-        final w = box.maxWidth.isFinite
-            ? box.maxWidth / widget.icons.length
-            : d;
-        return SizedBox(
-          width: w * widget.icons.length,
-          height: d,
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) {
-              final (l, r) = _edges(_c.value);
-              final stretch = r - l;
-              // a stretched drop gets a little thinner
-              final h = d * (1 - 0.12 * stretch.clamp(0.0, 1.0));
-              return Stack(
-                children: [
-                  Positioned(
-                    left: l * w + 2,
-                    width: w - 4 + stretch * w,
-                    top: (d - h) / 2,
-                    height: h,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        // light: a grey blob, a white one vanished on the white pill
-                        color: AppState.I.appearance.light ? NothingColors.control : NothingColors.card,
-                        borderRadius: BorderRadius.circular(d),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < widget.icons.length; i++)
-                        Tooltip(
-                          message: widget.labels[i],
-                          child: Semantics(
-                            selected: i == widget.index,
-                            button: true,
-                            label: widget.labels[i],
-                            child: InkResponse(
-                              onTap: () => widget.onTap(i),
-                              radius: d / 2,
-                              child: SizedBox(
-                                width: w,
-                                height: d,
-                                child: Icon(
-                                  widget.icons[i],
-                                  size: 27,
-                                  color: i == widget.index
-                                      ? Palette.fg
-                                      : Palette.text2,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
-    );
   }
 }

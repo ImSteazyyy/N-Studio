@@ -1,0 +1,89 @@
+name: Bug report
+description: Something isn't working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time to report a bug! Please fill in as much detail as you can.
+        You can find most of the info below in **Settings › System › Copy info**.
+
+  - type: input
+    id: device_model
+    attributes:
+      label: Device model
+      description: e.g. Samsung Galaxy S23, Pixel 7
+      placeholder: Manufacturer + model name
+    validations:
+      required: true
+
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version
+      description: e.g. Android 14 (API 34)
+      placeholder: Android XX (API YY)
+    validations:
+      required: true
+
+  - type: input
+    id: launcher
+    attributes:
+      label: Launcher and version
+      description: e.g. Nova Launcher 8.0.3, Samsung One UI Home 7.0
+      placeholder: Launcher name + version
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      description: Found in Settings › System (e.g. 1.0.0+9)
+      placeholder: x.x.x+build
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Tell us exactly how to reproduce the issue, step by step.
+      placeholder: |
+        1. Open the app
+        2. Go to …
+        3. Tap …
+        4. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: What actually happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshots or screen recording (optional)
+      description: Drag and drop images or a video here if they help illustrate the problem.
+
+  - type: textarea
+    id: log
+    attributes:
+      label: System info / log (optional)
+      description: |
+        Go to **Settings › System › Copy info** and paste the output here.
+        This includes app version, device info, and other diagnostic details.
+      render: text

@@ -3,16 +3,34 @@ part of 'pb_screen.dart';
 extension _PbScreenSheets on _PackBuilderScreenState {
   /// "Apri un pack": the one installed on this phone, or an APK/ZIP file.
   Future<void> _openPack(Rect anchor) async {
-    final installed = Platform.isAndroid ? await PlatformService.devicePackSource() : null;
+    final installed = Platform.isAndroid
+        ? await PlatformService.devicePackSource()
+        : null;
     if (!mounted) return;
     final v = await showGlassMenu<String>(
       context,
       anchor: anchor,
       title: S.pbApriPack,
       items: [
-        if (installed != null) GlassMenuItem(value: 'installed', label: S.pbPackInstallato, subtitle: S.pbPackInstallatoSub, icon: Icons.phone_android_rounded),
-        GlassMenuItem(value: 'file', label: S.pbPackDaFile, subtitle: S.pbPackDaFileSub, icon: Icons.folder_zip_outlined),
-        GlassMenuItem(value: 'mappings', label: S.pack3ImportaAbbinamenti, subtitle: S.pack3ImportaSub, icon: Icons.compare_arrows_rounded),
+        if (installed != null)
+          GlassMenuItem(
+            value: 'installed',
+            label: S.pbPackInstallato,
+            subtitle: S.pbPackInstallatoSub,
+            icon: Icons.phone_android_rounded,
+          ),
+        GlassMenuItem(
+          value: 'file',
+          label: S.pbPackDaFile,
+          subtitle: S.pbPackDaFileSub,
+          icon: Icons.folder_zip_outlined,
+        ),
+        GlassMenuItem(
+          value: 'mappings',
+          label: S.pack3ImportaAbbinamenti,
+          subtitle: S.pack3ImportaSub,
+          icon: Icons.compare_arrows_rounded,
+        ),
       ],
     );
     if (v == 'mappings') {
@@ -23,12 +41,14 @@ extension _PbScreenSheets on _PackBuilderScreenState {
     if (v == 'installed') {
       path = installed;
     } else if (v == 'file') {
-      final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['apk', 'zip']);
+      final r = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['apk', 'zip'],
+      );
       path = r?.files.single.path;
     }
     if (path == null) return;
-    final n = await c.openExistingPack(path);
-    if (mounted && n > 0) showMsg(context, S.pbPackAperto(n));
+    await c.openExistingPack(path);
   }
 
   /// "Home screen preview": the generated icons on a mock launcher.
@@ -39,8 +59,23 @@ extension _PbScreenSheets on _PackBuilderScreenState {
       builder: (ctx) => HomePreview(
         apps: [
           for (final r in c.rows)
-            if (!r.excluded && c.generatedById(r.generatedId) != null) (c.nameOf(r), c.generatedById(r.generatedId)!.image(size: 56)),
+            if (!r.excluded && c.generatedById(r.generatedId) != null)
+              (c.nameOf(r), c.generatedById(r.generatedId)!.image(size: 56)),
         ],
+        onApply: Platform.isAndroid
+            ? () => _run(() async {
+                final msg = await c.applyOnDevice(
+                  confirmReplace: () => confirm(
+                    context,
+                    S.dpSostituireTitolo,
+                    S.dpSostituireTesto,
+                    ok: S.dpSostituisci,
+                    destructive: true,
+                  ),
+                );
+                if (mounted && msg != null) showMsg(context, msg);
+              })
+            : null,
       ),
     );
   }
@@ -59,52 +94,84 @@ extension _PbScreenSheets on _PackBuilderScreenState {
   /// Before/after with a draggable divider, from the details dialog.
   Future<void> _compare(PbRow r, PbIcon g) => showAppDialog<void>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(S.confrontoTitolo),
+    builder: (ctx) => AppDialog(
+      title: S.confrontoTitolo,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           // the comparison needs a bounded height: the Stack fills it
-          SizedBox(height: 240, child: BeforeAfter(before: r.original.image(size: 240), after: g.image(size: 240))),
-          const SizedBox(height: 10),
-          Text(S.confrontoSuggerimento, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: Palette.text3)),
+          SizedBox(
+            height: 240,
+            child: BeforeAfter(
+              before: r.original.image(size: 240),
+              after: g.image(size: 240),
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Text(
+            S.confrontoSuggerimento,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: AppType.label, color: Palette.text3),
+          ),
         ],
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.chiudi))],
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.chiudi)),
+      ],
     ),
   );
 
-  /// "Esporta": folder or ZIP, asked when the button is tapped.
+  /// "Esporta": a ZIP of all the icons, or of the changed ones only (folders are not exported).
   Future<void> _exportChoose() async {
-    final choice = await showAppSheet<({bool zip, bool changed})>(
+    final choice = await showAppSheet<bool>(
       context: context,
       builder: (ctx) => SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.only(bottom: AppSpace.sm),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 22), leading: const Icon(Icons.drive_folder_upload_outlined), title: Text(S.esportaCartella), onTap: () => Navigator.pop(ctx, (zip: false, changed: false))),
-            ListTile(contentPadding: const EdgeInsets.symmetric(horizontal: 22), leading: const Icon(Icons.folder_zip_outlined), title: Text(S.pbEsportaZip), onTap: () => Navigator.pop(ctx, (zip: true, changed: false))),
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+              minTileHeight: kRowMinHeight,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xl,
+              ),
+              leading: const Icon(Icons.folder_zip_outlined),
+              title: Text(S.pbEsportaZip),
+              onTap: () => Navigator.pop(ctx, false),
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xl,
+              ),
               leading: const Icon(Icons.difference_outlined),
               title: Text(S.packEsportaModificate),
-              subtitle: Text(c.hasExportBaseline ? S.packEsportaModificateSub : S.packEsportaPrimaSub, style: TextStyle(fontSize: 12, color: Palette.text3)),
-              onTap: () => Navigator.pop(ctx, (zip: false, changed: true)),
+              subtitle: Text(
+                c.hasExportBaseline
+                    ? S.packEsportaModificateSub
+                    : S.packEsportaPrimaSub,
+                style: TextStyle(fontSize: AppType.label, color: Palette.text3),
+              ),
+              onTap: () => Navigator.pop(ctx, true),
             ),
           ],
         ),
       ),
     );
-    if (choice != null) await _export(choice.zip, changed: choice.changed);
+    if (choice != null) await _export(changed: choice);
   }
 
-  Future<void> _export(bool zip, {bool changed = false}) async {
+  Future<void> _export({bool changed = false}) async {
     try {
-      final r = await c.export(zip: zip, onlyChanged: changed);
-      if (mounted) showMsg(context, r?.message ?? (changed ? S.packNessunaModificata : S.pbNienteDaEsportare));
+      final r = await c.export(onlyChanged: changed);
+      if (mounted)
+        showMsg(
+          context,
+          r?.message ??
+              (changed ? S.packNessunaModificata : S.pbNienteDaEsportare),
+        );
     } catch (e) {
-      if (mounted) showMsg(context, S.errore(e), error: true);
+      if (mounted) showErr(context, e);
     }
   }
 
@@ -116,23 +183,48 @@ extension _PbScreenSheets on _PackBuilderScreenState {
       showMsg(context, S.packQualitaOk);
       return;
     }
-    final redo = [for (final f in found) if (c.hasSource(f.$1)) f.$1];
+    final redo = [
+      for (final f in found)
+        if (c.hasSource(f.$1)) f.$1,
+    ];
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 8), child: Text(S.packQualitaN(found.length), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                0,
+                AppSpace.xl,
+                AppSpace.sm,
+              ),
+              child: Text(
+                S.packQualitaN(found.length),
+                style: UiText.sheetTitle(context),
+              ),
+            ),
             for (final (r, probs) in found)
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                minTileHeight: kRowMinHeight,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xl,
+                ),
                 leading: c.generatedById(r.generatedId)?.image(size: 44),
-                title: Text(c.nameOf(r), maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Wrap(spacing: 6, runSpacing: 4, children: [for (final prob in probs) _probChip(prob)]),
+                title: Text(
+                  c.nameOf(r),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [for (final prob in probs) _probChip(prob)],
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _details(r);
@@ -140,10 +232,15 @@ extension _PbScreenSheets on _PackBuilderScreenState {
               ),
             if (redo.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: Text(S.packQualitaRielabora(redo.length)),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  AppSpace.md,
+                  AppSpace.xl,
+                  0,
+                ),
+                child: NPrimaryButton(
+                  icon: Icons.refresh_rounded,
+                  label: S.packQualitaRielabora(redo.length),
                   onPressed: c.busy
                       ? null
                       : () {
@@ -158,10 +255,13 @@ extension _PbScreenSheets on _PackBuilderScreenState {
     );
   }
 
-  Widget _probChip(PbProblem prob) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(color: Palette.warn.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
-    child: Text(_probLabel(prob), style: TextStyle(fontSize: 11.5, color: Palette.warn)),
+  Widget _probChip(PbProblem prob) => ChipSurface(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+    color: Palette.warn.withValues(alpha: 0.14),
+    child: Text(
+      _probLabel(prob),
+      style: TextStyle(fontSize: AppType.label, color: Palette.warn),
+    ),
   );
 
   String _probLabel(PbProblem prob) => switch (prob) {
@@ -172,27 +272,28 @@ extension _PbScreenSheets on _PackBuilderScreenState {
     PbProblem.lowContrast => S.pack2ProbContrasto,
   };
 
-  /// Coverage of the installed apps; a tap shows only those still without an icon.
-  Widget _coverageTile() => Tile(
-    padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => rebuildScreen(() {
-        installedMissing = !installedMissing;
-        filter = installedMissing ? PbState.missing : null;
-      }),
-      child: Row(
-        children: [
-          Icon(Icons.pie_chart_outline_rounded, size: 20, color: installedMissing ? Palette.warn : Palette.text2),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              S.pack2Copertura(c.coverDone, c.coverTotal, c.coverPercent),
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Palette.text),
-            ),
-          ),
-          if (installedMissing) Icon(Icons.close_rounded, size: 18, color: Palette.text3),
-        ],
+  /// Coverage of the installed apps as a compact pill "n/total · p%" in the
+  /// first card's title row. A tap shows only the installed apps still without an icon.
+  Widget _coverBadge() => InkWell(
+    key: const ValueKey('pb-coverage'),
+    borderRadius: BorderRadius.circular(AppRadius.md),
+    onTap: () => rebuildScreen(() => installedMissing = !installedMissing),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 4),
+      decoration: BoxDecoration(
+        color: installedMissing
+            ? Palette.warn.withValues(alpha: 0.18)
+            : Palette.fg.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Text(
+        '${c.coverDone}/${c.coverTotal} · ${c.coverPercent}%',
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: AppType.label,
+          fontWeight: FontWeight.w600,
+          color: installedMissing ? Palette.warn : Palette.text,
+        ),
       ),
     ),
   );
@@ -205,27 +306,70 @@ extension _PbScreenSheets on _PackBuilderScreenState {
       builder: (ctx) {
         final log = AppState.I.packLog;
         return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.only(bottom: AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 8), child: Text(S.packRegistro, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text))),
-              if (log.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 16), child: Text(S.packRegistroVuoto, style: TextStyle(color: Palette.text2))),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  0,
+                  AppSpace.xl,
+                  AppSpace.sm,
+                ),
+                child: Text(S.packRegistro, style: UiText.sheetTitle(context)),
+              ),
+              if (log.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.xl,
+                    AppSpace.sm,
+                    AppSpace.xl,
+                    AppSpace.lg,
+                  ),
+                  child: Text(
+                    S.packRegistroVuoto,
+                    style: TextStyle(color: Palette.text2),
+                  ),
+                ),
               for (final e in log)
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                  title: Text('${e['text']}', style: TextStyle(fontSize: 14, color: Palette.text)),
-                  subtitle: Text(_PackBuilderScreenState._fmtDate('${e['date']}'), style: TextStyle(fontSize: 12, color: Palette.text3)),
+                  minTileHeight: kRowMinHeight,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xl,
+                  ),
+                  title: Text(
+                    '${e['text']}',
+                    style: TextStyle(
+                      fontSize: AppType.body,
+                      color: Palette.text,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _PackBuilderScreenState._fmtDate('${e['date']}'),
+                    style: TextStyle(
+                      fontSize: AppType.label,
+                      color: Palette.text3,
+                    ),
+                  ),
                 ),
               if (log.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.copy_rounded),
-                    label: Text(S.packRegistroCopia),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.xl,
+                    AppSpace.md,
+                    AppSpace.xl,
+                    0,
+                  ),
+                  child: NSecondaryButton(
+                    icon: Icons.copy_rounded,
+                    label: S.packRegistroCopia,
                     onPressed: () async {
-                      final text = [for (final e in log) '${_PackBuilderScreenState._fmtDate('${e['date']}')}  ${e['text']}'].join('\n');
+                      final text = [
+                        for (final e in log)
+                          '${_PackBuilderScreenState._fmtDate('${e['date']}')}  ${e['text']}',
+                      ].join('\n');
                       await Clipboard.setData(ClipboardData(text: text));
                       if (mounted) showMsg(context, S.packRegistroCopiato);
                     },
@@ -248,13 +392,16 @@ extension _PbScreenSheets on _PackBuilderScreenState {
         builder: (ctx, _) {
           final list = AppState.I.packProfiles;
           return SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: AppSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                  minTileHeight: kRowMinHeight,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.xl,
+                  ),
                   leading: const Icon(Icons.bookmark_add_outlined),
                   title: Text(S.packSalvaCome),
                   onTap: () {
@@ -262,18 +409,51 @@ extension _PbScreenSheets on _PackBuilderScreenState {
                     _saveProfile();
                   },
                 ),
-                if (list.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 16), child: Text(S.packProfiliVuoto, style: TextStyle(color: Palette.text2))),
+                if (list.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.xl,
+                      AppSpace.sm,
+                      AppSpace.xl,
+                      AppSpace.lg,
+                    ),
+                    child: Text(
+                      S.packProfiliVuoto,
+                      style: TextStyle(color: Palette.text2),
+                    ),
+                  ),
                 for (final pr in list)
                   ListTile(
-                    contentPadding: const EdgeInsets.only(left: 22, right: 8),
+                    minTileHeight: kRowMinHeight,
+                    contentPadding: const EdgeInsets.only(
+                      left: AppSpace.xl,
+                      right: AppSpace.sm,
+                    ),
                     leading: const Icon(Icons.bookmark_outline),
-                    title: Text('${pr['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(S.packProfiloN(((pr['corrections'] as Map?) ?? {}).length, _PackBuilderScreenState._fmtDate('${pr['date']}')), style: TextStyle(fontSize: 12, color: Palette.text3)),
+                    title: Text(
+                      '${pr['name']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      S.packProfiloN(
+                        ((pr['corrections'] as Map?) ?? {}).length,
+                        _PackBuilderScreenState._fmtDate('${pr['date']}'),
+                      ),
+                      style: TextStyle(
+                        fontSize: AppType.label,
+                        color: Palette.text3,
+                      ),
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       _loadProfile(pr);
                     },
-                    trailing: IconButton(tooltip: S.elimina, icon: const Icon(Icons.delete_outline), onPressed: c.busy ? null : () => _deleteProfile(pr)),
+                    trailing: IconButton(
+                      tooltip: S.elimina,
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: c.busy ? null : () => _deleteProfile(pr),
+                    ),
                   ),
               ],
             ),
@@ -291,14 +471,25 @@ extension _PbScreenSheets on _PackBuilderScreenState {
   }
 
   Future<void> _loadProfile(Map<String, dynamic> pr) async {
-    final ok = await confirm(context, S.packCaricaConferma('${pr['name']}'), S.packCaricaCorpo, ok: S.packCarica);
+    final ok = await confirm(
+      context,
+      S.packCaricaConferma('${pr['name']}'),
+      S.packCaricaCorpo,
+      ok: S.packCarica,
+    );
     if (!ok || !mounted) return;
     await _run(() => c.loadProfile(pr));
   }
 
   Future<void> _deleteProfile(Map<String, dynamic> pr) async {
     final name = '${pr['name']}';
-    final ok = await confirm(context, S.packEliminaConferma(name), S.packEliminaCorpo, ok: S.elimina);
+    final ok = await confirm(
+      context,
+      S.packEliminaConferma(name),
+      S.packEliminaCorpo,
+      ok: S.elimina,
+      destructive: true,
+    );
     if (ok) c.deleteProfile(name);
   }
 
@@ -306,58 +497,103 @@ extension _PbScreenSheets on _PackBuilderScreenState {
   /// sheet of rows grouped by section. The sheet closes, then the tool runs.
   Future<void> _moreSheet(Rect anchor) async {
     final busy = c.busy;
-    final canPreview = !busy && c.rows.any((r) => !r.excluded && c.generatedById(r.generatedId) != null);
-    await showAppSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      belowStatusBar: true,
-      builder: (ctx) {
+    // a row that cannot run says why: the pack is busy (subtitle) or empty
+    final busyNote = busy ? S.studioAspettaPulizia : null;
+    final canPreview =
+        !busy &&
+        c.rows.any(
+          (r) => !r.excluded && c.generatedById(r.generatedId) != null,
+        );
+    await showMenuSheet<void>(
+      context,
+      title: S.altro,
+      rows: (sheet) {
         void then(Future<void> Function() tool) {
-          Navigator.pop(ctx);
+          Navigator.pop(sheet);
           _run(tool);
         }
-
-        final chevron = Icon(Icons.chevron_right_rounded, color: Palette.text3);
-        return SingleChildScrollView(
-          // the sheet reaches the top edge: the title starts under the status bar
-          padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.viewPaddingOf(ctx).bottom + 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-                child: Text(S.altro, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Palette.text)),
-              ),
-              SectionTitle(S.altroSezVerifica, top: 16, bottom: 8),
-              SettingsCard(
-                children: [
-                  PackRow(key: const ValueKey('pb-altro-quality'), icon: Icons.fact_check_outlined, title: S.packQualita, subtitle: S.altroControlloSub, trailing: chevron, onTap: busy ? null : () => then(_quality)),
-                  PackRow(key: const ValueKey('pb-altro-conflicts'), icon: Icons.warning_amber_rounded, title: S.pack3Conflitti, subtitle: S.pack3ConflittoCondiviso, trailing: chevron, onTap: busy ? null : () => then(_conflicts)),
-                  PackRow(key: const ValueKey('pb-altro-log'), icon: Icons.history_rounded, title: S.btnRegistro, subtitle: S.altroRegistroSub, trailing: chevron, onTap: () => then(_logSheet)),
-                ],
-              ),
-              SectionTitle(S.pack, top: 20, bottom: 8),
-              SettingsCard(
-                children: [
-                  PackRow(key: const ValueKey('pb-altro-profiles'), icon: Icons.bookmarks_outlined, title: S.packProfili, subtitle: S.altroProfiliSub, trailing: chevron, onTap: busy ? null : () => then(_profilesSheet)),
-                  PackRow(key: const ValueKey('pb-altro-cleanup'), icon: Icons.cleaning_services_outlined, title: S.packCleanup, subtitle: S.altroPuliziaSub, trailing: chevron, onTap: () => then(_cleanup)),
-                  PackRow(key: const ValueKey('pb-altro-open'), icon: Icons.inventory_outlined, title: S.pbApriPack, subtitle: S.altroApriSub, trailing: chevron, onTap: busy ? null : () => then(() => _openPack(anchor))),
-                  PackRow(key: const ValueKey('pb-altro-import'), icon: Icons.collections_outlined, title: S.pbImportaGenerate, subtitle: S.altroImportaSub, trailing: chevron, onTap: busy ? null : () => then(() => c.addSource(original: false))),
-                ],
-              ),
-              SectionTitle(S.altroSezEsporta, top: 20, bottom: 8),
-              SettingsCard(
-                children: [
-                  PackRow(key: const ValueKey('pb-altro-plate'), icon: Icons.format_paint_outlined, title: S.ux1bChangeBg, subtitle: S.ux1bPlateHint, trailing: chevron, onTap: busy || c.rows.isEmpty ? null : () => then(() => showPlateSheet(context, c))),
-                  PackRow(key: const ValueKey('pb-altro-sheet'), icon: Icons.photo_library_outlined, title: S.pack2Anteprima, subtitle: S.altroAnteprimaSub, trailing: chevron, onTap: canPreview ? () => then(_contactSheet) : null),
-                  if (Platform.isAndroid) PackRow(key: const ValueKey('pb-altro-share'), icon: Icons.share_outlined, title: S.pbCondividiApk, subtitle: S.altroCondividiSub, trailing: chevron, onTap: busy ? null : () => then(c.shareApk)),
-                ],
-              ),
-            ],
+        return [
+          MenuSection(S.altroSezVerifica),
+          MenuRow(
+            key: const ValueKey('pb-altro-quality'),
+            icon: Icons.fact_check_outlined,
+            title: S.packQualita,
+            subtitle: busyNote ?? S.altroControlloSub,
+            onTap: busy ? null : () => then(_quality),
           ),
-        );
+          MenuRow(
+            key: const ValueKey('pb-altro-conflicts'),
+            icon: Icons.warning_amber_rounded,
+            title: S.pack3Conflitti,
+            subtitle: busyNote ?? S.pack3ConflittoCondiviso,
+            onTap: busy ? null : () => then(_conflicts),
+          ),
+          MenuRow(
+            key: const ValueKey('pb-altro-log'),
+            icon: Icons.history_rounded,
+            title: S.btnRegistro,
+            subtitle: S.altroRegistroSub,
+            onTap: () => then(_logSheet),
+          ),
+          MenuSection(S.pack),
+          MenuRow(
+            key: const ValueKey('pb-altro-profiles'),
+            icon: Icons.bookmarks_outlined,
+            title: S.packProfili,
+            subtitle: busyNote ?? S.altroProfiliSub,
+            onTap: busy ? null : () => then(_profilesSheet),
+          ),
+          MenuRow(
+            key: const ValueKey('pb-altro-cleanup'),
+            icon: Icons.cleaning_services_outlined,
+            title: S.packCleanup,
+            subtitle: S.altroPuliziaSub,
+            onTap: () => then(_cleanup),
+          ),
+          MenuRow(
+            key: const ValueKey('pb-altro-open'),
+            icon: Icons.inventory_outlined,
+            title: S.pbApriPack,
+            subtitle: busyNote ?? S.altroApriSub,
+            onTap: busy ? null : () => then(() => _openPack(anchor)),
+          ),
+          MenuRow(
+            key: const ValueKey('pb-altro-import'),
+            icon: Icons.collections_outlined,
+            title: S.pbImportaGenerate,
+            subtitle: busyNote ?? S.altroImportaSub,
+            onTap: busy ? null : () => then(() => c.addSource(original: false)),
+          ),
+          MenuSection(S.altroSezEsporta),
+          MenuRow(
+            key: const ValueKey('pb-altro-plate'),
+            icon: Icons.format_paint_outlined,
+            title: S.ux1bChangeBg,
+            subtitle: c.rows.isEmpty
+                ? S.sfondoNientePack
+                : (busyNote ?? S.ux1bPlateHint),
+            onTap: busy || c.rows.isEmpty
+                ? null
+                : () => then(() => showPlateSheet(context, c)),
+          ),
+          MenuRow(
+            key: const ValueKey('pb-altro-sheet'),
+            icon: Icons.photo_library_outlined,
+            title: S.pack2Anteprima,
+            subtitle: canPreview
+                ? S.altroAnteprimaSub
+                : (busyNote ?? S.sfondoNientePack),
+            onTap: canPreview ? () => then(_contactSheet) : null,
+          ),
+          if (Platform.isAndroid)
+            MenuRow(
+              key: const ValueKey('pb-altro-share'),
+              icon: Icons.share_outlined,
+              title: S.pbCondividiApk,
+              subtitle: busyNote ?? S.altroCondividiSub,
+              onTap: busy ? null : () => then(c.shareApk),
+            ),
+        ];
       },
     );
   }
@@ -374,8 +610,16 @@ extension _PbScreenSheets on _PackBuilderScreenState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: LargeHeader(S.packCleanup, onBack: () => Navigator.of(ctx).pop()),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.xl,
+                      AppSpace.md,
+                      AppSpace.xl,
+                      0,
+                    ),
+                    child: LargeHeader(
+                      S.packCleanup,
+                      onBack: () => Navigator.of(ctx).pop(),
+                    ),
                   ),
                   Expanded(child: PackScreen(onOpenBases: () {})),
                 ],
@@ -386,5 +630,4 @@ extension _PbScreenSheets on _PackBuilderScreenState {
       ),
     );
   }
-
 }

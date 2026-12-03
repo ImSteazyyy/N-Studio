@@ -1,224 +1,352 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/common.dart' show kButtonHeight;
-import '../widgets/liquid_glass.dart' show NothingColors;
 
+import 'design_tokens.dart';
 import 'models.dart';
 import 'state.dart';
 
-/// Charcoal palette; accent is user-configurable (default pink #BA4CD4).
+/// Thin accessors of [AppTokens] for code without a BuildContext (painters,
+/// one-off helpers). Widgets read `context.tokens` instead, so they rebuild
+/// with the theme.
 class Palette {
-  static bool get _light => AppState.I.appearance.light;
-  static Color get bg => _light ? const Color(0xFFF2F2F2) : const Color(0xFF0B0B0D);
-  static Color get surface => _light ? const Color(0xFFFCFCFC) : const Color(0xFF1A1A1C);
-  static Color get text => _light ? const Color(0xFF1C1C1C) : const Color(0xFFF2F2F2);
-  static Color get text2 => _light ? const Color(0xFF484848) : const Color(0xFFC8C8C8);
-  static Color get text3 => _light ? const Color(0xFF777777) : const Color(0xFF929292);
+  static AppTokens get _t =>
+      AppState.I.appearance.light ? AppTokens.light : AppTokens.dark;
+
+  static Color get bg => _t.page;
+  static Color get surface => _t.card;
+  static Color get text => _t.text;
+  static Color get text2 => _t.text2;
+  static Color get text3 => _t.text3;
 
   /// Foreground: white on dark, near black on light (icons, overlays, primary button).
-  static Color get fg => _light ? const Color(0xFF111114) : Colors.white;
+  static Color get fg => _t.fg;
 
   /// The opposite of [fg]: label of the primary (fg-filled) button.
-  static Color get onFg => _light ? Colors.white : const Color(0xFF111114);
+  static Color get onFg => _t.onFg;
 
   /// Cells and solid cards of the Glass style.
-  static Color get card => _light ? const Color(0xFFFFFFFF) : const Color(0xFF1C1B20);
+  static Color get card => _t.card;
 
   /// Raised controls (tool buttons, chips, snack bars).
-  static Color get raised => _light ? const Color(0xFFE6E6EA) : const Color(0xFF26262B);
+  static Color get raised => _t.raised;
 
   /// Dialogs, sheets and menus.
-  static Color get overlayBase => _light ? const Color(0xFFF7F7F9) : const Color(0xFF1C1C1F);
+  static Color get overlayBase => _t.overlay;
 
   /// Notices and toasts.
-  static Color get toast => _light ? const Color(0xF2FFFFFF) : const Color(0xF2242329);
+  static Color get toast => _t.toast;
 
   /// Checkerboard behind transparent icons.
-  static Color get checkA => _light ? const Color(0xFFD9D9DE) : const Color(0xFF55555C);
-  static Color get checkB => _light ? const Color(0xFFF1F1F3) : const Color(0xFF3E3E44);
+  static Color get checkA => _t.checkA;
+  static Color get checkB => _t.checkB;
+
   // Semantic set (use only these for meaning): [selection] marks what is picked
   // or the normal state; [ok], [warn] and [danger] are status only.
-  static const danger = Color(0xFFD07A6A);
-  static const ok = Color(0xFF8FB07A);
-  static const warn = Color(0xFFD6B25E);
+  static Color get danger => _t.danger;
+  static Color get ok => _t.ok;
+  static Color get warn => _t.warn;
+  static Color get info => _t.info;
 
   /// Ticks and borders of a selection. Monochrome in the Nothing style, where
   /// the accent is red and would read as an error.
-  static Color get selection => NothingColors.on;
+  static Color get selection => _t.on;
 }
 
 /// Accent for small text on the dark surfaces. The raw Nothing red is about
 /// 3.6:1 on the card colour (WCAG wants 4.5:1 below 18 px); 25% toward white
 /// reaches about 4.9:1. Large text and light themes keep the accent itself.
-Color accentForText(Color accent, {required bool dark}) => dark ? Color.lerp(accent, Colors.white, 0.25)! : accent;
+Color accentForText(Color accent, {required bool dark}) =>
+    dark ? Color.lerp(accent, AppTokens.dark.accentPaper, 0.25)! : accent;
+
+/// One-pixel field outline used by every text field (see inputDecorationTheme).
+OutlineInputBorder _fieldBorder(double radius, Color color) => _FieldOutline(
+  borderRadius: BorderRadius.circular(radius),
+  borderSide: BorderSide(color: color),
+);
+
+/// An outline that the field does not treat as an outline: a floating label
+/// stays inside the filled box instead of sitting on its top edge, and the
+/// stroke (none at rest, a line when focused) draws exactly as before.
+class _FieldOutline extends OutlineInputBorder {
+  const _FieldOutline({super.borderRadius, super.borderSide});
+
+  @override
+  bool get isOutline => false;
+}
 
 ThemeData buildTheme(Appearance a) {
+  final t = a.light ? AppTokens.light : AppTokens.dark;
   // menus and dropdowns: a faint tint over the overlay colour, see-through
   // (the values of the Nothing style, as they were with the default settings)
-  final tintCol = a.light ? const Color(0xFFE2E2E8) : const Color(0xFF2A2930);
-  final overlay = Color.alphaBlend(tintCol.withValues(alpha: 0.072), Palette.overlayBase).withValues(alpha: 0.8668);
-  final overlayShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(a.radius + 10),
-    side: BorderSide(color: Palette.fg.withValues(alpha: 0.10)),
-  );
+  final overlay = Color.alphaBlend(
+    t.menuTint.withValues(alpha: 0.072),
+    t.overlay,
+  ).withValues(alpha: 0.8668);
   final accent = a.accentColor;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: accent,
-    brightness: a.light ? Brightness.light : Brightness.dark,
-  ).copyWith(
-    primary: accent,
-    onPrimary: accent.computeLuminance() > 0.35 ? const Color(0xFF17150F) : Colors.white,
-    secondary: accent,
-    surface: Palette.surface,
-    onSurface: Palette.text,
-    error: Palette.danger,
-  );
-  final r = BorderRadius.circular(a.radius * 0.6);
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: accent,
+        brightness: a.light ? Brightness.light : Brightness.dark,
+      ).copyWith(
+        primary: accent,
+        onPrimary: accent.computeLuminance() > 0.35
+            ? t.accentInk
+            : t.accentPaper,
+        secondary: accent,
+        surface: t.card,
+        onSurface: t.text,
+        error: t.danger,
+      );
   final density = a.compact ? VisualDensity.compact : VisualDensity.standard;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     visualDensity: density,
-    scaffoldBackgroundColor: NothingColors.bg,
-    canvasColor: NothingColors.bg,
+    // the colour set rides on the theme: a theme change rebuilds context.tokens users
+    extensions: [t],
+    scaffoldBackgroundColor: t.page,
+    canvasColor: t.page,
     fontFamily: 'Inter',
-    textTheme: (a.light ? Typography.material2021(platform: TargetPlatform.android).black : Typography.material2021(platform: TargetPlatform.android).white).merge(TextTheme(
-      // page titles (Studio, AI, Pack, App, ...): large, like Settings
-      headlineSmall: TextStyle(fontSize: 32, fontWeight: FontWeight.w700, letterSpacing: -0.8, color: Palette.text),
-      titleLarge: TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.7, color: Palette.text),
-      titleMedium: TextStyle(fontWeight: FontWeight.w600, color: Palette.text),
-      titleSmall: TextStyle(fontWeight: FontWeight.w600, color: Palette.text2, letterSpacing: 0.2),
-      bodyMedium: TextStyle(color: Palette.text, height: 1.35),
-      bodySmall: TextStyle(color: Palette.text2, height: 1.35),
-      labelLarge: TextStyle(fontWeight: FontWeight.w600),
-    )),
-    iconTheme: IconThemeData(color: Palette.text),
-    primaryTextTheme: a.light ? Typography.material2021(platform: TargetPlatform.android).black : Typography.material2021(platform: TargetPlatform.android).white,
-    dividerColor: Palette.fg.withValues(alpha: 0.07),
+    textTheme:
+        (a.light
+                ? Typography.material2021(platform: TargetPlatform.android)
+                      .black
+                : Typography.material2021(platform: TargetPlatform.android)
+                      .white)
+            .merge(
+              TextTheme(
+                // page titles (Studio, AI, Pack, App, ...): large, like Settings
+                headlineSmall: TextStyle(
+                  fontSize: AppType.display,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                  color: t.text,
+                ),
+                titleLarge: TextStyle(
+                  fontSize: AppType.pageTitle,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.7,
+                  color: t.text,
+                ),
+                titleMedium: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: t.text,
+                ),
+                titleSmall: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: t.text2,
+                  letterSpacing: 0.2,
+                ),
+                bodyMedium: TextStyle(color: t.text, height: 1.35),
+                bodySmall: TextStyle(color: t.text2, height: 1.35),
+                labelLarge: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+    iconTheme: IconThemeData(color: t.text),
+    primaryTextTheme: a.light
+        ? Typography.material2021(platform: TargetPlatform.android).black
+        : Typography.material2021(platform: TargetPlatform.android).white,
+    dividerColor: t.fg.withValues(alpha: 0.07),
     sliderTheme: SliderThemeData(
       trackHeight: 6,
-      activeTrackColor: NothingColors.on,
-      inactiveTrackColor: Palette.fg.withValues(alpha: 0.12),
-      thumbColor: Colors.white,
+      activeTrackColor: t.on,
+      inactiveTrackColor: t.fg.withValues(alpha: 0.12),
+      thumbColor: t.thumb,
       overlayColor: accent.withValues(alpha: 0.14),
-      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10, elevation: 2),
+      thumbShape: const RoundSliderThumbShape(
+        enabledThumbRadius: 10,
+        elevation: 2,
+      ),
       trackShape: const RoundedRectSliderTrackShape(),
       showValueIndicator: ShowValueIndicator.never,
     ),
+    // One button style for the whole app: pill, kButtonHeight high, the same
+    // horizontal padding and label size. Screens do not override these.
     filledButtonTheme: FilledButtonThemeData(
       // disabled ("Select apps", busy steps): white label on a dim
       // pill, readable instead of grey on grey
+      // primary: the `on` pill (white in dark, near black in light), 52 dp
       style: FilledButton.styleFrom(
         shape: const StadiumBorder(),
-        backgroundColor: Palette.fg,
-        foregroundColor: Palette.onFg,
-        iconColor: Palette.onFg,
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, shadows: []),
-        minimumSize: const Size(64, kButtonHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        disabledForegroundColor: Palette.fg.withValues(alpha: 0.92),
-        disabledBackgroundColor: Palette.fg.withValues(alpha: 0.10),
+        backgroundColor: t.on,
+        foregroundColor: t.onOn,
+        textStyle: const TextStyle(
+          fontSize: AppType.bodyLarge,
+          fontWeight: FontWeight.w600,
+          shadows: [],
+        ),
+        minimumSize: const Size(64, 52),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+        // disabled: the tonal `control` fill with the grey `text3` label
+        // (never black text on a dark fill; see NPrimaryButton)
+        disabledForegroundColor: t.text3,
+        disabledBackgroundColor: t.control,
+      ).copyWith(
+        iconColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.disabled) ? t.text3 : t.onOn,
+        ),
       ),
     ),
+    // secondary: `control` fill, 1 dp `tertiary` outline, 48 dp
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: Palette.text,
-        side: BorderSide(color: Palette.fg.withValues(alpha: 0.14)),
+        backgroundColor: t.control,
+        foregroundColor: t.text,
+        side: BorderSide(color: t.tertiary),
         shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: AppType.body,
+          fontWeight: FontWeight.w500,
+        ),
         minimumSize: const Size(64, kButtonHeight),
-        padding: const EdgeInsets.symmetric(horizontal: 18),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accentForText(accent, dark: !a.light), shape: const StadiumBorder(), minimumSize: const Size(48, kButtonHeight), padding: const EdgeInsets.symmetric(horizontal: 16))),
-    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(shape: const CircleBorder())),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: accentForText(accent, dark: !a.light),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(
+          fontSize: AppType.body,
+          fontWeight: FontWeight.w600,
+        ),
+        minimumSize: const Size(48, kButtonHeight),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(shape: const CircleBorder()),
+    ),
+    // The one text field look: every TextField and TextFormField takes it from here.
+    // Screens set only labels, hints and icons. Pinned by test/input_decoration_test.dart.
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: NothingColors.card,
-      border: OutlineInputBorder(borderRadius: r, borderSide: BorderSide(color: Palette.fg.withValues(alpha: 0.10))),
-      enabledBorder: OutlineInputBorder(borderRadius: r, borderSide: BorderSide(color: Palette.fg.withValues(alpha: 0.10))),
-      focusedBorder: OutlineInputBorder(borderRadius: r, borderSide: BorderSide(color: Palette.selection.withValues(alpha: 0.7))),
+      fillColor: t.control,
       isDense: true,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: AppSpace.md,
+      ),
+      hintStyle: TextStyle(color: t.text3),
+      labelStyle: TextStyle(color: t.text2),
+      floatingLabelStyle: TextStyle(color: t.text2),
+      // no stroke at rest (the fill alone marks a field); the focused one has a line
+      // rounded like every other control: a square filled rectangle looked unfinished
+      border: _FieldOutline(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: _FieldOutline(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: _fieldBorder(AppRadius.md, t.text2),
     ),
     // a selected segment is a selection: the shared selection colour, not the accent
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: ButtonStyle(
-        shape: const WidgetStatePropertyAll(StadiumBorder()),
-        minimumSize: const WidgetStatePropertyAll(Size(48, kButtonHeight)),
-        side: WidgetStatePropertyAll(BorderSide(color: Palette.fg.withValues(alpha: 0.12))),
-        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Palette.selection.withValues(alpha: 0.22) : null),
-        foregroundColor: WidgetStatePropertyAll(Palette.text),
-      ),
-    ),
     switchTheme: SwitchThemeData(
       // Nothing style: white track and black knob when on
-      thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? NothingColors.onOn : Palette.text2),
-      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? NothingColors.on : NothingColors.tertiary),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? t.onOn : t.text2,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? t.on : t.tertiary,
+      ),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: Palette.raised,
-      contentTextStyle: TextStyle(color: Palette.text),
-      shape: RoundedRectangleBorder(borderRadius: r),
+      backgroundColor: t.raised,
+      contentTextStyle: TextStyle(color: t.text),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: NothingColors.card,
+      backgroundColor: t.card,
       surfaceTintColor: Colors.transparent,
-      shape: overlayShape,
-      titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: Palette.text),
-      contentTextStyle: TextStyle(fontSize: 14.5, height: 1.45, color: Palette.text2),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: t.fg.withValues(alpha: 0.10)),
+      ),
+      titleTextStyle: UiText.dialogTitleIn(t.text),
+      contentTextStyle: UiText.dialogBodyIn(t.text2),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       // solid: a sheet has no backdrop blur, a see-through one showed the bars behind
-      backgroundColor: NothingColors.card,
+      backgroundColor: t.card,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(a.radius + 10))),
+      dragHandleColor: t.handle,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+      ),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: NothingColors.raised,
+      color: t.raised,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(a.radius * 0.8)),
-      textStyle: TextStyle(color: Palette.text, fontSize: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
+      textStyle: TextStyle(color: t.text, fontSize: AppType.body),
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(overlay),
         surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(a.radius * 0.8))),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+          ),
+        ),
       ),
     ),
     dropdownMenuTheme: DropdownMenuThemeData(
       menuStyle: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(overlay),
-        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(a.radius * 0.8))),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+          ),
+        ),
       ),
     ),
     listTileTheme: ListTileThemeData(
       contentPadding: EdgeInsets.zero,
-      titleTextStyle: TextStyle(fontSize: 15, color: Palette.text),
-      subtitleTextStyle: TextStyle(fontSize: 12, color: Palette.text2),
-      iconColor: Palette.text2,
+      titleTextStyle: TextStyle(fontSize: AppType.bodyLarge, color: t.text),
+      subtitleTextStyle: TextStyle(fontSize: AppType.label, color: t.text2),
+      iconColor: t.text2,
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.4, color: Palette.text),
+      titleTextStyle: TextStyle(
+        fontSize: AppType.title,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.4,
+        color: t.text,
+      ),
     ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
-      side: BorderSide(color: Palette.fg.withValues(alpha: 0.07)),
-      backgroundColor: NothingColors.card,
-      selectedColor: NothingColors.tertiary,
-      labelStyle: TextStyle(color: Palette.text, fontSize: 14, fontWeight: FontWeight.w600),
+      side: BorderSide(color: t.fg.withValues(alpha: 0.07)),
+      backgroundColor: t.card,
+      selectedColor: t.tertiary,
+      labelStyle: TextStyle(
+        color: t.text,
+        fontSize: AppType.body,
+        fontWeight: FontWeight.w600,
+      ),
     ),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         for (final p in TargetPlatform.values)
           // the transition paints a backdrop behind the page: the app's own
           // background, not the scheme's lighter surface (it flashed grey)
-          p: a.animations ? FadeForwardsPageTransitionsBuilder(backgroundColor: NothingColors.bg) : const _NoTransition(),
+          p: a.animations
+              ? FadeForwardsPageTransitionsBuilder(backgroundColor: t.page)
+              : const _NoTransition(),
       },
     ),
   );
@@ -228,9 +356,11 @@ class _NoTransition extends PageTransitionsBuilder {
   const _NoTransition();
 
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
-          Animation<double> secondaryAnimation, Widget child) =>
-      child;
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }
-
-

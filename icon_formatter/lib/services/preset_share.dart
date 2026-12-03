@@ -24,31 +24,44 @@ const _ranges = <String, (double, double)>{
 const _maxNameLength = 40;
 
 /// Text of a presets .json file.
-String encodePresets(List<StylePreset> presets) => const JsonEncoder.withIndent('  ').convert({
+String encodePresets(List<StylePreset> presets) =>
+    const JsonEncoder.withIndent('  ').convert({
       'format': presetShareFormat,
       'version': presetShareVersion,
       'presets': [
-        for (final p in presets) {'name': p.name, 'params': translucentToJson(p.params)},
+        for (final p in presets)
+          {
+            'name': p.name,
+            'params': translucentToJson(p.params),
+            if (p.lucent != null) 'lucent': p.lucent!.toJson(),
+          },
       ],
     });
 
 /// Reads a presets file. Throws FormatException when the text is not a valid file.
 /// Out-of-range numbers are clamped, missing ones take the values of [d].
-List<({String name, TranslucentSettings params})> decodePresets(String text, TranslucentSettings d) {
+List<({String name, TranslucentSettings params, LucentConfig? lucent})>
+decodePresets(String text, TranslucentSettings d) {
   final root = jsonDecode(text);
-  if (root is! Map || root['format'] != presetShareFormat) throw const FormatException('format');
+  if (root is! Map || root['format'] != presetShareFormat)
+    throw const FormatException('format');
   final version = root['version'];
-  if (version is! int || version < 1 || version > presetShareVersion) throw const FormatException('version');
+  if (version is! int || version < 1 || version > presetShareVersion)
+    throw const FormatException('version');
   final list = root['presets'];
   if (list is! List || list.isEmpty) throw const FormatException('presets');
   return [for (final e in list) _decodeOne(e, d)];
 }
 
-({String name, TranslucentSettings params}) _decodeOne(Object? e, TranslucentSettings d) {
+({String name, TranslucentSettings params, LucentConfig? lucent}) _decodeOne(
+  Object? e,
+  TranslucentSettings d,
+) {
   if (e is! Map) throw const FormatException('preset');
   final name = e['name'];
   final p = e['params'];
-  if (name is! String || name.trim().isEmpty || p is! Map) throw const FormatException('preset');
+  if (name is! String || name.trim().isEmpty || p is! Map)
+    throw const FormatException('preset');
 
   double v(String k, double def) {
     final x = p[k];
@@ -60,9 +73,19 @@ List<({String name, TranslucentSettings params})> decodePresets(String text, Tra
 
   final seed = p['seed'];
   if (seed != null && seed is! num) throw const FormatException('seed');
+  final lucentJson = e['lucent'];
+  LucentConfig? lucent;
+  if (lucentJson is Map) {
+    try {
+      lucent = LucentConfig()..load(lucentJson.cast<String, dynamic>());
+    } catch (_) {
+      throw const FormatException('lucent');
+    }
+  }
   final n = name.trim();
   return (
     name: n.length > _maxNameLength ? n.substring(0, _maxNameLength) : n,
+    lucent: lucent,
     params: TranslucentSettings(
       brightness: v('brightness', d.brightness),
       frost: v('frost', d.frost),

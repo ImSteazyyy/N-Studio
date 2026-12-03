@@ -61,6 +61,20 @@ void main() {
     expect(got.length, 1);
   });
 
+  test('a file written just before start is not imported once it settles', () async {
+    final w = FolderWatch(
+      interval: const Duration(milliseconds: 30),
+      settle: const Duration(milliseconds: 600),
+    );
+    File('${dir.path}/warm.png').writeAsBytesSync([1]);
+    final got = <String>[];
+    w.start(dir.path, got.addAll);
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    w.stop();
+
+    expect(got, isEmpty);
+  });
+
   test('stop cancels the scans', () async {
     final w = fast();
     final got = <String>[];

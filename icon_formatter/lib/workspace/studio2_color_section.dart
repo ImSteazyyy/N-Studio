@@ -5,7 +5,9 @@ import '../app/theme.dart';
 import '../l10n/strings.dart';
 import '../widgets/color_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/n_components.dart';
 import 'workspace_controller.dart';
+import '../app/design_tokens.dart';
 
 /// Collapsed "Colore" block of the adjust panel: global look options that
 /// apply to every icon and to the preview. Slider drags only re-render the
@@ -33,14 +35,17 @@ class _Studio2ColorSectionState extends State<Studio2ColorSection> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _open = !_open),
-              child: SectionTitle(
-                S.colore,
-                trailing: Icon(
-                  _open ? Icons.expand_less : Icons.expand_more,
-                  color: Palette.text2,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kRowMinHeight),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                onTap: () => setState(() => _open = !_open),
+                child: SectionTitle(
+                  S.colore,
+                  trailing: Icon(
+                    _open ? Icons.expand_less : Icons.expand_more,
+                    color: Palette.text2,
+                  ),
                 ),
               ),
             ),
@@ -74,20 +79,19 @@ class _Studio2ColorSectionState extends State<Studio2ColorSection> {
                 format: (v) => '${v.round()}°',
                 onChanged: (v) => set(() => l.hue = v),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(S.studio2Ricolora, style: TextStyle(fontSize: 13)),
+              NToggleTile(
+                title: S.studio2Ricolora,
                 value: l.recolorOn,
                 onChanged: (v) => set(() => l.recolorOn = v),
               ),
               if (l.recolorOn)
                 ListTile(
+                  minTileHeight: kRowMinHeight,
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   title: Text(
                     S.studio2ColoreSimbolo,
-                    style: TextStyle(fontSize: 13),
+                    style: TextStyle(fontSize: AppType.body),
                   ),
                   trailing: Container(
                     width: 22,

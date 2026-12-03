@@ -22,8 +22,31 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
+    flavorDimensions += "distro"
+    productFlavors {
+        create("gplay") {
+            dimension = "distro"
+            buildConfigField("boolean", "IS_GITHUB_EDITION", "false")
+            buildConfigField("boolean", "IS_GITHUB_BUILD", "false")
+            buildConfigField("boolean", "IS_PRO_UNLOCKED_BY_DEFAULT", "false")
+        }
+        create("github") {
+            dimension = "distro"
+            buildConfigField("boolean", "IS_GITHUB_EDITION", "true")
+            buildConfigField("boolean", "IS_GITHUB_BUILD", "true")
+            buildConfigField("boolean", "IS_PRO_UNLOCKED_BY_DEFAULT", "true")
+        }
+    }
+
     defaultConfig {
-        applicationId = "com.iconformatter.icon_formatter"
+        applicationId = "com.n_studio"
+        if (project.hasProperty("testSuffix")) {
+            applicationIdSuffix = ".test"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(24, flutter.minSdkVersion)
@@ -49,6 +72,12 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             // without key.properties the debug key keeps `flutter run --release` working locally;
             // on CI (CI=true, set by GitHub Actions) a missing key is an error, never a debug-signed release
             signingConfig = when {
@@ -71,6 +100,9 @@ flutter {
 }
 
 dependencies {
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.github.awxkee:aire:0.18.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
     // Shizuku: shell-identity install and nothing_icon_pack selection (no root)
     implementation("dev.rikka.shizuku:api:13.1.5")

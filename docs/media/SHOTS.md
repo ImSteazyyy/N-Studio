@@ -99,7 +99,7 @@ Themes: use **Nothing dark** unless a shot says otherwise. Use **light** only fo
 - **Screen:** the **Apply in the launcher** sheet.
 - **Steps:** open **Apply in the launcher** → **Install and apply** → let the progress steps show ("Building the pack on the phone…", "Installing the pack…", "Selecting the pack in the launcher…") → the result "Pack applied: N icons."
 - **Shizuku:** the status line should read "Shizuku running and authorised". If Shizuku is not on the emulator, you can use the status text only. Crop out the Shizuku logo. Do not show the Shizuku store page.
-- **System dialog:** the system install confirmation may stay in the frame, because it shows only the Icon Formatter icon.
+- **System dialog:** the system install confirmation may stay in the frame, because it shows only the N-Studio icon.
 - **Theme:** Nothing dark.
 - **Data:** the synthetic pack from the Pack tab.
 
@@ -148,9 +148,9 @@ Themes: use **Nothing dark** unless a shot says otherwise. Use **light** only fo
 - **README:** Appearance section, width 320.
 - **Size:** GIF, 360x800, about 12 seconds.
 - **Screen:** first launch, after clearing the app data.
-- **Steps:** "Welcome" → language screen (English) → "Automatic update" → "Shizuku (optional)" (text only, logo cropped) → **Start** → tour pages: welcome, style (Nothing or Glass), permissions with the status "Not granted", then "All set".
-- **Avoid:** the Shizuku store page.
-- **Theme:** Nothing dark for the first half, and the style page shows both styles.
+- **Steps:** "Welcome" → language screen (English) → "Automatic update" → "Shizuku (optional)" (text only, logo cropped) → **Start** → tour pages: welcome, style (Nothing), permissions with the status "Not granted", then "All set".
+- **Avoid:** the Shizuku store page. The Glass style has been removed; do not show it.
+- **Theme:** Nothing dark.
 
 ### settings.png (keep, re-capture)
 

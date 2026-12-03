@@ -62,7 +62,8 @@ void main() {
           expect(find.text(S.lucentCodificaLauncher), findsNothing);
           // exactly one symbol-size control, and no second "Size" or Lucent scale
           expect(find.byWidgetPredicate((w) => w is SliderRow && w.label == S.ux1aSimbolo), findsOneWidget);
-          expect(find.byWidgetPredicate((w) => w is SliderRow && w.label == S.scala), findsNothing);
+          expect(find.text(S.ux3cSymbolCalib), findsOneWidget);
+          expect(find.byKey(const ValueKey('symbol-size-reset')), findsOneWidget);
           expect(find.byWidgetPredicate((w) => w is SliderRow && w.label == S.lucentScalaGlifo), findsNothing);
         });
       }

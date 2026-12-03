@@ -79,8 +79,14 @@ class FolderWatch {
         if (e is! File || !_isImage(e.path)) continue;
         final st = await e.stat();
         if (st.type != FileSystemEntityType.file) continue;
-        if (now.difference(st.modified) < settle) continue;
         final stamp = '${st.size}:${st.modified.millisecondsSinceEpoch}';
+        if (now.difference(st.modified) < settle) {
+          // still being written: keep what is remembered for it (the first scan
+          // remembers it), so it is reported only once it has settled
+          final kept = _seen[e.path] ?? (_seeding ? stamp : null);
+          if (kept != null) seen[e.path] = kept;
+          continue;
+        }
         seen[e.path] = stamp;
         if (_seen[e.path] != stamp) found.add(e.path);
       }

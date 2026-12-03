@@ -16,19 +16,19 @@ void main() {
 
   test('calendar days of a pack are tied to their app', () {
     final rels = [
-      'res/drawable-nodpi/calendar_com_cal_1.png',
-      'res/drawable-nodpi/calendar_com_cal_31.png',
-      'res/drawable-nodpi/calendar_com_cal_32.png',
-      'res/drawable-nodpi/calendar_ic_9gag_4.png',
-      'res/drawable-nodpi/calendar_unknown_4.png',
+      'res/drawable-xxxhdpi/calendar_com_cal_1.png',
+      'res/drawable-xxxhdpi/calendar_com_cal_31.png',
+      'res/drawable-xxxhdpi/calendar_com_cal_32.png',
+      'res/drawable-xxxhdpi/calendar_ic_9gag_4.png',
+      'res/drawable-xxxhdpi/calendar_unknown_4.png',
       'icons/calendar_com_cal_2.png',
-      'res/drawable-nodpi/com_cal.png',
+      'res/drawable-xxxhdpi/com_cal.png',
     ];
     final days = packCalendarDays(rels, comp);
     expect([for (final d in days) (rels[d.index], d.day, d.package)], [
-      ('res/drawable-nodpi/calendar_com_cal_1.png', 1, 'com.cal'),
-      ('res/drawable-nodpi/calendar_com_cal_31.png', 31, 'com.cal'),
-      ('res/drawable-nodpi/calendar_ic_9gag_4.png', 4, '9gag'),
+      ('res/drawable-xxxhdpi/calendar_com_cal_1.png', 1, 'com.cal'),
+      ('res/drawable-xxxhdpi/calendar_com_cal_31.png', 31, 'com.cal'),
+      ('res/drawable-xxxhdpi/calendar_ic_9gag_4.png', 4, '9gag'),
     ]);
     expect(packCalendarDays(rels, const {}), isEmpty);
   });

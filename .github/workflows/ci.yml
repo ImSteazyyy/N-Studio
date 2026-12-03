@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.9"
+  PUB_CACHE: ${{ github.workspace }}/.pub-cache
+
+jobs:
+  test:
+    name: Analyze, test, l10n check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Set up Rust (stable, Android targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Cache pub
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.PUB_CACHE }}
+          key: pub-${{ runner.os }}-${{ hashFiles('icon_formatter/pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            icon_formatter/native/icon_core/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('icon_formatter/native/icon_core/Cargo.lock', 'icon_formatter/rust/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Pub get
+        working-directory: icon_formatter
+        run: flutter pub get
+
+      - name: Analyze (infos allowed)
+        working-directory: icon_formatter
+        run: flutter analyze --no-fatal-infos
+
+      - name: Flutter tests
+        working-directory: icon_formatter
+        run: flutter test
+
+      - name: Rust tests (icon_core)
+        working-directory: icon_formatter/native/icon_core
+        run: cargo test --release --lib
+
+      - name: l10n check (only the 9 identical-by-design keys may be missing)
+        run: |
+          python3 icon_formatter/tool/l10n_gen.py --check | tee l10n-check.txt
+          python3 - <<'PY'
+          import re, sys
+          allowed = set("aiTagWindows dpLauncher iconFormatter iconformatter iconformatterPack kb mb png px".split())
+          problems = []
+          for line in open("l10n-check.txt", encoding="utf-8"):
+              line = line.rstrip("\n")
+              if line.startswith("  missing:"):
+                  extra = set(line.split(":", 1)[1].split()) - allowed
+                  if extra:
+                      problems.append("unexpected missing keys: " + " ".join(sorted(extra)))
+              elif re.match(r"^\w+: \d+ translated", line) and "unknown: []" not in line:
+                  problems.append(line)
+          for p in problems:
+              print("::error::" + p)
+          sys.exit(1 if problems else 0)
+          PY

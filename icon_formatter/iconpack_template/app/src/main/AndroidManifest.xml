@@ -12,7 +12,7 @@
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        android:theme="@style/PackTheme">
 
         <activity
             android:name=".MainActivity"

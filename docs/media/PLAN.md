@@ -11,7 +11,7 @@ The file-by-file list (names, sizes, screen, state, theme and data) is in [SHOTS
 - **Demo apps on the phone.** The Pack lists the apps installed on the phone with their icons. To show a realistic Pack, install a few demo apps with synthetic icons on the emulator. Use an emulator image without Google apps, or hide the system apps, and check every screenshot for any third-party icon, including the status bar and menus.
 - **English.** Set the app and the phone to English, so the screenshots match the English README.
 - **No personal data.** No names, e-mail addresses, accounts, remove.bg keys or personal links. Do not show paths that contain a user name. Blur them, or use a sample folder.
-- **Phone.** Android emulator with a clean profile, only the demo apps and Icon Formatter installed. Capture at 1080x2400 and scale to 360x800 (the phone ratio). For a clean status bar:
+- **Phone.** Android emulator with a clean profile, only the demo apps and N-Studio installed. Capture at 1080x2400 and scale to 360x800 (the phone ratio). For a clean status bar:
   ```
   adb shell settings put global sysui_demo_allowed 1
   adb shell am broadcast -a com.android.systemui.demo -e command enter

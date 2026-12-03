@@ -1,4 +1,4 @@
-"""App icon of Icon Formatter (Android launcher, in-app logo).
+"""App icon of N-Studio (Android launcher, in-app logo).
 
 Source: assets/branding/app_icon_source.png, the round white icon with the
 black and red symbol. The in-app logo and the legacy launcher icon use it as it is. The adaptive icon splits it: a white

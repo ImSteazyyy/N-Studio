@@ -2,91 +2,90 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../app/design_tokens.dart';
+import '../app/nav_metrics.dart';
 import '../app/state.dart';
-import 'barfold_geometry.dart';
+import 'toasts.dart' show NoticeLift;
+
+export '../app/nav_metrics.dart'
+    show kBarGap, kNavPillH, kNavTab, kNavTopSize, NavMetrics;
 
 /// The app has one look: the "Nothing style" (solid black and grey surfaces,
 /// frosted floating bars). Kept as a constant so the call sites that read it
 /// keep their Nothing branch.
 const bool nothingStyle = true;
 
-/// Nothing style surfaces (from the darkest to the lightest).
+/// Nothing style surfaces (from the darkest to the lightest). Thin accessors
+/// of [AppTokens] for code without a BuildContext; widgets use `context.tokens`.
 class NothingColors {
-  // light: the Nothing light surfaces (#F2F2F2 page, white cards)
-  static bool get _light => AppState.I.appearance.light;
-  static Color get bg => _light ? const Color(0xFFF2F2F2) : const Color(0xFF000000);
-  static Color get card => _light ? const Color(0xFFFCFCFC) : const Color(0xFF141414);
-  static Color get raised => _light ? const Color(0xFFE9E9E9) : const Color(0xFF1C1C1C);
-  static Color get control => _light ? const Color(0xFFE3E3E3) : const Color(0xFF292929);
-  static Color get tertiary => _light ? const Color(0xFFC8C8C8) : const Color(0xFF323232);
+  static AppTokens get _t =>
+      AppState.I.appearance.light ? AppTokens.light : AppTokens.dark;
+  static Color get bg => _t.page;
+  static Color get card => _t.card;
+  static Color get raised => _t.raised;
+  static Color get control => _t.control;
+  static Color get tertiary => _t.tertiary;
 
   /// The "on" pill (active filter, done step, switch track): white on
   /// black, near black on light.
-  static Color get on => _light ? const Color(0xFF1C1C1C) : const Color(0xFFF2F2F2);
+  static Color get on => _t.on;
 
   /// Text and icons on [on].
-  static Color get onOn => _light ? Colors.white : Colors.black;
+  static Color get onOn => _t.onOn;
 
   /// Blurred pill of the bottom bar and of the notices.
-  static Color get navPill => _light ? const Color(0x99FFFFFF) : const Color(0x8C2E2E2E);
+  static Color get navPill => _t.navPill;
 }
 
 /// Space at the bottom covered by floating bars (Android phone layout).
 /// Scrollable pages add it as bottom padding so content scrolls under the
 /// bars instead of being cut off.
 class GlassInsets extends InheritedWidget {
-  const GlassInsets({super.key, required this.bottom, this.folded = false, this.fold, required super.child});
+  const GlassInsets({super.key, required this.bottom, required super.child});
 
   final double bottom;
 
-  /// The bottom bar is folded into its round button.
-  final bool folded;
-
-  /// The shared fold progress (0 open, 1 folded), see barfold_geometry.dart.
-  final Animation<double>? fold;
-
-  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GlassInsets>()?.bottom ?? 0;
-
-  static bool foldedOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<GlassInsets>()?.folded ?? false;
-
-  /// The fold progress for the slots; they rebuild per tick, not this widget.
-  static Animation<double> foldOf(BuildContext context) {
-    final w = context.getInheritedWidgetOfExactType<GlassInsets>();
-    return w?.fold ?? AlwaysStoppedAnimation(w?.folded ?? false ? 1.0 : 0.0);
-  }
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<GlassInsets>()?.bottom ?? 0;
 
   @override
-  bool updateShouldNotify(GlassInsets old) => old.bottom != bottom || old.folded != folded || old.fold != fold;
+  bool updateShouldNotify(GlassInsets old) => old.bottom != bottom;
 }
 
-/// Where a floating action bar sits over the bottom bar. With the bar open
-/// it stands above it; with the bar folded it drops down next to the round
-/// button left, at the bottom edge (the bar is out of the way).
+/// A selection bar never stacks above the pill: it takes the pill's slot
+/// (see [navSwapped]) and is [kActionBarH] tall, the same slim height.
+/// The pill and gap sizes (kNavPillH, kBarGap) and [NavMetrics] live in nav_metrics.dart.
+const double kActionBarH = 56;
+
+/// True while a selection bar takes the nav pill's slot: the pill fades out
+/// and [FloatingBarSlot] drops to the pill's place.
+final ValueNotifier<bool> navSwapped = ValueNotifier<bool>(false);
+
+/// Where a floating action bar sits: centred, in the nav pill's slot (or
+/// [kBarGap] above the pill when the pill is shown), hugging its content and
+/// never wider than the screen minus [side] per edge.
 class FloatingBarSlot extends StatelessWidget {
-  const FloatingBarSlot({super.key, required this.child, this.side = 12});
+  const FloatingBarSlot({super.key, required this.child, this.side = 16});
 
   final Widget child;
 
-  /// Gap to the screen edges when the bar is open.
+  /// Gap to the screen edges.
   final double side;
 
   @override
   Widget build(BuildContext context) {
-    final under = GlassInsets.of(context);
-    final inset = MediaQuery.of(context).viewPadding.bottom;
-    final fold = GlassInsets.foldOf(context);
-    // one timeline with the tab bar and the jump buttons (barfold_geometry.dart);
-    // the child is built once, only the position is rebuilt per tick
-    return AnimatedBuilder(
-      animation: fold,
-      child: child,
-      builder: (context, child) => Positioned(
-        left: BarFold.actionLeft(fold.value, side, BarFold.actionFoldLeft),
-        right: side,
-        // folded: 12 dp from the bottom edge, next to the 50 dp round button
-        bottom: BarFold.actionBottom(fold.value, under - 4, inset + 12), // the nav box includes 12dp of top padding
-        child: child!,
-      ),
+    final inset = MediaQuery.viewPaddingOf(context).bottom;
+    return ValueListenableBuilder<bool>(
+      valueListenable: navSwapped,
+      builder: (context, swapped, _) {
+        final under = swapped ? 0.0 : GlassInsets.of(context);
+        return Positioned(
+          left: side,
+          right: side,
+          bottom: under + (swapped ? inset : 0) + NavMetrics.current.barGap,
+          child: Center(child: NoticeLift(child: child)),
+        );
+      },
     );
   }
 }
@@ -94,7 +93,14 @@ class FloatingBarSlot extends StatelessWidget {
 /// A solid card, or a frosted pill when [live] (floating chrome such as the
 /// action bar and the menus: the content moving behind it shows through blurred).
 class LiquidGlass extends StatelessWidget {
-  const LiquidGlass({super.key, required this.child, this.radius = 28, this.padding = EdgeInsets.zero, this.dark = false, this.live = false});
+  const LiquidGlass({
+    super.key,
+    required this.child,
+    this.radius = AppRadius.card,
+    this.padding = EdgeInsets.zero,
+    this.dark = false,
+    this.live = false,
+  });
 
   final Widget child;
   final double radius;
@@ -108,19 +114,25 @@ class LiquidGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // context.tokens: this widget is often const, so it must depend on the theme itself
+    final t = context.tokens;
     if (live) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-          child: Container(padding: padding, color: NothingColors.navPill, child: child),
+          child: Container(padding: padding, color: t.navPill, child: child),
         ),
       );
     }
     return Container(
       padding: padding,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: dark ? NothingColors.control : NothingColors.card, borderRadius: BorderRadius.circular(radius)),
+      decoration: BoxDecoration(
+        color: dark ? t.control : t.card,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: t.fg.withValues(alpha: 0.08)),
+      ),
       child: child,
     );
   }
@@ -139,8 +151,11 @@ Future<T?> showAppSheet<T>({
   required WidgetBuilder builder,
   bool isScrollControlled = false,
   bool showDragHandle = true,
-  /// Keeps the top edge of the sheet under the status bar (tall sheets).
+
+  /// Kept for callers; every sheet now starts below the status bar.
   bool belowStatusBar = false,
+  /// Caps the sheet at this share of the screen height (a tall sheet scrolls).
+  double maxFraction = 1,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -150,29 +165,53 @@ Future<T?> showAppSheet<T>({
     showDragHandle: false,
     builder: (ctx) {
       final theme = Theme.of(ctx).bottomSheetTheme;
-      final r = AppState.I.appearance.radius + 12;
+      final r = AppRadius.lg;
       final bottom = MediaQuery.of(ctx).viewPadding.bottom;
+      // every sheet keeps its top edge under the status bar (the top gap is
+      // transparent, so a short sheet is unchanged); a tall one is capped to
+      // the room left below it, so its grabber and title never reach the clock
+      final top = _statusBarInset(context);
+      final screenH = MediaQuery.sizeOf(ctx).height;
+      final maxH = [
+        screenH - top - 12 - bottom,
+        screenH * maxFraction,
+      ].reduce((a, b) => a < b ? a : b);
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, belowStatusBar ? _statusBarInset(context) : 0, 12, 12 + bottom),
-        child: Material(
-          color: theme.backgroundColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
-          clipBehavior: Clip.antiAlias,
-          child: MediaQuery.removePadding(
-            context: ctx,
-            removeBottom: true,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (showDragHandle)
-                Center(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 10),
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(2)),
-                  ),
-                ),
-              Flexible(child: builder(ctx)),
-            ]),
+        padding: EdgeInsets.fromLTRB(12, top, 12, 12 + bottom),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Material(
+            color: theme.backgroundColor,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(r),
+              side: BorderSide(color: ctx.tokens.fg.withValues(alpha: 0.08)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: MediaQuery.removePadding(
+              context: ctx,
+              removeBottom: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showDragHandle)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(
+                          vertical: AppSpace.md,
+                        ),
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: ctx.tokens.handle,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  Flexible(child: builder(ctx)),
+                ],
+              ),
+            ),
           ),
         ),
       );
@@ -181,11 +220,15 @@ Future<T?> showAppSheet<T>({
 }
 
 /// Dialogs and sheets: the screen behind is dimmed and blurred.
-Future<T?> showAppDialog<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true}) {
+Future<T?> showAppDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
   return showDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierColor: Colors.black.withValues(alpha: 0.35),
+    barrierColor: context.tokens.scrimDialog,
     builder: (ctx) => BackdropFilter(
       filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
       child: builder(ctx),

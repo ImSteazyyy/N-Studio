@@ -100,6 +100,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlacementSettings dco_decode_box_autoadd_placement_settings(dynamic raw);
 
   @protected
+  PlateShapeSettings dco_decode_box_autoadd_plate_shape_settings(dynamic raw);
+
+  @protected
   ProcessSettings dco_decode_box_autoadd_process_settings(dynamic raw);
 
   @protected
@@ -119,6 +122,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CalibrationSample dco_decode_calibration_sample(dynamic raw);
+
+  @protected
+  ClockReportInfo dco_decode_clock_report_info(dynamic raw);
+
+  @protected
+  EditFrame dco_decode_edit_frame(dynamic raw);
+
+  @protected
+  EditOpen dco_decode_edit_open(dynamic raw);
 
   @protected
   EffectSettings dco_decode_effect_settings(dynamic raw);
@@ -164,6 +176,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PackImage> dco_decode_list_pack_image(dynamic raw);
+
+  @protected
+  List<double> dco_decode_list_prim_f_32_loose(dynamic raw);
 
   @protected
   Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
@@ -214,6 +229,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlacementSettings? dco_decode_opt_box_autoadd_placement_settings(dynamic raw);
 
   @protected
+  PlateShapeSettings? dco_decode_opt_box_autoadd_plate_shape_settings(
+    dynamic raw,
+  );
+
+  @protected
   SegmentSettings? dco_decode_opt_box_autoadd_segment_settings(dynamic raw);
 
   @protected
@@ -232,7 +252,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlacementSettings dco_decode_placement_settings(dynamic raw);
 
   @protected
+  PlateKind dco_decode_plate_kind(dynamic raw);
+
+  @protected
   PlateMatch dco_decode_plate_match(dynamic raw);
+
+  @protected
+  PlateShapeSettings dco_decode_plate_shape_settings(dynamic raw);
 
   @protected
   PreviewResult dco_decode_preview_result(dynamic raw);
@@ -349,6 +375,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PlateShapeSettings sse_decode_box_autoadd_plate_shape_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ProcessSettings sse_decode_box_autoadd_process_settings(
     SseDeserializer deserializer,
   );
@@ -374,6 +405,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CalibrationSample sse_decode_calibration_sample(SseDeserializer deserializer);
+
+  @protected
+  ClockReportInfo sse_decode_clock_report_info(SseDeserializer deserializer);
+
+  @protected
+  EditFrame sse_decode_edit_frame(SseDeserializer deserializer);
+
+  @protected
+  EditOpen sse_decode_edit_open(SseDeserializer deserializer);
 
   @protected
   EffectSettings sse_decode_effect_settings(SseDeserializer deserializer);
@@ -425,6 +465,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PackImage> sse_decode_list_pack_image(SseDeserializer deserializer);
+
+  @protected
+  List<double> sse_decode_list_prim_f_32_loose(SseDeserializer deserializer);
 
   @protected
   Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
@@ -483,6 +526,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PlateShapeSettings? sse_decode_opt_box_autoadd_plate_shape_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SegmentSettings? sse_decode_opt_box_autoadd_segment_settings(
     SseDeserializer deserializer,
   );
@@ -503,7 +551,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlacementSettings sse_decode_placement_settings(SseDeserializer deserializer);
 
   @protected
+  PlateKind sse_decode_plate_kind(SseDeserializer deserializer);
+
+  @protected
   PlateMatch sse_decode_plate_match(SseDeserializer deserializer);
+
+  @protected
+  PlateShapeSettings sse_decode_plate_shape_settings(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PreviewResult sse_decode_preview_result(SseDeserializer deserializer);
@@ -640,6 +696,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_plate_shape_settings(
+    PlateShapeSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_process_settings(
     ProcessSettings self,
     SseSerializer serializer,
@@ -677,6 +739,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CalibrationSample self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_clock_report_info(
+    ClockReportInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_edit_frame(EditFrame self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_edit_open(EditOpen self, SseSerializer serializer);
 
   @protected
   void sse_encode_effect_settings(
@@ -750,6 +824,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_pack_image(
     List<PackImage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_32_loose(
+    List<double> self,
     SseSerializer serializer,
   );
 
@@ -829,6 +909,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_plate_shape_settings(
+    PlateShapeSettings? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_segment_settings(
     SegmentSettings? self,
     SseSerializer serializer,
@@ -856,7 +942,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_plate_kind(PlateKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_plate_match(PlateMatch self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_plate_shape_settings(
+    PlateShapeSettings self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_preview_result(PreviewResult self, SseSerializer serializer);

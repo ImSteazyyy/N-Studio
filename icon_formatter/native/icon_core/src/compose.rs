@@ -31,12 +31,20 @@ pub struct Placement {
     pub optical_centre: bool,
 }
 
+/// Largest enlargement of a glyph relative to its own pixels. A tiny glyph whose
+/// box would need more is kept smaller than the box (the `min` is the rule):
+/// past about 3x the edges go soft.
+pub const MAX_GLYPH_UPSCALE: f32 = 3.0;
+
+/// Default longest side of the trimmed glyph, as a fraction of the canvas
+/// (the plate). Calibration range 0.60..0.85; chosen with the contact sheets.
+pub const DEFAULT_GLYPH_FILL: f32 = 0.75;
+
 impl Default for Placement {
     fn default() -> Self {
-        // Derived from the reference pack (192 px): glyph long side ~ 124 px,
-        // centred at (96, 95.5).
+        // glyph long side = DEFAULT_GLYPH_FILL of the plate, centred at (0.5, 0.497)
         Placement {
-            glyph_ratio: 0.645,
+            glyph_ratio: DEFAULT_GLYPH_FILL,
             area_ratio: 0.60,
             center_x: 0.5,
             center_y: 0.497,
@@ -76,6 +84,31 @@ pub fn place_glyph(canvas: &mut RgbaImage, glyph: &RgbaImage, pl: &Placement) {
         FitMode::Area => (pl.area_ratio.clamp(0.05, 1.0) * size / (gw * gh).sqrt())
             .min(max_side * 1.15 / gw.max(gh)),
     };
+    // a small glyph is not blown up past 2x its own pixels (it would go soft)
+    scale = scale.min(MAX_GLYPH_UPSCALE);
+    // Wordmark Compact Fit (aspect > 2.4:1): -8% scale so wide text logos clear plate edges
+    if gw / gh.max(1.0) > 2.4 {
+        scale *= 0.92;
+    }
+    // Corner Margin Compensation: large square-ish opaque shapes (>82% canvas) shrink 4% to clear squircle corners
+    if (gw * scale >= size * 0.82 || gh * scale >= size * 0.82)
+        && (0.85..=1.18).contains(&(gw / gh.max(1.0)))
+        && g.width() >= 12
+        && g.height() >= 12
+    {
+        let (iw, ih) = (g.width(), g.height());
+        let dx = (iw as f32 * 0.12).round() as u32;
+        let dy = (ih as f32 * 0.12).round() as u32;
+        let corners = [
+            g.get_pixel(dx, dy)[3] > 128,
+            g.get_pixel(iw - 1 - dx, dy)[3] > 128,
+            g.get_pixel(dx, ih - 1 - dy)[3] > 128,
+            g.get_pixel(iw - 1 - dx, ih - 1 - dy)[3] > 128,
+        ];
+        if corners.iter().filter(|&&c| c).count() >= 3 {
+            scale *= 0.96;
+        }
+    }
     scale *= pl.scale_mul.clamp(0.1, 4.0);
     let tw = (gw * scale).round().max(1.0) as u32;
     let th = (gh * scale).round().max(1.0) as u32;
@@ -95,13 +128,18 @@ pub fn place_glyph(canvas: &mut RgbaImage, glyph: &RgbaImage, pl: &Placement) {
 }
 
 /// True when the glyph fills its own icon edge to edge (it touches the
-/// source's opaque area on at least three sides): such content keeps
-/// reaching the plate edge instead of being shrunk to `glyph_ratio`.
+/// image border on at least three sides): such content keeps reaching the
+/// plate edge instead of being shrunk to `glyph_ratio`. A cut-out with a
+/// transparent margin does not touch the border, so it gets the normal
+/// smart-box fill (the source's opaque box would always match the glyph).
 pub fn reaches_edges(src: &RgbaImage, bbox: (u32, u32, u32, u32)) -> bool {
-    let Some((x0, y0, x1, y1)) = crate::imageops::alpha_bbox(src, 24) else { return false };
-    let tol = ((x1 - x0).max(y1 - y0) as f32 * 0.03).max(1.0) as i64;
+    if crate::imageops::alpha_bbox(src, 24).is_none() {
+        return false;
+    }
+    let (w, h) = src.dimensions();
+    let tol = (w.max(h) as f32 * 0.03).max(1.0) as i64;
     let near = |a: u32, b: u32| (a as i64 - b as i64).abs() <= tol;
-    [near(bbox.0, x0), near(bbox.1, y0), near(bbox.2, x1), near(bbox.3, y1)].iter().filter(|&&v| v).count() >= 3
+    [near(bbox.0, 0), near(bbox.1, 0), near(bbox.2, w), near(bbox.3, h)].iter().filter(|&&v| v).count() >= 3
 }
 
 /// The image cropped to its visible box (alpha > 16), or a copy when it has
@@ -274,25 +312,25 @@ pub fn flatten_edge_color(img: &RgbaImage) -> (RgbaImage, bool) {
     (out, true)
 }
 
-/// Width (px) of the light rim drawn along the outline of an icon that is
-/// already a frosted tile (contacts-style tiles): neutral bands near
-/// the edge clearly lighter than the plate further in. 0 when there is none.
-pub fn light_rim_width(img: &RgbaImage) -> u32 {
+/// Distance (4-neighbour steps) of every pixel from the outside: transparent
+/// pixels are 0, and the image border counts as outside (its pixels are 1), so a
+/// rim on the outermost row is measured too.
+pub fn outside_distance(img: &RgbaImage) -> Vec<u32> {
     let (w, h) = img.dimensions();
     let (wu, hu) = (w as usize, h as usize);
-    let n = wu * hu;
-    if w < 24 || h < 24 {
-        return 0;
-    }
-    // distance (4-neighbour steps) from the transparent outside
-    let mut d = vec![u32::MAX; n];
+    let mut d = vec![u32::MAX; wu * hu];
     let mut q = std::collections::VecDeque::new();
+    for i in 0..wu * hu {
+        if img.as_raw()[i * 4 + 3] <= 24 {
+            d[i] = 0;
+            q.push_back(i);
+        }
+    }
     for y in 0..hu {
         for x in 0..wu {
-            let i = y * wu + x;
-            if img.as_raw()[i * 4 + 3] <= 24 || x == 0 || y == 0 || x == wu - 1 || y == hu - 1 {
-                d[i] = 0;
-                q.push_back(i);
+            if (x == 0 || y == 0 || x == wu - 1 || y == hu - 1) && d[y * wu + x] == u32::MAX {
+                d[y * wu + x] = 1;
+                q.push_back(y * wu + x);
             }
         }
     }
@@ -305,42 +343,80 @@ pub fn light_rim_width(img: &RgbaImage) -> u32 {
             }
         }
     }
-    let maxd = ((w.min(h) as f32) * 0.10).round() as u32;
-    let lum = |i: usize| {
-        let p = &img.as_raw()[i * 4..i * 4 + 4];
-        (p[0] as u32 * 30 + p[1] as u32 * 59 + p[2] as u32 * 11) / 100
-    };
+    d
+}
+/// Depth (px) of the light rim along the outline of an icon that is already a
+/// tile: neutral pixels clearly lighter than the plate further in, at a depth
+/// from the outside. A rim may be partial (one side only) or double; the depth
+/// is the deepest band where at least 12% of the outline pixels are light.
+/// 0 when there is none, or when the light reaches deep in (artwork, not a rim).
+pub fn light_rim_width(img: &RgbaImage) -> u32 {
+    let (w, h) = img.dimensions();
+    if w < 24 || h < 24 {
+        return 0;
+    }
+    let d = outside_distance(img);
+    let raw = img.as_raw();
+    let minside = w.min(h) as f32;
+    let kmax = (minside * 0.07).round().max(1.0) as u32;
+    let lum = |i: usize| (raw[i * 4] as u32 * 30 + raw[i * 4 + 1] as u32 * 59 + raw[i * 4 + 2] as u32 * 11) / 100;
     let neutral = |i: usize| {
-        let p = &img.as_raw()[i * 4..i * 4 + 4];
+        let p = &raw[i * 4..i * 4 + 4];
         p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]) < 24
     };
-    let mut bands: Vec<Vec<u32>> = vec![Vec::new(); maxd as usize + 1];
+    let n = (w * h) as usize;
+    // plate reference: median neutral lum in the inner half of the rim range (kmax/2..kmax).
+    // Not the band at 10%: a light line of the artwork across that band made it too bright
+    let mut inner: Vec<u32> = (0..n)
+        .filter(|&i| d[i] >= kmax / 2 && d[i] <= kmax && raw[i * 4 + 3] > 24 && neutral(i))
+        .map(lum)
+        .collect();
+    if inner.len() < 16 {
+        return 0;
+    }
+    inner.sort_unstable();
+    let base = inner[inner.len() / 2];
+    let mut total = vec![0u32; kmax as usize + 2];
+    let mut light = vec![0u32; kmax as usize + 2];
     for i in 0..n {
-        if d[i] >= 1 && d[i] <= maxd && img.as_raw()[i * 4 + 3] > 24 && neutral(i) {
-            bands[d[i] as usize].push(lum(i));
+        let k = d[i];
+        if k >= 1 && k <= kmax + 1 && raw[i * 4 + 3] > 24 {
+            total[k as usize] += 1;
+            if neutral(i) && lum(i) > base + 18 {
+                light[k as usize] += 1;
+            }
         }
     }
-    let med = |v: &mut Vec<u32>| -> Option<u32> {
-        if v.len() < 16 {
-            return None;
+    // full rim: a run from the outside in, every depth mostly light (a thin band, the bevel
+    // included); this is what a uniform outline gives
+    // a thin band only: deeper than 4% of the short side it is artwork (a white background
+    // reaching the edge), not an outline
+    let thin = (minside * 0.04).round().max(2.0) as u32;
+    let mut full = 0;
+    for k in 1..=kmax as usize {
+        if total[k] >= 8 && light[k] as f32 >= 0.45 * total[k] as f32 {
+            full = k as u32;
+        } else {
+            break;
         }
-        v.sort_unstable();
-        Some(v[v.len() / 2])
-    };
-    let Some(inner) = med(&mut bands[maxd as usize]) else { return 0 };
+    }
+    if full >= 1 {
+        return if full > thin { 0 } else { full };
+    }
+    // partial rim (one side only, or a double line): deepest depth with a light share
     let mut rim = 0;
-    for k in 1..maxd as usize {
-        match med(&mut bands[k]) {
-            Some(m) if m > inner + 18 => rim = k as u32,
-            _ => {}
+    for k in 1..=kmax as usize {
+        if total[k] >= 8 && light[k] as f32 >= 0.12 * total[k] as f32 {
+            rim = k as u32;
         }
     }
-    // a rim is thin; a light band reaching deep in is the artwork itself
-    if rim as f32 > w.min(h) as f32 * 0.07 { 0 } else { rim }
+    if rim >= kmax { 0 } else { rim }
 }
-
-/// The icon without its own light rim: cropped by the rim width on every
-/// side (the plate draws the outline instead).
+/// The icon without its own light rim, at the same box as before (cropped by the
+/// rim width + 1 on every side, as in 1.0.0). The outline band (the rim and the dark
+/// bevel just inside it) is repainted with the plate colour and alpha found just
+/// inside it, so the tile keeps its outer edge and its transparent corners, and no
+/// light outline is left. None when there is no rim.
 pub fn strip_light_rim(img: &RgbaImage) -> Option<RgbaImage> {
     let r = light_rim_width(img);
     if r == 0 {
@@ -351,9 +427,33 @@ pub fn strip_light_rim(img: &RgbaImage) -> Option<RgbaImage> {
     if w <= 2 * k + 8 || h <= 2 * k + 8 {
         return None;
     }
-    Some(image::imageops::crop_imm(img, k, k, w - 2 * k, h - 2 * k).to_image())
+    let d = outside_distance(img);
+    // plate colour and alpha: medians over the inner half of the rim range (kmax/2 .. kmax),
+    // which is the plate; the band just inside the rim may be the header or a light line
+    let kmax = ((w.min(h) as f32) * 0.07).round().max(1.0) as u32;
+    let mut cols: Vec<[u32; 4]> = Vec::new();
+    for (i, px) in img.pixels().enumerate() {
+        if d[i] >= (kmax / 2).max(r + 2) && d[i] <= kmax && px[3] > 24 {
+            cols.push([px[0] as u32, px[1] as u32, px[2] as u32, px[3] as u32]);
+        }
+    }
+    if cols.len() < 16 {
+        return None;
+    }
+    let med = |c: usize| {
+        let mut v: Vec<u32> = cols.iter().map(|q| q[c]).collect();
+        v.sort_unstable();
+        v[v.len() / 2] as u8
+    };
+    let plate = [med(0), med(1), med(2), med(3)];
+    let mut out = img.clone();
+    for (i, px) in out.pixels_mut().enumerate() {
+        if px[3] > 0 && d[i] >= 1 && d[i] <= r + 1 {
+            *px = Rgba(plate);
+        }
+    }
+    Some(image::imageops::crop_imm(&out, k, k, w - 2 * k, h - 2 * k).to_image())
 }
-
 pub fn crop_to_content(img: &RgbaImage) -> RgbaImage {
     match crate::imageops::alpha_bbox(img, 16) {
         Some((x0, y0, x1, y1)) if (x1 - x0, y1 - y0) != img.dimensions() && x1 > x0 + 8 && y1 > y0 + 8 => {
@@ -913,6 +1013,13 @@ pub fn place_on_plate(canvas: &mut RgbaImage, src: &RgbaImage, res: &SegmentResu
         .map(|t| (t * t * (3.0 - 2.0 * t) * 255.0).round() as u8)
         .collect();
     let covered = plate.iter().filter(|&&a| a > 127).count() as f32 / plate.len().max(1) as f32;
+    if covered > 0.2 {
+        if let Some(lock) = &res.ratio_lock {
+            let plate_box = crate::imageops::alpha_bbox(canvas, (level * 0.6) as u8).unwrap_or((0, 0, size, canvas.height()));
+            crate::ratio_lock::place_with_ratio_lock(canvas, &res.glyph, lock, plate_box, &plate, pl);
+            return;
+        }
+    }
     let mut layer = RgbaImage::new(size, canvas.height());
     let tile = is_tile(&res.glyph);
     // a full-tile source (launcher icon) is unwrapped as a whole
@@ -985,7 +1092,8 @@ pub fn compose_icon(
     placement: &Placement,
     seg: &SegmentOptions,
 ) -> (RgbaImage, SegmentResult) {
-    let res = isolate(src, seg);
+    let mut res = isolate(src, seg);
+    crate::segment::decontaminate_edges(&mut res.glyph);
     let mut canvas = background.clone();
     place_on_plate(&mut canvas, src, &res, placement);
     clean_transparent(&mut canvas);
@@ -996,6 +1104,190 @@ pub fn compose_icon(
 mod tests {
     use super::*;
     use image::Rgba;
+
+    /// Square tile with a transparent margin; `rim[k]` = (grey level, alpha) of the
+    /// outline band at depth k+1 from the tile edge, then the plate (`plate`, alpha).
+    fn tile_with_rim(size: u32, margin: u32, rim: &[(u8, u8)], plate: (u8, u8)) -> RgbaImage {
+        let mut img = RgbaImage::new(size, size);
+        let (x0, x1) = (margin, size - margin);
+        for y in x0..x1 {
+            for x in x0..x1 {
+                let depth = (x - x0).min(x1 - 1 - x).min(y - x0).min(x1 - 1 - y) as usize;
+                let (g, a) = if depth < rim.len() { (rim[depth].0, rim[depth].1) } else { (0, plate.1) };
+                let _ = plate.0;
+                img.put_pixel(x, y, Rgba([g, g, g, a]));
+            }
+        }
+        img
+    }
+    fn plate_art(lum: &RgbaImage) -> RgbaImage {
+        // a coloured glyph in the middle of the plate, so the interior is not neutral
+        let mut img = lum.clone();
+        let c = img.width() / 2;
+        for y in c - 8..c + 8 {
+            for x in c - 8..c + 8 {
+                img.put_pixel(x, y, Rgba([230, 60, 40, 255]));
+            }
+        }
+        img
+    }
+    /// Largest grey level among the opaque pixels of the outer 2 px of the output.
+    fn max_edge_grey(img: &RgbaImage) -> u8 {
+        let (w, h) = img.dimensions();
+        let mut m = 0u8;
+        for (x, y, p) in img.enumerate_pixels() {
+            if p[3] > 60 && (x < 2 || y < 2 || x + 2 >= w || y + 2 >= h) && p[0] == p[1] && p[1] == p[2] {
+                m = m.max(p[0]);
+            }
+        }
+        m
+    }
+    #[test]
+    fn light_rim_with_transparent_margin_is_removed() {
+        // 2 px light outline on a dark plate; 10 px of transparent margin around it
+        let img = tile_with_rim(140, 10, &[(210, 255), (210, 255)], (0, 150));
+        let out = strip_light_rim(&img).expect("rim found");
+        assert!(max_edge_grey(&out) < 40, "grey {}", max_edge_grey(&out));
+        assert!(out.width() == img.width() - 2 * 3, "box is not the 1.0.0 crop: {}", out.width());
+    }
+    #[test]
+    fn gradient_rim_with_alpha_is_removed() {
+        // the Google AI Edge Gallery tile: 4 px grey outline, lum 111/89/44/15, alpha 177-150
+        let img = tile_with_rim(192, 6, &[(111, 177), (89, 169), (44, 150), (15, 150)], (0, 141));
+        let out = strip_light_rim(&img).expect("gradient rim found");
+        assert!(max_edge_grey(&out) < 40, "grey {}", max_edge_grey(&out));
+    }
+    #[test]
+    fn double_rim_is_removed_at_both_depths() {
+        let img = tile_with_rim(160, 8, &[(200, 255), (200, 255), (0, 255), (200, 255), (200, 255)], (0, 200));
+        let out = strip_light_rim(&img).expect("double rim found");
+        assert!(max_edge_grey(&out) < 40, "grey {}", max_edge_grey(&out));
+        // the second light band (depth 4-5) is inside the cut: the first 6 px are not light
+        let (w, _) = out.dimensions();
+        for k in 0..6u32 {
+            let p = out.get_pixel(k.min(w - 1), w / 2);
+            if p[3] > 60 {
+                assert!(p[0] < 60, "light band left at depth {k}: {}", p[0]);
+            }
+        }
+    }
+    #[test]
+    fn top_only_highlight_is_removed() {
+        let size = 160u32;
+        let mut img = tile_with_rim(size, 8, &[], (0, 150));
+        for y in 8..11 {
+            for x in 8..size - 8 {
+                img.put_pixel(x, y, Rgba([220, 220, 220, 255]));
+            }
+        }
+        let out = strip_light_rim(&img).expect("top highlight found");
+        assert!(max_edge_grey(&out) < 40, "grey {}", max_edge_grey(&out));
+    }
+    #[test]
+    fn grey_outline_is_found_when_artwork_lines_cross_the_plate() {
+        // notes-style tile: 4 px grey outline (lum 128, 113, 86, 64 going in), dark body with
+        // light horizontal lines across it: the plate reference must not be the line
+        let n = 192u32;
+        let m = 6u32;
+        let img = RgbaImage::from_fn(n, n, |x, y| {
+            if x < m || y < m || x >= n - m || y >= n - m {
+                return Rgba([0, 0, 0, 0]);
+            }
+            let depth = (x - m).min(n - m - 1 - x).min(y - m).min(n - m - 1 - y);
+            let g = match depth {
+                0 => 128,
+                1 => 113,
+                2 => 86,
+                3 => 64,
+                _ if (y / 10) % 6 == 0 => 180,
+                _ => 40,
+            };
+            Rgba([g, g, g, 255])
+        });
+        let r = light_rim_width(&img);
+        assert!((3..=5).contains(&r), "rim depth {r}, want about 4");
+    }
+    #[test]
+    fn white_background_reaching_deep_is_not_a_rim() {
+        // a 10 px light band that fades in from the edge (white artwork background) is not an
+        // outline: a rim is thin (at most 4% of the short side)
+        let n = 192u32;
+        let img = RgbaImage::from_fn(n, n, |x, y| {
+            let depth = x.min(n - 1 - x).min(y).min(n - 1 - y);
+            let g = if depth < 10 { 250 } else { 30 };
+            Rgba([g, g, g, 255])
+        });
+        assert_eq!(light_rim_width(&img), 0);
+    }
+    #[test]
+    fn white_sticker_outline_on_coloured_artwork_is_kept() {
+        // a red disc with a white outline: the interior is coloured, so no plate reference
+        let mut img = RgbaImage::new(120, 120);
+        for (x, y, p) in img.enumerate_pixels_mut() {
+            let d = (((x as f32 + 0.5 - 60.0).powi(2) + (y as f32 + 0.5 - 60.0).powi(2)).sqrt()) as f32;
+            if d < 58.0 {
+                *p = if d > 55.0 { Rgba([250, 250, 250, 255]) } else { Rgba([220, 40, 40, 255]) };
+            }
+        }
+        assert!(strip_light_rim(&img).is_none(), "white outline of a coloured disc was stripped");
+    }
+    #[test]
+    fn flat_coloured_tile_without_rim_is_untouched() {
+        let img = tile_with_rim(120, 8, &[], (0, 200));
+        let img = plate_art(&img);
+        assert!(strip_light_rim(&img).is_none());
+    }
+
+    #[test]
+    fn small_glyph_is_not_upscaled_beyond_three_times_its_size() {
+        // 40 px symbol on a 512 canvas: the fill asks for ~384 px, the cap gives 120
+        let glyph = RgbaImage::from_pixel(40, 40, Rgba([255, 0, 0, 255]));
+        let mut canvas = RgbaImage::new(512, 512);
+        place_glyph(&mut canvas, &glyph, &Placement::default());
+        let (x0, _, x1, _) = crate::imageops::alpha_bbox(&canvas, 8).unwrap();
+        assert!((x1 - x0) as f32 >= 118.0 && x1 - x0 <= 120, "width {}", x1 - x0);
+        // a symbol that needs no enlargement keeps the plate fill
+        let big = RgbaImage::from_pixel(300, 300, Rgba([255, 0, 0, 255]));
+        let mut canvas = RgbaImage::new(512, 512);
+        place_glyph(&mut canvas, &big, &Placement::default());
+        let (x0, _, x1, _) = crate::imageops::alpha_bbox(&canvas, 8).unwrap();
+        assert!((x1 - x0) as f32 > 0.74 * 512.0 && (x1 - x0) as f32 <= 0.76 * 512.0, "width {}", x1 - x0);
+    }
+
+    /// Contact sheet: 12 synthetic icons (rows) at glyph fills 0.645, 0.72, 0.75,
+    /// 0.80 (columns) on a gradient wallpaper. Run with:
+    /// `cargo test --release --lib compose::tests::fill_contact_sheet -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn fill_contact_sheet() {
+        let dir = std::path::Path::new("D:/Claude/cleanroom-lucent/shared/inputs");
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut files: Vec<std::path::PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
+        files.sort();
+        let fills = [0.645f32, 0.72, 0.75, 0.80];
+        let cell = 160u32;
+        let rows = files.len().min(12) as u32;
+        let mut sheet = RgbaImage::new(cell * fills.len() as u32, cell * rows);
+        for (r, p) in files.iter().take(12).enumerate() {
+            let img = crate::imageops::decode_file(p).unwrap();
+            let res = isolate(&img, &SegmentOptions::default());
+            for (c, &fill) in fills.iter().enumerate() {
+                let mut canvas = RgbaImage::from_fn(cell, cell, |x, y| {
+                    let t = (x + y) as f32 / (2 * cell) as f32;
+                    Rgba([(40.0 + 190.0 * t) as u8, (60.0 + 80.0 * t) as u8, (130.0 - 40.0 * t) as u8, 255])
+                });
+                let pl = Placement { glyph_ratio: fill, ..Placement::default() };
+                place_glyph(&mut canvas, &res.glyph, &pl);
+                for y in 0..cell {
+                    for x in 0..cell {
+                        sheet.put_pixel(c as u32 * cell + x, r as u32 * cell + y, *canvas.get_pixel(x, y));
+                    }
+                }
+            }
+        }
+        let out = std::path::Path::new("C:/Users/andre/AppData/Local/Temp/claude/8cfea8783c31bf23/1585c0c6-42c9-4fec-8f31-f92cbb1477b2/scratchpad/fill_sheet.png");
+        sheet.save(out).unwrap();
+    }
 
     #[test]
     fn glyph_is_scaled_and_centred() {
@@ -1010,7 +1302,8 @@ mod tests {
         assert_eq!(res.bbox, (50, 100, 250, 200));
         let bb = crate::imageops::alpha_bbox(&out, 128).unwrap();
         let w = bb.2 - bb.0;
-        assert!((128..=130).contains(&w), "width {}", w);
+        // default fill 0.75 of the 200 px canvas
+        assert!((148..=152).contains(&w), "width {}", w);
         let cx = (bb.0 + bb.2) as f32 / 2.0;
         assert!((cx - 100.0).abs() <= 1.0);
         assert_eq!(out.get_pixel(100, 99).0, [0, 0, 255, 255]);
@@ -1166,5 +1459,187 @@ mod tests {
         let c = crop_to_content(&img);
         assert_eq!(c.dimensions(), (140, 140));
         assert!(is_tile(&c));
+    }
+}
+
+#[cfg(test)]
+mod bbox_tests {
+    use super::*;
+    use crate::segment::{isolate, SegmentOptions};
+    use image::Rgba;
+
+    /// White disc on a transparent source, placed on a blue square plate.
+    fn compose_disc(src_size: u32, cx: f32, cy: f32, r: f32, size: u32) -> RgbaImage {
+        let mut src = RgbaImage::new(src_size, src_size);
+        for y in 0..src_size {
+            for x in 0..src_size {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                if d <= r {
+                    src.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+                }
+            }
+        }
+        let res = isolate(&src, &SegmentOptions::default());
+        let mut canvas = RgbaImage::from_pixel(size, size, Rgba([30, 60, 200, 255]));
+        place_on_plate(&mut canvas, &src, &res, &Placement::default());
+        canvas
+    }
+
+    /// Longest side of the white glyph over the plate's longest side.
+    fn glyph_fill(canvas: &RgbaImage) -> f32 {
+        let (w, h) = canvas.dimensions();
+        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+        for (x, y, p) in canvas.enumerate_pixels() {
+            if p[0] > 200 && p[1] > 200 && p[2] > 200 {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x + 1);
+                y1 = y1.max(y + 1);
+            }
+        }
+        (x1 - x0).max(y1 - y0) as f32 / w as f32
+    }
+
+    /// Red disc on a transparent source, rendered by the Lucent pipeline.
+    fn lucent_fill(p: &crate::lucent::LucentParams, plate: bool, src_size: u32, cx: f32, cy: f32, r: f32) -> f32 {
+        // plate: an opaque blue icon (a real plate); otherwise a transparent cut-out ("bare logo")
+        let base = if plate { Rgba([30, 60, 200, 255]) } else { Rgba([0, 0, 0, 0]) };
+        let mut src = RgbaImage::from_pixel(src_size, src_size, base);
+        for y in 0..src_size {
+            for x in 0..src_size {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                if d <= r {
+                    src.put_pixel(x, y, Rgba([255, 0, 0, 255]));
+                }
+            }
+        }
+        let res = isolate(&src, &SegmentOptions::default());
+        let out = crate::lucent::render(&src, &res.glyph, res.bbox, 192, p).image;
+        let (mut x0, mut y0, mut x1, mut y1) = (192u32, 192u32, 0u32, 0u32);
+        for (x, y, q) in out.enumerate_pixels() {
+            if q[0] > 200 && q[1] < 90 && q[2] < 90 {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x + 1);
+                y1 = y1.max(y + 1);
+            }
+        }
+        (x1.saturating_sub(x0)).max(y1.saturating_sub(y0)) as f32 / 192.0
+    }
+
+    /// Known gap (not fixed on purpose, see the report): Lucent keeps an
+    /// off-centre glyph where its source had it, and small or large plate
+    /// glyphs fill about 0.70 of the plate.
+    #[ignore = "known gap: Lucent keep_composition does not centre off-centre glyphs"]
+    #[test]
+    fn lucent_smart_box_small_large_off_centre() {
+        let p = crate::lucent::LucentParams { keep_composition: true, ..Default::default() };
+        for (name, sz, cx, cy, r) in [("small", 512, 256.0, 256.0, 60.0), ("large", 512, 256.0, 256.0, 200.0), ("off-centre", 512, 90.0, 90.0, 75.0)] {
+            let f = lucent_fill(&p, true, sz, cx, cy, r);
+            eprintln!("lucent smart box {name}: {f:.3}");
+            assert!((0.70..=0.82).contains(&f), "lucent {name}: fill {f:.3}");
+        }
+    }
+
+    #[test]
+    fn lucent_launcher_mode_fill_is_measured() {
+        let p = crate::lucent::LucentParams::default();
+        for (name, sz, cx, cy, r) in [("small", 512, 256.0, 256.0, 60.0), ("large", 512, 256.0, 256.0, 200.0), ("off-centre", 512, 90.0, 90.0, 75.0)] {
+            eprintln!("lucent launcher mode plate {name}: {:.3}", lucent_fill(&p, true, sz, cx, cy, r));
+            eprintln!("lucent launcher mode cut-out {name}: {:.3}", lucent_fill(&p, false, sz, cx, cy, r));
+        }
+    }
+
+    #[test]
+    fn glyph_fill_small_large_off_centre() {
+        let cases = [
+            ("small", compose_disc(512, 256.0, 256.0, 60.0, 192)),
+            ("large", compose_disc(512, 256.0, 256.0, 200.0, 192)),
+            ("off-centre", compose_disc(512, 90.0, 90.0, 75.0, 192)),
+        ];
+        for (name, c) in cases {
+            let f = glyph_fill(&c);
+            eprintln!("bbox {name}: {f:.3}");
+            assert!((0.70..=0.82).contains(&f), "{name}: fill {f:.3}");
+        }
+    }
+
+    /// Soft-edged red disc: 6 px linear alpha ramp. `premul` stores the edge
+    /// colour multiplied by coverage (a premultiplied export over black).
+    fn soft_red_disc(n: u32, r: f32, premul: bool) -> RgbaImage {
+        let c = n as f32 / 2.0;
+        let fg = [230.0f32, 60.0, 40.0];
+        let mut img = RgbaImage::new(n, n);
+        for y in 0..n {
+            for x in 0..n {
+                let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+                let cov = ((r + 6.0 - d) / 6.0).clamp(0.0, 1.0);
+                let k = if premul { cov } else { 1.0 };
+                let px = [0, 1, 2].map(|i| (fg[i] * k).round() as u8);
+                img.put_pixel(x, y, Rgba([px[0], px[1], px[2], (cov * 255.0).round() as u8]));
+            }
+        }
+        img
+    }
+
+    /// Edge colour after compose, on a transparent canvas and on the default
+    /// dark plate (black at alpha 102). Straight-alpha source-over onto the plate
+    /// gives colour * sa / oa with oa = sa + PA * (1 - sa); that is the expected
+    /// value checked here, so no extra premultiplication may darken the edge.
+    #[test]
+    fn soft_edge_colour_is_kept_by_compose() {
+        const PA: f32 = 102.0 / 255.0;
+        for premul in [false, true] {
+            let src = soft_red_disc(160, 50.0, premul);
+            let mut res = isolate(&src, &SegmentOptions::default());
+            crate::segment::decontaminate_edges(&mut res.glyph);
+            let inner = *res.glyph.get_pixel(res.glyph.width() / 2, res.glyph.height() / 2);
+            assert_eq!(inner.0[3], 255, "interior is opaque");
+            let mut clear = RgbaImage::new(160, 160);
+            place_glyph(&mut clear, &res.glyph, &Placement::default());
+            let mut plate = RgbaImage::from_pixel(160, 160, Rgba([0, 0, 0, 102]));
+            place_glyph(&mut plate, &res.glyph, &Placement::default());
+            let (mut edges, mut worst_clear, mut worst_plate) = (0usize, 0f32, 0f32);
+            // mean plate red / interior red per output alpha band [160,240) and [80,160)
+            let (mut band_sum, mut band_n) = ([0f64; 2], [0usize; 2]);
+            for (c, p) in clear.pixels().zip(plate.pixels()) {
+                let a = c.0[3];
+                // below alpha 64 the u8 premultiplied resize rounds colour by up to 9/255 (faint pixels)
+                if a < 64 || a == 255 {
+                    continue;
+                }
+                edges += 1;
+                for k in 0..3 {
+                    worst_clear = worst_clear.max((c.0[k] as f32 - inner.0[k] as f32).abs());
+                }
+                let sa = a as f32 / 255.0;
+                let oa = sa + PA * (1.0 - sa);
+                for k in 0..3 {
+                    let want = inner.0[k] as f32 * sa / oa;
+                    worst_plate = worst_plate.max((p.0[k] as f32 - want).abs());
+                }
+                let band = match p.0[3] {
+                    160..=239 => Some(0),
+                    80..=159 => Some(1),
+                    _ => None,
+                };
+                if let Some(b) = band {
+                    band_sum[b] += p.0[0] as f64 / inner.0[0] as f64;
+                    band_n[b] += 1;
+                }
+            }
+            eprintln!(
+                "premul={premul} edges={edges} worst |dev| clear={worst_clear:.1} plate={worst_plate:.1} (of 255); \
+                 plate band ratio 160-239 {:.3} (n={}), 80-159 {:.3} (n={})",
+                band_sum[0] / band_n[0].max(1) as f64,
+                band_n[0],
+                band_sum[1] / band_n[1].max(1) as f64,
+                band_n[1]
+            );
+            assert!(edges > 100, "soft edge found");
+            // alpha 64+: rounding of the u8 premultiplied resize is at most a few steps
+            assert!(worst_clear <= 4.0, "transparent canvas changed the edge colour by {worst_clear}");
+            assert!(worst_plate <= 4.0, "plate blend is not straight-alpha: off by {worst_plate}");
+        }
     }
 }

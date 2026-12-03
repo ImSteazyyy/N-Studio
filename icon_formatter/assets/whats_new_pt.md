@@ -1,17 +1,22 @@
-# Novidades
-
-- Estúdio: importa imagens, pastas, icon packs ou as apps do telemóvel e transforma-as todas no mesmo estilo.
-- Ajustes para cada ícone, remoção do fundo, e forma e cor da placa para cada ícone.
-- Desfaz e refaz as alterações, seleciona vários ícones, pesquisa-os, ordena-os e filtra-os.
-- Predefinições de estilo que podes partilhar ou importar de um ficheiro, com cor de destaque para o estilo Vidro.
-- Pack: associa os ícones novos às apps instaladas, verifica cada associação e cria o icon pack.
-- Controlo de qualidade e conflitos antes de criar o pack, com alias e variantes para outras apps.
-- Calendário dinâmico: o ícone mostra sempre o dia de hoje. Pré-visualização do ecrã principal.
-- Fundo como o pack: a transparência do fundo fica igual à dos outros ícones.
-- No Android instalas e aplicas diretamente, ou exportas e instalas à mão.
-- Atualização automática: quando instalas uma app nova, o pack atualiza-se sozinho.
-- As tuas apps: processa os ícones das apps instaladas e envia-os para o pack.
-- Partilhar com o Icon Formatter e pasta vigiada: as imagens chegam ao Estúdio.
-- Cópia de segurança automática e verificação de atualizações, desativáveis nas Definições.
-- Visita de boas-vindas, que podes rever quando quiseres nas Definições.
-- Dois estilos, Nothing e Vidro, em modo claro ou escuro. Idiomas: italiano, inglês, espanhol, francês, alemão e português.
+# Novidades em 1.1.0
+- Menus e estilo: cabeçalhos e linhas de menu mais claros, e a comparação antes/depois mostra cada imagem só do seu lado.
+- Pack: pré-visualização escura ou clara dos ícones. Enviar ao Pack agora envia a fonte original, aplicada uma só vez.
+- Importação: com um pack de ícones, pode importar só os ícones dos apps instalados neste telemóvel.
+- Estilo: um novo sistema de design com preto real (AMOLED) no modo escuro e cores mais uniformes em toda a app.
+- Boas-vindas: um guia no primeiro arranque apresenta o Studio, o Pack e as definições principais.
+- Fonte de matriz de pontos opcional (Doto) para os títulos, e um brilho dos glifos se o quiser. Ambos estão nas Definições.
+- Modo programador: active-o nas Definições para ver as opções avançadas.
+- Extras: Dock inteligente, inspetor do pack, sugestões de ícones, partilha por QR, gerador de fundos e Widget Studio.
+- Extras agora é um separador em baixo, já não está nas Definições. Dois botões levam ao topo e ao fim de uma lista.
+- Gerador com IA: crie ícones com a sua própria chave Gemini, que fica no dispositivo.
+- Projetos .nip: guarde o trabalho num único ficheiro e abra-o de novo quando quiser.
+- Editor do Icon Studio: mais controlo sobre cada ícone, com pré-visualização imediata.
+- Descontaminação de cor: as margens de um ícone perdem a tonalidade do fundo antigo.
+- Notificações e vibração: avisos discretos sobre o trabalho em curso, desativáveis um a um.
+- Widgets para o ecrã principal que mostram o estado do pack de relance.
+- Separador Widget: crie os seus widgets para o ecrã principal com texto, formas, imagens, ícones do pack e bateria.
+- Gerador de fundos: seis estilos (degradês, halos, vidro, grelha de pontos), cores por código HEX e estilos guardados.
+- Pack: a tela própria do pack também ganhou o novo visual, com preto real no modo escuro, tema claro, pesquisa e filtros novos.
+- Studio: um botão claro no topo (Limpar todas, depois Enviar para o Pack), o estilo numa linha e o menu "..." por grupos.
+- Aparência: a barra de navegação de baixo pode ficar menor ou maior, com pré-visualização.
+- Menus: uma única folha de menu em toda a app, com grupos claros; o estilo do Studio agora é um botão.

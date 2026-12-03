@@ -1,38 +1,44 @@
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import '../src/rust/api/engine.dart';
 import '../l10n/strings.dart';
+import '../services/haptics.dart';
+import 'nav_metrics.dart';
+import 'plate_shape_json.dart';
 
 /// JSON helpers for bridge types (bridge classes are plain data).
 Map<String, dynamic> translucentToJson(TranslucentSettings t) => {
-      'brightness': t.brightness,
-      'frost': t.frost,
-      'transparency': t.transparency,
-      'tint': t.tint,
-      'contrast': t.contrast,
-      'border': t.border,
-      'reflection': t.reflection,
-      'depth': t.depth,
-      'shapeRatio': t.shapeRatio,
-      'exponent': t.exponent,
-      'seed': t.seed,
-    };
+  'brightness': t.brightness,
+  'frost': t.frost,
+  'transparency': t.transparency,
+  'tint': t.tint,
+  'contrast': t.contrast,
+  'border': t.border,
+  'reflection': t.reflection,
+  'depth': t.depth,
+  'shapeRatio': t.shapeRatio,
+  'exponent': t.exponent,
+  'seed': t.seed,
+};
 
-TranslucentSettings translucentFromJson(Map<String, dynamic> j, TranslucentSettings d) =>
-    TranslucentSettings(
-      brightness: _d(j['brightness'], d.brightness),
-      frost: _d(j['frost'], d.frost),
-      transparency: _d(j['transparency'], d.transparency),
-      tint: _d(j['tint'], d.tint),
-      contrast: _d(j['contrast'], d.contrast),
-      border: _d(j['border'], d.border),
-      reflection: _d(j['reflection'], d.reflection),
-      depth: _d(j['depth'], d.depth),
-      shapeRatio: _d(j['shapeRatio'], d.shapeRatio),
-      exponent: _d(j['exponent'], d.exponent),
-      seed: (j['seed'] as num?)?.toInt() ?? d.seed,
-    );
+TranslucentSettings translucentFromJson(
+  Map<String, dynamic> j,
+  TranslucentSettings d,
+) => TranslucentSettings(
+  brightness: _d(j['brightness'], d.brightness),
+  frost: _d(j['frost'], d.frost),
+  transparency: _d(j['transparency'], d.transparency),
+  tint: _d(j['tint'], d.tint),
+  contrast: _d(j['contrast'], d.contrast),
+  border: _d(j['border'], d.border),
+  reflection: _d(j['reflection'], d.reflection),
+  depth: _d(j['depth'], d.depth),
+  shapeRatio: _d(j['shapeRatio'], d.shapeRatio),
+  exponent: _d(j['exponent'], d.exponent),
+  seed: (j['seed'] as num?)?.toInt() ?? d.seed,
+);
 
 TranslucentSettings copyTranslucent(
   TranslucentSettings t, {
@@ -47,42 +53,44 @@ TranslucentSettings copyTranslucent(
   double? shapeRatio,
   double? exponent,
   int? seed,
-}) =>
-    TranslucentSettings(
-      brightness: brightness ?? t.brightness,
-      frost: frost ?? t.frost,
-      transparency: transparency ?? t.transparency,
-      tint: tint ?? t.tint,
-      contrast: contrast ?? t.contrast,
-      border: border ?? t.border,
-      reflection: reflection ?? t.reflection,
-      depth: depth ?? t.depth,
-      shapeRatio: shapeRatio ?? t.shapeRatio,
-      exponent: exponent ?? t.exponent,
-      seed: seed ?? t.seed,
-    );
+}) => TranslucentSettings(
+  brightness: brightness ?? t.brightness,
+  frost: frost ?? t.frost,
+  transparency: transparency ?? t.transparency,
+  tint: tint ?? t.tint,
+  contrast: contrast ?? t.contrast,
+  border: border ?? t.border,
+  reflection: reflection ?? t.reflection,
+  depth: depth ?? t.depth,
+  shapeRatio: shapeRatio ?? t.shapeRatio,
+  exponent: exponent ?? t.exponent,
+  seed: seed ?? t.seed,
+);
 
 Map<String, dynamic> placementToJson(PlacementSettings p) => {
-      'glyphRatio': p.glyphRatio,
-      'areaRatio': p.areaRatio,
-      'centerX': p.centerX,
-      'centerY': p.centerY,
-      'areaFit': p.areaFit,
-      'scaleMul': p.scaleMul,
-      'offsetX': p.offsetX,
-      'offsetY': p.offsetY,
-    };
+  'glyphRatio': p.glyphRatio,
+  'areaRatio': p.areaRatio,
+  'centerX': p.centerX,
+  'centerY': p.centerY,
+  'areaFit': p.areaFit,
+  'scaleMul': p.scaleMul,
+  'offsetX': p.offsetX,
+  'offsetY': p.offsetY,
+};
 
-PlacementSettings placementFromJson(Map<String, dynamic> j, PlacementSettings d) => PlacementSettings(
-      glyphRatio: _d(j['glyphRatio'], d.glyphRatio),
-      areaRatio: _d(j['areaRatio'], d.areaRatio),
-      centerX: _d(j['centerX'], d.centerX),
-      centerY: _d(j['centerY'], d.centerY),
-      areaFit: j['areaFit'] as bool? ?? d.areaFit,
-      scaleMul: _d(j['scaleMul'], d.scaleMul),
-      offsetX: _d(j['offsetX'], d.offsetX),
-      offsetY: _d(j['offsetY'], d.offsetY),
-    );
+PlacementSettings placementFromJson(
+  Map<String, dynamic> j,
+  PlacementSettings d,
+) => PlacementSettings(
+  glyphRatio: _d(j['glyphRatio'], d.glyphRatio),
+  areaRatio: _d(j['areaRatio'], d.areaRatio),
+  centerX: _d(j['centerX'], d.centerX),
+  centerY: _d(j['centerY'], d.centerY),
+  areaFit: j['areaFit'] as bool? ?? d.areaFit,
+  scaleMul: _d(j['scaleMul'], d.scaleMul),
+  offsetX: _d(j['offsetX'], d.offsetX),
+  offsetY: _d(j['offsetY'], d.offsetY),
+);
 
 PlacementSettings copyPlacement(
   PlacementSettings p, {
@@ -95,53 +103,66 @@ PlacementSettings copyPlacement(
   double? offsetX,
   double? offsetY,
   bool? opticalCentre,
-}) =>
-    PlacementSettings(
-      glyphRatio: glyphRatio ?? p.glyphRatio,
-      areaRatio: areaRatio ?? p.areaRatio,
-      centerX: centerX ?? p.centerX,
-      centerY: centerY ?? p.centerY,
-      areaFit: areaFit ?? p.areaFit,
-      scaleMul: scaleMul ?? p.scaleMul,
-      offsetX: offsetX ?? p.offsetX,
-      offsetY: offsetY ?? p.offsetY,
-      opticalCentre: opticalCentre ?? p.opticalCentre,
-    );
+}) => PlacementSettings(
+  glyphRatio: glyphRatio ?? p.glyphRatio,
+  areaRatio: areaRatio ?? p.areaRatio,
+  centerX: centerX ?? p.centerX,
+  centerY: centerY ?? p.centerY,
+  areaFit: areaFit ?? p.areaFit,
+  scaleMul: scaleMul ?? p.scaleMul,
+  offsetX: offsetX ?? p.offsetX,
+  offsetY: offsetY ?? p.offsetY,
+  opticalCentre: opticalCentre ?? p.opticalCentre,
+);
 
 Map<String, dynamic> segmentToJson(SegmentSettings s) => {
-      'mode': s.mode.name,
-      'tolerance': s.tolerance,
-      'removeHoles': s.removeHoles,
-      'refineEdges': s.refineEdges,
-    };
+  'mode': s.mode.name,
+  'tolerance': s.tolerance,
+  'removeHoles': s.removeHoles,
+  'refineEdges': s.refineEdges,
+};
 
-SegmentSettings segmentFromJson(Map<String, dynamic> j, SegmentSettings d) => SegmentSettings(
-      mode: SegMode.values.firstWhere((m) => m.name == j['mode'], orElse: () => d.mode),
+SegmentSettings segmentFromJson(Map<String, dynamic> j, SegmentSettings d) =>
+    SegmentSettings(
+      mode: SegMode.values.firstWhere(
+        (m) => m.name == j['mode'],
+        orElse: () => d.mode,
+      ),
       tolerance: _d(j['tolerance'], d.tolerance),
       removeHoles: j['removeHoles'] as bool? ?? d.removeHoles,
       refineEdges: j['refineEdges'] as bool? ?? d.refineEdges,
     );
 
-SegmentSettings copySegment(SegmentSettings s, {SegMode? mode, double? tolerance, bool? removeHoles, bool? refineEdges}) =>
-    SegmentSettings(
-      mode: mode ?? s.mode,
-      tolerance: tolerance ?? s.tolerance,
-      removeHoles: removeHoles ?? s.removeHoles,
-      refineEdges: refineEdges ?? s.refineEdges,
-    );
+SegmentSettings copySegment(
+  SegmentSettings s, {
+  SegMode? mode,
+  double? tolerance,
+  bool? removeHoles,
+  bool? refineEdges,
+}) => SegmentSettings(
+  mode: mode ?? s.mode,
+  tolerance: tolerance ?? s.tolerance,
+  removeHoles: removeHoles ?? s.removeHoles,
+  refineEdges: refineEdges ?? s.refineEdges,
+);
 
 double _d(Object? v, double d) => (v as num?)?.toDouble() ?? d;
 
 String segModeLabel(SegMode m) => switch (m) {
-      SegMode.auto => S.automatica,
-      SegMode.keepAlpha => S.usaTrasparenzaEsistente,
-      SegMode.removeBackground => S.rimuoviSempreSfondo,
-      SegMode.none => S.nessunaImmagineIntera,
-    };
+  SegMode.auto => S.automatica,
+  SegMode.keepAlpha => S.usaTrasparenzaEsistente,
+  SegMode.removeBackground => S.rimuoviSempreSfondo,
+  SegMode.none => S.nessunaImmagineIntera,
+};
 
 /// Style preset (procedural translucent background parameters).
 class StylePreset {
-  StylePreset({required this.id, required this.name, required this.params, this.builtIn = false});
+  StylePreset({
+    required this.id,
+    required this.name,
+    required this.params,
+    this.builtIn = false,
+  });
 
   final String id;
   String name;
@@ -157,24 +178,32 @@ class StylePreset {
   Map<String, dynamic>? savedJson;
 
   /// The values that "Modified" compares: the Lucent look, else the procedural params.
-  Map<String, dynamic> get values => lucent?.toJson() ?? translucentToJson(params);
+  Map<String, dynamic> get values =>
+      lucent?.toJson() ?? translucentToJson(params);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'builtIn': builtIn,
-        'params': translucentToJson(params),
-        if (lucent != null) 'lucent': lucent!.toJson(),
-        if (savedJson != null) 'saved': savedJson,
-      };
+    'id': id,
+    'name': name,
+    'builtIn': builtIn,
+    'params': translucentToJson(params),
+    if (lucent != null) 'lucent': lucent!.toJson(),
+    if (savedJson != null) 'saved': savedJson,
+  };
 
-  static StylePreset fromJson(Map<String, dynamic> j, TranslucentSettings d) => StylePreset(
-        id: j['id'] as String,
-        name: j['name'] as String,
-        builtIn: j['builtIn'] as bool? ?? false,
-        params: translucentFromJson((j['params'] as Map).cast<String, dynamic>(), d),
-      )
-        ..lucent = j['lucent'] is Map ? (LucentConfig()..load((j['lucent'] as Map).cast<String, dynamic>())) : null
+  static StylePreset fromJson(Map<String, dynamic> j, TranslucentSettings d) =>
+      StylePreset(
+          id: j['id'] as String,
+          name: j['name'] as String,
+          builtIn: j['builtIn'] as bool? ?? false,
+          params: translucentFromJson(
+            (j['params'] as Map).cast<String, dynamic>(),
+            d,
+          ),
+        )
+        ..lucent = j['lucent'] is Map
+            ? (LucentConfig()
+                ..load((j['lucent'] as Map).cast<String, dynamic>()))
+            : null
         ..savedJson = (j['saved'] as Map?)?.cast<String, dynamic>();
 }
 
@@ -189,14 +218,70 @@ String migratePresetId(String? id, Iterable<String> knownIds) =>
 /// Built-in presets: transparent plate (the Nothing widget value), one glyph
 /// colour mode per shape.
 List<StylePreset> builtInPresets(TranslucentSettings d) => [
-      _lucentLook(d, 'sqColour', S.ux2cPresetSqColour, LucentShape.squircle, mono: false),
-      _lucentLook(d, 'sqMono', S.ux2cPresetSqMono, LucentShape.squircle, mono: true),
-      _lucentLook(d, 'ciColour', S.ux2cPresetCiColour, LucentShape.circle, mono: false),
-      _lucentLook(d, 'ciMono', S.ux2cPresetCiMono, LucentShape.circle, mono: true),
-    ];
+  _lucentLook(
+    d,
+    'sqColour',
+    S.ux2cPresetSqColour,
+    LucentShape.squircle,
+    mono: false,
+  ),
+  _lucentLook(
+    d,
+    'sqMono',
+    S.ux2cPresetSqMono,
+    LucentShape.squircle,
+    mono: true,
+  ),
+  _lucentLook(
+    d,
+    'ciColour',
+    S.ux2cPresetCiColour,
+    LucentShape.circle,
+    mono: false,
+  ),
+  _lucentLook(d, 'ciMono', S.ux2cPresetCiMono, LucentShape.circle, mono: true),
+  _nothingLook(d, 'nothingSq', S.ux2cPresetNothing, LucentShape.squircle),
+  _nothingLook(d, 'nothingCi', S.ux2cPresetNothingRound, LucentShape.circle),
+  _plateReplaceLook(d, 'plateReplace', 'Plate Replace', LucentShape.squircle),
+];
 
-StylePreset _lucentLook(TranslucentSettings d, String id, String name, LucentShape shape, {required bool mono}) =>
-    StylePreset(id: id, name: name, builtIn: true, params: d)..lucent = (LucentConfig()..shape = shape..monochrome = mono);
+StylePreset _lucentLook(
+  TranslucentSettings d,
+  String id,
+  String name,
+  LucentShape shape, {
+  required bool mono,
+}) =>
+    StylePreset(id: id, name: name, builtIn: true, params: d)
+      ..lucent = (LucentConfig()
+        ..shape = shape
+        ..monochrome = mono);
+
+/// Two-tone Nothing look: solid plates (black dark, white light) and the glyph
+/// in neutral ink with the accent red (see native/icon_core/src/nothing_tone.rs).
+StylePreset _nothingLook(
+  TranslucentSettings d,
+  String id,
+  String name,
+  LucentShape shape,
+) =>
+    StylePreset(id: id, name: name, builtIn: true, params: d)
+      ..lucent = (LucentConfig()
+        ..shape = shape
+        ..nothingTone = true
+        ..backdropAlphaDark = 1
+        ..backdropAlphaLight = 1);
+
+StylePreset _plateReplaceLook(
+  TranslucentSettings d,
+  String id,
+  String name,
+  LucentShape shape,
+) =>
+    StylePreset(id: id, name: name, builtIn: true, params: d)
+      ..lucent = (LucentConfig()
+        ..shape = shape
+        ..plateReplace = true);
 
 /// User base icon (stored as PNG in the app data folder).
 class BaseIcon {
@@ -219,10 +304,10 @@ class BaseIcon {
   /// Built-in bases (circle, squircle) are named in the app language.
   bool get builtIn => id == 'squircle' || id == 'circle';
   String get label => switch (id) {
-        'squircle' => S.baseSquircle,
-        'circle' => S.baseCerchio,
-        _ => name,
-      };
+    'squircle' => S.baseSquircle,
+    'circle' => S.baseCerchio,
+    _ => name,
+  };
   PlacementSettings? calibration;
 
   /// Summary of the last calibration (samples, inliers, MAD, margins).
@@ -231,23 +316,27 @@ class BaseIcon {
   int get size => width > height ? width : height;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'path': path,
-        'width': width,
-        'height': height,
-        if (calibration != null) 'calibration': placementToJson(calibration!),
-        if (calibrationInfo != null) 'calibrationInfo': calibrationInfo,
-      };
+    'id': id,
+    'name': name,
+    'path': path,
+    'width': width,
+    'height': height,
+    if (calibration != null) 'calibration': placementToJson(calibration!),
+    if (calibrationInfo != null) 'calibrationInfo': calibrationInfo,
+  };
 
-  static BaseIcon fromJson(Map<String, dynamic> j, PlacementSettings d) => BaseIcon(
+  static BaseIcon fromJson(Map<String, dynamic> j, PlacementSettings d) =>
+      BaseIcon(
         id: j['id'] as String,
         name: j['name'] as String,
         path: j['path'] as String,
         width: (j['width'] as num).toInt(),
         height: (j['height'] as num).toInt(),
-        calibration: j['calibration'] == null ? null : placementFromJson((j['calibration'] as Map).cast(), d),
-        calibrationInfo: (j['calibrationInfo'] as Map?)?.cast<String, dynamic>(),
+        calibration: j['calibration'] == null
+            ? null
+            : placementFromJson((j['calibration'] as Map).cast(), d),
+        calibrationInfo: (j['calibrationInfo'] as Map?)
+            ?.cast<String, dynamic>(),
       );
 }
 
@@ -261,17 +350,18 @@ enum ThemeChoice { system, light, dark }
 
 /// Light mode for a choice; `system` follows the platform brightness.
 bool effectiveLight(ThemeChoice c, ui.Brightness platform) => switch (c) {
-      ThemeChoice.light => true,
-      ThemeChoice.dark => false,
-      ThemeChoice.system => platform == ui.Brightness.light,
-    };
+  ThemeChoice.light => true,
+  ThemeChoice.dark => false,
+  ThemeChoice.system => platform == ui.Brightness.light,
+};
 
 /// Choice from a saved state: the new field, else the old `light` bool
 /// (true = light, false = dark); a fresh state follows the phone.
 ThemeChoice themeChoiceFrom(Map<String, dynamic> j) {
   final saved = ThemeChoice.values.where((v) => v.name == j['themeChoice']);
   if (saved.isNotEmpty) return saved.first;
-  if (j['light'] is bool) return (j['light'] as bool) ? ThemeChoice.light : ThemeChoice.dark;
+  if (j['light'] is bool)
+    return (j['light'] as bool) ? ThemeChoice.light : ThemeChoice.dark;
   return ThemeChoice.system;
 }
 
@@ -279,14 +369,18 @@ ThemeChoice themeChoiceFrom(Map<String, dynamic> j) {
 const kBackupReminderChanges = 40;
 
 /// Whether the backup banner shows: enough changes, no backup or an old one, not snoozed.
-bool backupReminderDue({required int changes, required int lastBackupMs, required int snoozeUntilMs, required int nowMs}) {
+bool backupReminderDue({
+  required int changes,
+  required int lastBackupMs,
+  required int snoozeUntilMs,
+  required int nowMs,
+}) {
   if (changes < kBackupReminderChanges || nowMs < snoozeUntilMs) return false;
-  return lastBackupMs == 0 || nowMs - lastBackupMs > const Duration(days: 30).inMilliseconds;
+  return lastBackupMs == 0 ||
+      nowMs - lastBackupMs > const Duration(days: 30).inMilliseconds;
 }
 
 class Appearance {
-  double radius = 18;
-
   UiStyle style = UiStyle.nothing;
 
   /// Theme choice; [light] is the resolved value the whole app reads.
@@ -302,13 +396,15 @@ class Appearance {
 
   /// The language actually used.
   String get languageCode {
-    if (language.isNotEmpty && appLanguages.containsKey(language)) return language;
+    if (language.isNotEmpty && appLanguages.containsKey(language))
+      return language;
     final sys = ui.PlatformDispatcher.instance.locale.languageCode;
     return appLanguages.containsKey(sys) ? sys : 'en';
   }
 
-  /// Red of the Nothing style (fixed).
-  static const nothingRed = 0xFFEC232B;
+  /// Mono & Red accent (fixed); same value as AppTokens.accentRed.
+  static const nothingRed = 0xFFD71921;
+
   /// Default accent: pink sampled from the user's Windows Start icon.
   static const defaultAccent = 0xFFBA4CD4;
   static const legacyAccent = 0xFFB9A96E;
@@ -316,88 +412,127 @@ class Appearance {
   bool animations = true;
   bool compact = false;
 
+  /// Optional looks, both off by default: dot-matrix headings and a glyph glow.
+  bool dotMatrix = false;
+  bool glyphGlow = false;
+
+  /// Haptic feedback on taps, finishes and errors; default on. Off while power saving is on.
+  bool haptics = true;
+  bool get hapticsOn => haptics && !powerSaving;
+
+  /// Size of the bottom bars, 0.8 to 1.25 (1.0 = the default). Setting it also
+  /// updates [NavMetrics.chosen], which the shell and the bars listen to.
+  double _navScale = kNavScaleDefault;
+  double get navScale => _navScale;
+  set navScale(double v) {
+    _navScale = clampNavScale(v);
+    NavMetrics.chosen.value = _navScale;
+  }
+
   Color get accentColor => const Color(nothingRed);
 
   Map<String, dynamic> toJson() => {
-        'radius': radius,
-        'accent': accent,
-        'animations': animations,
-        'compact': compact,
-        'style': style.name,
-        'themeChoice': themeChoice.name,
-        'light': light,
-        'language': language,
-        'powerSaving': powerSaving,
-        'savedAnimations': savedAnimations,
-      };
+    'accent': accent,
+    'animations': animations,
+    'compact': compact,
+    'dotMatrix': dotMatrix,
+    'glyphGlow': glyphGlow,
+    'style': style.name,
+    'themeChoice': themeChoice.name,
+    'light': light,
+    'language': language,
+    'powerSaving': powerSaving,
+    'savedAnimations': savedAnimations,
+    'haptics': haptics,
+    'navScale': navScale,
+  };
 
   void load(Map<String, dynamic> j) {
-    radius = _d(j['radius'], radius);
     accent = (j['accent'] as num?)?.toInt() ?? accent;
     animations = j['animations'] as bool? ?? animations;
     compact = j['compact'] as bool? ?? compact;
-    style = UiStyle.values.firstWhere((v) => v.name == j['style'], orElse: () => style);
+    dotMatrix = j['dotMatrix'] as bool? ?? dotMatrix;
+    glyphGlow = j['glyphGlow'] as bool? ?? glyphGlow;
+    style = UiStyle.values.firstWhere(
+      (v) => v.name == j['style'],
+      orElse: () => style,
+    );
     language = j['language'] as String? ?? language;
     themeChoice = themeChoiceFrom(j);
     powerSaving = j['powerSaving'] as bool? ?? powerSaving;
     savedAnimations = j['savedAnimations'] as bool? ?? savedAnimations;
+    haptics = j['haptics'] as bool? ?? haptics;
+    // a backup from before the setting has no key: the size stays as it is
+    if (j.containsKey('navScale')) navScale = clampNavScale(j['navScale']);
     syncLight();
+    Haptics.enabled = hapticsOn;
   }
 
   /// Resolves [light] from the choice and the phone's brightness; true if it changed.
   bool syncLight() {
-    final v = effectiveLight(themeChoice, ui.PlatformDispatcher.instance.platformBrightness);
+    final v = effectiveLight(
+      themeChoice,
+      ui.PlatformDispatcher.instance.platformBrightness,
+    );
     final changed = v != light;
     light = v;
     return changed;
   }
 }
 
+/// Master size (px): every ZIP and Studio output is rendered at this size.
+const int kMasterSize = 512;
+
 enum ExportNaming { original, withSize, prefixed }
 
 class ExportSettings {
   bool customSize = false;
-  int size = 512;
+
+  /// Master size (px) of every ZIP and Studio output; not user-selectable.
+  int size = kMasterSize;
   ExportNaming naming = ExportNaming.original;
   String prefix = 'ic_';
-  bool zip = false;
   String? destination;
 
-  /// Own name and colour for the pack (launcher picker and pack viewer).
+  /// Own name for the pack (launcher picker and pack viewer). The pack colour
+  /// is always the fixed Mono & Red accent; an old saved colour is ignored.
   String packName = '';
-  int? packAccent;
 
-  String packNameOr(String fallback) => packName.trim().isNotEmpty ? packName.trim() : fallback;
-  int packAccentOr(int fallback) => packAccent ?? fallback;
+  /// Light and dark icons: a light-plate and a dark-plate icon per app (off by default).
+  bool lightDarkIcons = true;
+
+  String packNameOr(String fallback) =>
+      packName.trim().isNotEmpty ? packName.trim() : fallback;
 
   Map<String, dynamic> toJson() => {
-        'packName': packName,
-        'packAccent': packAccent,
-        'customSize': customSize,
-        'size': size,
-        'naming': naming.name,
-        'prefix': prefix,
-        'zip': zip,
-        'destination': destination,
-      };
+    'packName': packName,
+    'customSize': customSize,
+    'size': size,
+    'naming': naming.name,
+    'prefix': prefix,
+    'destination': destination,
+    'lightDarkIcons': lightDarkIcons,
+  };
 
   void load(Map<String, dynamic> j) {
-    customSize = j['customSize'] as bool? ?? customSize;
-    size = (j['size'] as num?)?.toInt() ?? size;
-    naming = ExportNaming.values.firstWhere((n) => n.name == j['naming'], orElse: () => naming);
+    lightDarkIcons = j['lightDarkIcons'] as bool? ?? lightDarkIcons;
+    // size is always the 512 px master now: an old saved value is read and ignored
+    naming = ExportNaming.values.firstWhere(
+      (n) => n.name == j['naming'],
+      orElse: () => naming,
+    );
     prefix = j['prefix'] as String? ?? prefix;
-    zip = j['zip'] as bool? ?? zip;
+    // an old 'zip' key (folder or ZIP choice) is read and ignored: only ZIP is exported
     destination = j['destination'] as String?;
     packName = j['packName'] as String? ?? '';
-    packAccent = (j['packAccent'] as num?)?.toInt();
   }
 
   /// Output file name for a source name (without extension handling).
   String fileName(String stem, int size) => switch (naming) {
-        ExportNaming.original => '$stem.png',
-        ExportNaming.withSize => S.png(stem, size),
-        ExportNaming.prefixed => '$prefix$stem.png',
-      };
+    ExportNaming.original => '$stem.png',
+    ExportNaming.withSize => S.png(stem, size),
+    ExportNaming.prefixed => '$prefix$stem.png',
+  };
 }
 
 enum GlassQualityLevel { fast, balanced, quality }
@@ -464,40 +599,40 @@ class GlassConfig {
   double textShadowBlur = 6;
 
   Map<String, dynamic> toJson() => {
-        'blur': blur,
-        'thickness': thickness,
-        'chromatic': chromatic,
-        'lightIntensity': lightIntensity,
-        'lightAngle': lightAngle,
-        'refractiveIndex': refractiveIndex,
-        'saturation': saturation,
-        'frost': frost,
-        'tint': tint,
-        'rimLight': rimLight,
-        'lensDarkness': lensDarkness,
-        'quality': quality.name,
-        'native': native,
-        'nFrostOn': nFrostOn,
-        'nFrost': nFrost,
-        'nColour': nColour,
-        'nFilm': nFilm,
-        'nActiveTab': nActiveTab,
-        'nEdgeLight': nEdgeLight,
-        'nEdgeDepth': nEdgeDepth,
-        'nBend': nBend,
-        'nSplit': nSplit,
-        'nPanels': nPanels,
-        'tintColor': tintColor,
-        'depth': depth,
-        'useNav': useNav,
-        'usePanels': usePanels,
-        'useButtons': useButtons,
-        'useDialogs': useDialogs,
-        'textShadow': textShadow,
-        'gloss': gloss,
-        'glossIntensity': glossIntensity,
-        'textShadowBlur': textShadowBlur,
-      };
+    'blur': blur,
+    'thickness': thickness,
+    'chromatic': chromatic,
+    'lightIntensity': lightIntensity,
+    'lightAngle': lightAngle,
+    'refractiveIndex': refractiveIndex,
+    'saturation': saturation,
+    'frost': frost,
+    'tint': tint,
+    'rimLight': rimLight,
+    'lensDarkness': lensDarkness,
+    'quality': quality.name,
+    'native': native,
+    'nFrostOn': nFrostOn,
+    'nFrost': nFrost,
+    'nColour': nColour,
+    'nFilm': nFilm,
+    'nActiveTab': nActiveTab,
+    'nEdgeLight': nEdgeLight,
+    'nEdgeDepth': nEdgeDepth,
+    'nBend': nBend,
+    'nSplit': nSplit,
+    'nPanels': nPanels,
+    'tintColor': tintColor,
+    'depth': depth,
+    'useNav': useNav,
+    'usePanels': usePanels,
+    'useButtons': useButtons,
+    'useDialogs': useDialogs,
+    'textShadow': textShadow,
+    'gloss': gloss,
+    'glossIntensity': glossIntensity,
+    'textShadowBlur': textShadowBlur,
+  };
 
   void load(Map<String, dynamic> j) {
     blur = _d(j['blur'], blur);
@@ -513,7 +648,10 @@ class GlassConfig {
     lensDarkness = _d(j['lensDarkness'], lensDarkness);
     // v1.1: premium flag -> quality level
     if (j['premium'] == true) quality = GlassQualityLevel.quality;
-    quality = GlassQualityLevel.values.firstWhere((q) => q.name == j['quality'], orElse: () => quality);
+    quality = GlassQualityLevel.values.firstWhere(
+      (q) => q.name == j['quality'],
+      orElse: () => quality,
+    );
     tintColor = (j['tintColor'] as num?)?.toInt() ?? tintColor;
     native = j['native'] as bool? ?? native;
     nFrostOn = j['nFrostOn'] as bool? ?? nFrostOn;
@@ -540,23 +678,31 @@ class GlassConfig {
   void reset() => load(GlassConfig().toJson());
 }
 
-
 /// Lightnt plate settings (see native/icon_core/src/lucent.rs).
 /// The glyph keeps its own colours unless [monochrome] is on.
 class LucentConfig {
   bool dark = true;
   LucentShape shape = LucentShape.squircle;
+
+  /// Shape Studio shape; when set it replaces [shape] on the plate.
+  PlateShapeSettings? customShape;
+
   bool monochrome = false;
+
+  /// Two-tone Nothing glyph (neutral ink and accent red), see the Nothing presets.
+  bool nothingTone = false;
+  /// Dedicated PlateReplace mode (strips glossy borders & white backgrounds onto Lucent plate).
+  bool plateReplace = false;
   bool keepComposition = true;
   double glyphScale = 1.0;
   double rim = 0.0;
   bool launcherShadow = false;
   bool launcherEncode = false;
 
-  /// Backdrop alpha per mode: dark plate 0x66 (40%, matches the Nothing
-  /// widgets measured on the phone), light plate 0x99 (60%).
-  double backdropAlphaDark = 0x66 / 255;
-  double backdropAlphaLight = 0x99 / 255;
+  /// Backdrop alpha per mode: dark plate 0x38 (22%, matches Nothing Lucent
+  /// widgets over coloured wallpapers), light plate 0xCC (80%).
+  double backdropAlphaDark = 0x38 / 255;
+  double backdropAlphaLight = 0xCC / 255;
 
   /// Alpha of the mode currently selected (the Look slider edits this).
   double get backdropAlpha => dark ? backdropAlphaDark : backdropAlphaLight;
@@ -571,11 +717,15 @@ class LucentConfig {
   LucentSettings toSettings() {
     final d = defaultLucentSettings(dark: dark);
     final a = (backdropAlpha.clamp(0.0, 1.0) * 255).round();
+    final rgb = dark ? (d.backdrop & 0xFFFFFF) : 0xF6F6F8;
     return LucentSettings(
       ink: d.ink,
-      backdrop: (a << 24) | (d.backdrop & 0xFFFFFF),
+      backdrop: (a << 24) | rgb,
       shape: shape,
+      customShape: customShape,
       monochrome: monochrome,
+      nothingTone: nothingTone,
+      plateReplace: plateReplace,
       keepComposition: keepComposition,
       glyphScale: glyphScale,
       rim: rim,
@@ -587,7 +737,16 @@ class LucentConfig {
 
   void load(Map<String, dynamic> j) {
     dark = j['dark'] as bool? ?? dark;
-    shape = LucentShape.values.firstWhere((e) => e.name == j['shape'], orElse: () => shape);
+    shape = LucentShape.values.firstWhere(
+      (e) => e.name == j['shape'],
+      orElse: () => shape,
+    );
+    // absent in older presets: they keep the plain shape
+    customShape = j['customShape'] is Map
+        ? plateShapeFromJson((j['customShape'] as Map).cast<String, dynamic>())
+        : null;
+    nothingTone = j['nothingTone'] as bool? ?? false;
+    plateReplace = j['plateReplace'] as bool? ?? false;
     monochrome = j['monochrome'] as bool? ?? monochrome;
     keepComposition = j['keepComposition'] as bool? ?? keepComposition;
     glyphScale = (j['glyphScale'] as num?)?.toDouble() ?? glyphScale;
@@ -596,23 +755,29 @@ class LucentConfig {
     launcherEncode = j['launcherEncode'] as bool? ?? launcherEncode;
     // older saves hold one 'backdropAlpha' (the mode saved at the time)
     backdropAlpha = (j['backdropAlpha'] as num?)?.toDouble() ?? backdropAlpha;
-    backdropAlphaDark = (j['backdropAlphaDark'] as num?)?.toDouble() ?? backdropAlphaDark;
-    backdropAlphaLight = (j['backdropAlphaLight'] as num?)?.toDouble() ?? backdropAlphaLight;
+    backdropAlphaDark =
+        (j['backdropAlphaDark'] as num?)?.toDouble() ?? backdropAlphaDark;
+    backdropAlphaLight =
+        (j['backdropAlphaLight'] as num?)?.toDouble() ?? backdropAlphaLight;
   }
 
   Map<String, dynamic> toJson() => {
-        'dark': dark,
-        'shape': shape.name,
-        'monochrome': monochrome,
-        'keepComposition': keepComposition,
-        'glyphScale': glyphScale,
-        'rim': rim,
-        'launcherShadow': launcherShadow,
-        'launcherEncode': launcherEncode,
-        'backdropAlpha': backdropAlpha,
-        'backdropAlphaDark': backdropAlphaDark,
-        'backdropAlphaLight': backdropAlphaLight,
-      };
+    'dark': dark,
+    'shape': shape.name,
+    if (customShape != null) 'customShape': plateShapeToJson(customShape!),
+    // written only when on: presets saved before it compare as unmodified
+    if (nothingTone) 'nothingTone': true,
+    if (plateReplace) 'plateReplace': true,
+    'monochrome': monochrome,
+    'keepComposition': keepComposition,
+    'glyphScale': glyphScale,
+    'rim': rim,
+    'launcherShadow': launcherShadow,
+    'launcherEncode': launcherEncode,
+    'backdropAlpha': backdropAlpha,
+    'backdropAlphaDark': backdropAlphaDark,
+    'backdropAlphaLight': backdropAlphaLight,
+  };
 
   void reset() => load(LucentConfig().toJson());
 }
@@ -634,8 +799,21 @@ class LookConfig {
   bool opticalCentre = false;
 
   EffectSettings? get effects {
-    if (brightness == 0 && saturation == 0 && hue == 0 && !recolorOn && plateTint == 0 && sharpen == 0) return null;
-    return EffectSettings(brightness: brightness, saturation: saturation, hue: hue, recolor: recolorOn ? recolor : null, plateTint: plateTint, sharpen: sharpen);
+    if (brightness == 0 &&
+        saturation == 0 &&
+        hue == 0 &&
+        !recolorOn &&
+        plateTint == 0 &&
+        sharpen == 0)
+      return null;
+    return EffectSettings(
+      brightness: brightness,
+      saturation: saturation,
+      hue: hue,
+      recolor: recolorOn ? recolor : null,
+      plateTint: plateTint,
+      sharpen: sharpen,
+    );
   }
 
   void resetColor() {
@@ -659,23 +837,35 @@ class LookConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'brightness': brightness,
-        'saturation': saturation,
-        'hue': hue,
-        'recolorOn': recolorOn,
-        'recolor': recolor,
-        'plateTint': plateTint,
-        'sharpen': sharpen,
-        'opticalCentre': opticalCentre,
-      };
+    'brightness': brightness,
+    'saturation': saturation,
+    'hue': hue,
+    'recolorOn': recolorOn,
+    'recolor': recolor,
+    'plateTint': plateTint,
+    'sharpen': sharpen,
+    'opticalCentre': opticalCentre,
+  };
 }
 
 /// Local AI background removal model catalogue (optional downloads).
 class AiModelInfo {
-  const AiModelInfo(this.id, this.kind, this.label, this.bytes, this.ramMb, this.note, {this.phone = true});
+  const AiModelInfo(
+    this.id,
+    this.kind,
+    this.label,
+    this.bytes,
+    this.ramMb,
+    this.note, {
+    this.phone = true,
+    this.bundled = false,
+  });
 
   /// Runs smoothly on a phone (mid-range class) / on Windows.
   final bool phone;
+
+  /// Shipped inside the app (assets/models): no download, cannot be deleted.
+  final bool bundled;
   final String id;
   final AiModelKind kind;
   final String label;
@@ -683,27 +873,48 @@ class AiModelInfo {
   final int ramMb;
   final String note;
 
-  String get url => 'https://github.com/danielgatis/rembg/releases/download/v0.0.0/$id.onnx';
+  String get url =>
+      'https://github.com/danielgatis/rembg/releases/download/v0.0.0/$id.onnx';
 }
 
 /// Only models measured as usable on CPU with tract are offered: U²-Net-p
 /// runs in ~0.8 s per icon; Silueta took ~93 s per icon (tract, i5-13500H),
 /// so it is not listed.
 final aiModels = [
-  AiModelInfo('u2netp', AiModelKind.u2Netp, 'U²-Net-p', 4574861, 350, S.aiModelU2netpNote),
+  AiModelInfo(
+    'u2netp',
+    AiModelKind.u2Netp,
+    'U²-Net-p',
+    4574861,
+    350,
+    S.aiModelU2netpNote,
+    bundled: true,
+  ),
   // 1024 px input: ~7.5 s per icon on a PC (measured), tens of seconds on a phone
-  AiModelInfo('isnet-general-use', AiModelKind.isnetGeneral, 'ISNet General', 178648008, 1400, S.aiModelIsnetNote, phone: false),
+  AiModelInfo(
+    'isnet-general-use',
+    AiModelKind.isnetGeneral,
+    'ISNet General',
+    178648008,
+    1400,
+    S.aiModelIsnetNote,
+    phone: false,
+  ),
 ];
 
 /// Models offered on this device (phone-friendly ones only on Android).
-List<AiModelInfo> get aiModelsHere => [for (final m in aiModels) if (m.phone) m];
+List<AiModelInfo> get aiModelsHere => [
+  for (final m in aiModels)
+    if (m.phone) m,
+];
 
 class LocalAiConfig {
   String modelId = 'u2netp';
   double low = 0.15;
   double high = 0.85;
 
-  AiModelInfo get model => aiModels.firstWhere((m) => m.id == modelId, orElse: () => aiModels.first);
+  AiModelInfo get model =>
+      aiModels.firstWhere((m) => m.id == modelId, orElse: () => aiModels.first);
 
   void load(Map<String, dynamic> j) {
     modelId = j['modelId'] as String? ?? modelId;
@@ -711,5 +922,9 @@ class LocalAiConfig {
     high = (j['high'] as num?)?.toDouble() ?? high;
   }
 
-  Map<String, dynamic> toJson() => {'modelId': modelId, 'low': low, 'high': high};
+  Map<String, dynamic> toJson() => {
+    'modelId': modelId,
+    'low': low,
+    'high': high,
+  };
 }

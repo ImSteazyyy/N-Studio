@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pack_clear_search">Limpar pesquisa</string>
+    <string name="pack_installed">Instalada</string>
+    <string name="pack_not_installed">Não instalada</string>
+</resources>

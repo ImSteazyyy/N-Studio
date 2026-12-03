@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widgets (Widget Studio) -->
+<resources>
+    <string name="widget_status_label">Pack status</string>
+    <string name="widget_status_desc">Matched apps, changes to review and the last check of the N-Studio pack</string>
+    <string name="widget_status_title">N-Studio pack</string>
+    <string name="widget_status_count">%1$d of %2$d apps with icon</string>
+    <string name="widget_status_pending">%1$d to review</string>
+    <string name="widget_status_no_changes">No changes to review</string>
+    <string name="widget_status_last">Checked %1$s</string>
+    <string name="widget_status_never">Never checked</string>
+    <string name="widget_status_refresh">Refresh</string>
+    <string name="widget_quick_label">Quick apps</string>
+    <string name="widget_quick_desc">Up to six apps drawn with the pack icons. Tap one to open it</string>
+    <string name="widget_quick_title">Quick apps</string>
+    <string name="widget_quick_empty">Choose up to 6 apps in N-Studio</string>
+</resources>

@@ -25,9 +25,16 @@ void main() {
     expect(back.exponent, 4.25);
   });
 
-  test('built-in presets are the four Lucent looks and survive a JSON copy', () {
+  test('built-in presets are the Lucent looks and survive a JSON copy', () {
     final ps = builtInPresets(t0);
-    expect(ps.map((e) => e.id), ['sqColour', 'sqMono', 'ciColour', 'ciMono']);
+    expect(ps.map((e) => e.id), [
+      'sqColour',
+      'sqMono',
+      'ciColour',
+      'ciMono',
+      'nothingSq',
+      'nothingCi',
+    ]);
     final pr = StylePreset.fromJson(ps[1].toJson(), t0);
     expect(pr.lucent!.monochrome, ps[1].lucent!.monochrome);
     expect(pr.lucent!.shape, ps[1].lucent!.shape);
@@ -44,11 +51,11 @@ void main() {
 
   test('appearance persistence', () {
     final a = Appearance()
-      ..radius = 7
       ..accent = 0xFF112233
       ..compact = true;
     final b = Appearance()..load(a.toJson());
-    expect(b.radius, 7);
+    // an old saved corner radius is ignored (the setting is gone)
+    expect(() => Appearance()..load({'radius': 7}), returnsNormally);
     expect(b.accent, 0xFF112233);
     expect(b.compact, true);
   });

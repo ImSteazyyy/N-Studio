@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-Studio tokens (lib/app/design_tokens.dart), dark theme: true black page for AMOLED. -->
+<resources>
+    <color name="pack_page">#FF000000</color>
+    <color name="pack_card">#FF141414</color>
+    <color name="pack_raised">#FF1C1C1C</color>
+    <color name="pack_control">#FF292929</color>
+    <color name="pack_overlay">#FF1C1C1F</color>
+    <color name="pack_text">#FFF2F2F2</color>
+    <color name="pack_text2">#FFC8C8C8</color>
+    <color name="pack_text3">#FF929292</color>
+    <color name="pack_on">#FFF2F2F2</color>
+    <color name="pack_on_on">#FF000000</color>
+    <color name="pack_ripple">#1FFFFFFF</color>
+</resources>

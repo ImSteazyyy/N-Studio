@@ -3,9 +3,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
+import '../app/design_tokens.dart';
+
 /// Grid of one contact sheet, in pixels.
 class ContactSheetLayout {
-  const ContactSheetLayout({required this.columns, required this.rows, required this.cellWidth, required this.cellHeight});
+  const ContactSheetLayout({
+    required this.columns,
+    required this.rows,
+    required this.cellWidth,
+    required this.cellHeight,
+  });
 
   final int columns;
   final int rows;
@@ -18,7 +25,8 @@ class ContactSheetLayout {
 
 const contactSheetIcon = 128;
 const contactSheetColumns = 6;
-const contactSheetPerSheet = 96; // 16 rows: keeps the sheet well under texture limits
+const contactSheetPerSheet =
+    96; // 16 rows: keeps the sheet well under texture limits
 const contactSheetMaxIcons = 400;
 const _gap = 12;
 const _labelHeight = 16;
@@ -26,7 +34,9 @@ const _labelHeight = 16;
 /// Grid for [count] icons on one sheet: up to 6 columns, fewer when there are
 /// fewer icons. Pure, so it can be tested without drawing anything.
 ContactSheetLayout contactSheetLayout(int count) {
-  final columns = count < 1 ? 1 : (count < contactSheetColumns ? count : contactSheetColumns);
+  final columns = count < 1
+      ? 1
+      : (count < contactSheetColumns ? count : contactSheetColumns);
   final rows = count < 1 ? 1 : (count + columns - 1) ~/ columns;
   return ContactSheetLayout(
     columns: columns,
@@ -53,14 +63,22 @@ List<int> contactSheetPages(int count) {
 /// a time; the loop yields after every row so frames keep flowing.
 /// shortcut: drawing runs on the UI isolate, fine for <= 96 small icons per
 /// sheet; move to a Rust function if sheets grow.
-Future<Uint8List?> renderContactSheet(List<({String name, Uint8List png})> icons) async {
+Future<Uint8List?> renderContactSheet(
+  List<({String name, Uint8List png})> icons,
+) async {
   if (icons.isEmpty) return null;
   final layout = contactSheetLayout(icons.length);
   final w = layout.width.toDouble(), h = layout.height.toDouble();
   final rec = ui.PictureRecorder();
   final canvas = ui.Canvas(rec, ui.Rect.fromLTWH(0, 0, w, h));
-  canvas.drawRect(ui.Rect.fromLTWH(0, 0, w, h), ui.Paint()..color = const Color(0xFF111114));
-  final labelStyle = const TextStyle(fontSize: 11, color: Color(0xFFD6D6DC));
+  canvas.drawRect(
+    ui.Rect.fromLTWH(0, 0, w, h),
+    ui.Paint()..color = const Color(0xFF111114),
+  );
+  final labelStyle = const TextStyle(
+    fontSize: AppType.caption,
+    color: Color(0xFFD6D6DC),
+  );
 
   for (var i = 0; i < icons.length; i++) {
     final col = i % layout.columns;
@@ -68,12 +86,20 @@ Future<Uint8List?> renderContactSheet(List<({String name, Uint8List png})> icons
     final x = (col * layout.cellWidth).toDouble();
     final y = (row * layout.cellHeight).toDouble();
 
-    final codec = await ui.instantiateImageCodec(icons[i].png, targetWidth: contactSheetIcon);
+    final codec = await ui.instantiateImageCodec(
+      icons[i].png,
+      targetWidth: contactSheetIcon,
+    );
     final img = (await codec.getNextFrame()).image;
     canvas.drawImageRect(
       img,
       ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-      ui.Rect.fromLTWH(x + _gap, y + _gap, contactSheetIcon.toDouble(), contactSheetIcon.toDouble()),
+      ui.Rect.fromLTWH(
+        x + _gap,
+        y + _gap,
+        contactSheetIcon.toDouble(),
+        contactSheetIcon.toDouble(),
+      ),
       ui.Paint()..filterQuality = ui.FilterQuality.medium,
     );
     img.dispose();

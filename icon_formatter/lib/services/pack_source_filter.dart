@@ -1,3 +1,5 @@
+import 'density_dedupe.dart' show densityRank;
+
 /// Which images of an opened source become icons of the Pack builder.
 ///
 /// [componentOf] maps a drawable name (lower case) to the (package, activity)
@@ -5,23 +7,26 @@
 /// folder of images and every image is kept. When it is not, the source is an
 /// icon pack and only one icon per component is kept: the human-readable
 /// copies in icons/ and the calendar day drawables (the app's plain icon
-/// stands for the calendar) are left out, and a component listed by several
-/// drawables keeps the first one. Returns the indexes of [rels] to keep.
+/// stands for the calendar) are left out. A component listed by several
+/// drawables (one per density folder) keeps the sharpest one: the highest
+/// density, the first listed on a tie. Returns the indexes of [rels] to keep,
+/// in their order.
 List<int> packIconIndexes(List<String> rels, Map<String, (String, String)> componentOf) {
   if (componentOf.isEmpty) return [for (var i = 0; i < rels.length; i++) i];
   final dayDrawable = RegExp(r'^calendar_.+_\d{1,2}$');
-  final seen = <String>{};
-  final keep = <int>[];
+  final best = <String, int>{};
   for (var i = 0; i < rels.length; i++) {
     final rel = rels[i].replaceAll('\\', '/');
     if (rel.startsWith('icons/')) continue;
     final stem = rel.split('/').last.replaceFirst(RegExp(r'\.[^.]*$'), '').toLowerCase();
     if (dayDrawable.hasMatch(stem)) continue;
     final c = componentOf[stem];
-    if (c == null || !seen.add('${c.$1}/${c.$2}')) continue;
-    keep.add(i);
+    if (c == null) continue;
+    final key = '${c.$1}/${c.$2}';
+    final cur = best[key];
+    if (cur == null || densityRank(rel) > densityRank(rels[cur])) best[key] = i;
   }
-  return keep;
+  return best.values.toList()..sort();
 }
 
 /// Whether a bulk render ("Create with Studio", the change check) may render

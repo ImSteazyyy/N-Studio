@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'n_components.dart';
+
 import '../l10n/strings.dart';
 import '../services/platform_service.dart';
 import 'liquid_glass.dart';
+import '../app/design_tokens.dart';
 
 /// Checklist of the apps the auto-update check leaves out. Returns the new
 /// list of packages on "Salva", or null when the sheet is dismissed.
@@ -52,7 +55,6 @@ class _IgnoredAppsSheetState extends State<_IgnoredAppsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final q = _query.toLowerCase();
     final shown = [
       for (final r in _rows)
@@ -64,23 +66,27 @@ class _IgnoredAppsSheetState extends State<_IgnoredAppsSheet> {
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.75,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.xs,
+          AppSpace.lg,
+          AppSpace.sm,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(S.androidIgnorateTitolo, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(S.androidIgnorateSub, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 10),
+            Text(S.androidIgnorateTitolo, style: UiText.sheetTitle(context)),
+            const SizedBox(height: AppSpace.xs),
+            Text(S.androidIgnorateSub, style: UiText.note(context)),
+            const SizedBox(height: AppSpace.md),
             TextField(
               decoration: InputDecoration(
                 hintText: S.androidIgnorateCerca,
                 prefixIcon: const Icon(Icons.search),
-                isDense: true,
               ),
               onChanged: (v) => setState(() => _query = v.trim()),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: AppSpace.sm),
             Expanded(
               child: shown.isEmpty
                   ? Center(child: Text(S.androidIgnorateNessuna))
@@ -101,7 +107,7 @@ class _IgnoredAppsSheetState extends State<_IgnoredAppsSheet> {
                             pkg,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall,
+                            style: UiText.note(context),
                           ),
                           value: _ignored.contains(pkg),
                           onChanged: (on) => setState(() {
@@ -115,24 +121,25 @@ class _IgnoredAppsSheetState extends State<_IgnoredAppsSheet> {
                       },
                     ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Row(
               children: [
                 Expanded(
                   child: Text(
                     S.androidIgnorateConteggio(_ignored.length),
-                    style: theme.textTheme.bodySmall,
+                    style: UiText.note(context),
                   ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(context),
                   child: Text(S.annulla),
                 ),
-                const SizedBox(width: 8),
-                FilledButton(
+                const SizedBox(width: AppSpace.sm),
+                NPrimaryButton(
+                  expand: false,
                   onPressed: () =>
                       Navigator.pop(context, [..._ignored]..sort()),
-                  child: Text(S.androidIgnorateSalva),
+                  label: S.androidIgnorateSalva,
                 ),
               ],
             ),

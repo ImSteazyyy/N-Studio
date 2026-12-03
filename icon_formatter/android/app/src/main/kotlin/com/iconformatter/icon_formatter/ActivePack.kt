@@ -10,7 +10,7 @@ import org.xmlpull.v1.XmlPullParser
 
 /**
  * The icon pack the launcher is using right now (not necessarily the one
- * Icon Formatter generated), and its icons for given app components.
+ * N-Studio generated), and its icons for given app components.
  *
  * Which pack is active is only readable for the system launcher: Settings.System
  * `nothing_icon_pack` (directly when Android allows it, else through Shizuku).

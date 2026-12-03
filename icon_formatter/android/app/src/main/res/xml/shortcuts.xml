@@ -9,7 +9,7 @@
         android:shortcutLongLabel="@string/shortcut_check_long">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetPackage="com.iconformatter.icon_formatter"
+            android:targetPackage="com.n_studio"
             android:targetClass="com.iconformatter.icon_formatter.MainActivity">
             <extra android:name="shortcutAction" android:value="check" />
         </intent>
@@ -22,7 +22,7 @@
         android:shortcutLongLabel="@string/shortcut_refresh_long">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetPackage="com.iconformatter.icon_formatter"
+            android:targetPackage="com.n_studio"
             android:targetClass="com.iconformatter.icon_formatter.MainActivity">
             <extra android:name="shortcutAction" android:value="refresh" />
         </intent>

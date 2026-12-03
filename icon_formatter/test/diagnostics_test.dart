@@ -33,7 +33,7 @@ void main() {
 
   test('report carries versions, settings and counts only', () {
     final text = buildDiagnostics(input());
-    expect(text, contains('Icon Formatter 1.0.0'));
+    expect(text, contains('N-Studio 1.0.0'));
     expect(text, contains('Style: nothing'));
     expect(text, contains('Threads: automatic'));
     expect(text, contains('Count bases: 3'));

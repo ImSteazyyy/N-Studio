@@ -51,7 +51,15 @@ object AutoSync {
     fun calendarDaily(c: Context) = prefs(c).getBoolean("calendarDaily", true)
 
     /** The job is wanted for the change check, or for the calendar day of a pack that has calendars. */
-    fun wanted(c: Context) = isEnabled(c) || (calendarDaily(c) && prefs(c).getBoolean("calendarPack", false))
+    fun wanted(c: Context) = isEnabled(c) || followTheme(c) || (calendarDaily(c) && prefs(c).getBoolean("calendarPack", false))
+
+    /** Off by default: the pack swaps its day and night icons with the phone theme (DevicePack.refreshTheme). */
+    fun followTheme(c: Context) = prefs(c).getBoolean("followTheme", false)
+
+    fun setFollowTheme(c: Context, on: Boolean) {
+        prefs(c).edit().putBoolean("followTheme", on).apply()
+        if (wanted(c)) schedule(c) else cancelIfUnwanted(c)
+    }
 
     private fun cancelIfUnwanted(c: Context) {
         if (wanted(c)) return
@@ -104,6 +112,23 @@ object AutoSync {
             val state = DevicePack.refreshCalendar(c)["state"]
             // no_shizuku / error: not stored, so the next check retries
             if (state == "updated" || state == "current") p.edit().putString("lastCalendarDay", today).apply()
+            // the pack changed in the background: the user applies it from the app
+            if (state == "updated") Notifier.packReady(c)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * From the job: the night flag of the phone decides the day look of the
+     * pack. DevicePack.refreshTheme compares it with the look the installed
+     * pack records, so a check without a change only reads the pack's metadata.
+     */
+    fun refreshThemeIfDue(c: Context) {
+        if (!followTheme(c)) return
+        val dark = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        try {
+            if (DevicePack.refreshTheme(c, dark)["state"] == "updated") Notifier.packReady(c)
         } catch (_: Throwable) {
         }
     }
@@ -266,6 +291,8 @@ object AutoSync {
         val js = c.getSystemService(JobScheduler::class.java)
         return mapOf(
             "enabled" to isEnabled(c),
+            // the notification permission itself (the onboarding row shows it)
+            "notifications" to (Build.VERSION.SDK_INT < 24 || c.getSystemService(NotificationManager::class.java).areNotificationsEnabled()),
             "scheduled" to (js.getPendingJob(JOB_PERIODIC) != null),
             "lastCheck" to p.getLong("lastCheck", 0L),
             "pending" to list,
@@ -273,6 +300,7 @@ object AutoSync {
             "calendarHour" to calendarHour(c),
             "intervalHours" to intervalHours(c),
             "onlyCharging" to onlyCharging(c),
+            "followTheme" to followTheme(c),
             "calendar" to DevicePack.calendarInfo(c),
             "ignored" to ignored(c).sorted(),
         )
@@ -323,7 +351,7 @@ object AutoSync {
         val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CHANNEL) else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
         nm.notify(
             NOTIF_ID,
-            b.setSmallIcon(R.mipmap.ic_launcher_foreground)
+            b.setSmallIcon(R.drawable.ic_stat_n)
                 .setContentTitle(AppText.get(c, R.string.notif_title))
                 .setContentText(AppText.get(c, R.string.notif_text, n))
                 .setContentIntent(open)
@@ -339,6 +367,8 @@ class AutoSyncJob : JobService() {
             try {
                 if (AutoSync.isEnabled(applicationContext)) AutoSync.check(applicationContext)
                 AutoSync.refreshCalendarIfDue(applicationContext)
+                AutoSync.refreshThemeIfDue(applicationContext)
+                WidgetStudio.updateAll(applicationContext)
             } finally {
                 jobFinished(params, false)
             }

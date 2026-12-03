@@ -1,18 +1,18 @@
 # Publishing a release
 
-This guide explains how Icon Formatter is built, signed and published on GitHub. The workflows live in `.github/workflows/`:
+This guide explains how N-Studio is built, signed and published on GitHub. The workflows live in `.github/workflows/`:
 
 - `ci.yml` runs on every push and pull request: `flutter analyze`, `flutter test`, `cargo test` on `native/icon_core`, and the translation check (`tool/l10n_gen.py --check`).
 - `release.yml` runs when you push a tag `v*`. It builds the Android APKs (split per ABI, plus a universal one), signs the APKs with the release key, and creates or updates the GitHub release with the assets and with the notes taken from `CHANGELOG.md`.
 
 ## Asset names
 
-For version `1.0.0`, the release contains these files:
+For version `1.1.0`, the release contains these files:
 
-- `IconFormatter-1.0.0-arm64-v8a.apk`
-- `IconFormatter-1.0.0-armeabi-v7a.apk`
-- `IconFormatter-1.0.0-x86_64.apk`
-- `IconFormatter-1.0.0-universal.apk`
+- `N-Studio-1.1.0-arm64-v8a.apk`
+- `N-Studio-1.1.0-armeabi-v7a.apk`
+- `N-Studio-1.1.0-x86_64.apk`
+- `N-Studio-1.1.0-universal.apk`
 
 ## How to publish a release
 
@@ -61,7 +61,7 @@ Keep a backup of both files somewhere safe, such as a USB drive or a password ma
 With the build-tools of the Android SDK:
 
 ```
-apksigner verify --print-certs IconFormatter-1.0.1-universal.apk
+apksigner verify --print-certs N-Studio-1.0.1-universal.apk
 ```
 
 The `SHA-256 digest` field must match the fingerprint in `KEYSTORE-INFO.txt`.

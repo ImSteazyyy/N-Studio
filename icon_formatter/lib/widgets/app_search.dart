@@ -1,22 +1,28 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
+import '../app/design_tokens.dart';
 import '../app/theme.dart';
 import '../l10n/strings.dart';
 import 'common.dart';
-import 'liquid_glass.dart';
 
-/// The one search field of the app (Studio, Your apps, Pack and every list).
+/// Height of every search bar: the field and the filter disc beside it.
+const double kSearchBarH = kButtonHeight;
+
+const _pill = OutlineInputBorder(
+  borderRadius: BorderRadius.all(Radius.circular(kSearchBarH / 2)),
+  borderSide: BorderSide.none,
+);
+
+/// The one search bar of the app (Icons, Studio, Your apps and every list).
 ///
-/// A floating frosted pill of [kButtonHeight] with a search icon, the text and
-/// a clear (x) button while there is text. The optional filter is a separate
-/// [kButtonHeight] pill next to the field (never inside it), with a dot in
+/// A [kSearchBarH] pill on the card surface with a search icon, the text and a
+/// clear (x) button while there is text. The optional filter is a circle of the
+/// same height on the same surface beside the field, with a dot in
 /// [Palette.selection] while a filter is active.
 ///
-/// Usage: put it in a [SliverPinnedSearch] with `framed: false` (the field
-/// already floats), or in any Row/Column. Keep [controller] owned by the caller
-/// and let [onChanged] filter the list. [onClear] runs after the field is cleared.
+/// Put it in a [SolidSearchHeader] (pinned band with a soft fade), or in any
+/// Row/Column. Keep [controller] owned by the caller and let [onChanged] filter
+/// the list. [onClear] runs after the field is cleared.
 class AppSearchField extends StatefulWidget {
   const AppSearchField({
     super.key,
@@ -77,26 +83,48 @@ class _AppSearchFieldState extends State<AppSearchField> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    final field = _frosted(
-      SizedBox(
-        height: kButtonHeight,
-        child: TextField(
-          key: w.fieldKey,
-          controller: w.controller,
-          onChanged: w.onChanged,
-          decoration: _plainDecoration().copyWith(
-            prefixIcon: const Icon(Icons.search, size: 20),
-            suffixIcon: w.controller.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: S.cancellaRicerca,
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () {
-                      w.controller.clear();
-                      w.onChanged('');
-                      w.onClear?.call();
-                    },
+    final field = Material(
+      type: MaterialType.transparency,
+      child: SizedBox(
+        height: kSearchBarH,
+        // the pill look lives in a local input theme (the screens may not
+        // override the field decoration, see input_decoration_test)
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            inputDecorationTheme: Theme.of(context).inputDecorationTheme
+                .copyWith(
+                  filled: true,
+                  fillColor: context.tokens.card,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.md,
                   ),
+                  border: _pill,
+                  enabledBorder: _pill,
+                  focusedBorder: _pill,
+                  disabledBorder: _pill,
+                ),
+          ),
+          child: TextField(
+            key: w.fieldKey,
+            controller: w.controller,
+            onChanged: w.onChanged,
+            decoration: InputDecoration(
+              hintText: w.hint,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: w.controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: S.cancellaRicerca,
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: () {
+                        w.controller.clear();
+                        w.onChanged('');
+                        w.onClear?.call();
+                      },
+                    ),
+            ),
           ),
         ),
       ),
@@ -105,42 +133,25 @@ class _AppSearchFieldState extends State<AppSearchField> {
     return Row(
       children: [
         Expanded(child: field),
-        const SizedBox(width: 8),
-        _FilterButton(key: w.filterKey, tooltip: w.filterTooltip ?? w.hint, on: w.filterOn, onTap: w.onFilter!),
+        const SizedBox(width: AppSpace.sm),
+        _FilterButton(
+          key: w.filterKey,
+          tooltip: w.filterTooltip ?? w.hint,
+          on: w.filterOn,
+          onTap: w.onFilter!,
+        ),
       ],
     );
   }
-
-  /// The field's own look inside the pill: no border, no fill.
-  InputDecoration _plainDecoration() => InputDecoration(
-    hintText: widget.hint,
-    isDense: true,
-    border: InputBorder.none,
-    enabledBorder: InputBorder.none,
-    focusedBorder: InputBorder.none,
-    filled: false,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-    hintStyle: TextStyle(color: Palette.text3),
-  );
-}
-
-/// Frosted pill shared by the search field and the filter button: the same
-/// surface as the pinned search of [SliverPinnedSearch].
-Widget _frosted(Widget child) {
-  return ClipRRect(
-    borderRadius: BorderRadius.circular(kButtonHeight / 2),
-    child: BackdropFilter(
-      filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-      child: ColoredBox(
-        color: NothingColors.navPill,
-        child: Material(type: MaterialType.transparency, child: child),
-      ),
-    ),
-  );
 }
 
 class _FilterButton extends StatelessWidget {
-  const _FilterButton({super.key, required this.tooltip, required this.on, required this.onTap});
+  const _FilterButton({
+    super.key,
+    required this.tooltip,
+    required this.on,
+    required this.onTap,
+  });
   final String tooltip;
   final bool on;
   final VoidCallback onTap;
@@ -157,15 +168,20 @@ class _FilterButton extends StatelessWidget {
         child: SizedBox(
           width: kButtonHeight,
           height: kButtonHeight,
-          child: _frosted(
-            InkWell(
-              customBorder: const CircleBorder(),
+          child: Material(
+            color: context.tokens.card,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
               onTap: onTap,
               child: Stack(
                 alignment: Alignment.center,
                 children: [
                   // sort and filter: its own icon, not the Customize one (tune)
-                  Icon(Icons.filter_list_rounded, color: on ? Palette.selection : Palette.text),
+                  Icon(
+                    Icons.filter_list_rounded,
+                    color: on ? Palette.selection : Palette.text,
+                  ),
                   if (on)
                     Positioned(
                       top: 10,
@@ -173,7 +189,10 @@ class _FilterButton extends StatelessWidget {
                       child: Container(
                         width: 7,
                         height: 7,
-                        decoration: BoxDecoration(color: Palette.selection, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: Palette.selection,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                 ],

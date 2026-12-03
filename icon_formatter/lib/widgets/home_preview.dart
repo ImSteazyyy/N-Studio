@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../app/theme.dart';
 import '../l10n/strings.dart';
+import '../app/design_tokens.dart';
+import 'n_components.dart';
 
 /// Wallpaper chosen in this app session. Not persisted.
 ImageProvider? _sessionWallpaper;
@@ -12,9 +13,10 @@ ImageProvider? _sessionWallpaper;
 /// Mock launcher home screen filled with the pack's icons, on a dark or
 /// light wallpaper. The apps are (name, icon) pairs, in pack order.
 class HomePreview extends StatefulWidget {
-  const HomePreview({super.key, required this.apps});
+  const HomePreview({super.key, required this.apps, this.onApply});
 
   final List<(String, Widget)> apps;
+  final VoidCallback? onApply;
 
   @override
   State<HomePreview> createState() => _HomePreviewState();
@@ -26,7 +28,10 @@ class _HomePreviewState extends State<HomePreview> {
 
   /// Picked image, decoded at phone width so the full file never stays in memory.
   Future<void> _pickWallpaper() async {
-    final path = (await FilePicker.platform.pickFiles(type: FileType.image))?.files.firstOrNull?.path;
+    final path = (await FilePicker.platform.pickFiles(type: FileType.image))
+        ?.files
+        .firstOrNull
+        ?.path;
     if (path == null || !mounted) return;
     _setWallpaper(ResizeImage(FileImage(File(path)), width: 720));
   }
@@ -39,82 +44,294 @@ class _HomePreviewState extends State<HomePreview> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final fg = _dark ? Colors.white : const Color(0xFF1C1C1C);
     final shadow = _dark ? Colors.black54 : Colors.white70;
-    final wallpaper = _dark ? const [Color(0xFF243B5C), Color(0xFF0B0B0D)] : const [Color(0xFFDCE8F7), Color(0xFFF4F1EC)];
-    final height = (MediaQuery.sizeOf(context).height * 0.62).clamp(340.0, 600.0);
+    final screenBg = _dark ? const Color(0xFF0A0A0C) : const Color(0xFFF3F3F5);
+    final cardBg = _dark ? const Color(0xFF151518) : Colors.white;
+    final height = (MediaQuery.sizeOf(context).height * 0.54).clamp(
+      320.0,
+      540.0,
+    );
     final image = _wallpaper;
 
-    Widget screen = ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: wallpaper),
-          image: image == null ? null : DecorationImage(image: image, fit: BoxFit.cover),
-        ),
-        child: widget.apps.isEmpty
-            ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(S.anteprimaVuota, textAlign: TextAlign.center, style: TextStyle(color: fg))))
-            : GridView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 40, 12, 16),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisExtent: 96, crossAxisSpacing: 4, mainAxisSpacing: 6),
-                itemCount: widget.apps.length,
-                itemBuilder: (_, i) {
-                  final (name, icon) = widget.apps[i];
-                  Widget label = Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11, color: fg, shadows: [Shadow(color: shadow, blurRadius: 4)]),
-                  );
-                  // subtle scrim under the names so they read on a photo
-                  if (image != null) {
-                    label = DecoratedBox(
-                      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(6)),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1), child: label),
-                    );
-                  }
-                  return Column(
-                    children: [
-                      icon,
-                      const SizedBox(height: 4),
-                      label,
-                    ],
-                  );
-                },
+    Widget launcherHeader() => Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.md, AppSpace.md, 0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text(
+                '09:41',
+                style: TextStyle(
+                  fontSize: AppType.label,
+                  fontWeight: FontWeight.w600,
+                  color: fg.withValues(alpha: 0.8),
+                ),
               ),
+              const Spacer(),
+              Icon(Icons.signal_cellular_alt_rounded, size: 13, color: fg.withValues(alpha: 0.8)),
+              const SizedBox(width: 4),
+              Icon(Icons.wifi_rounded, size: 13, color: fg.withValues(alpha: 0.8)),
+              const SizedBox(width: 4),
+              Icon(Icons.battery_full_rounded, size: 13, color: fg.withValues(alpha: 0.8)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: cardBg.withValues(alpha: image == null ? 0.92 : 0.72),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(color: fg.withValues(alpha: 0.08)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'GIO 3 DIC',
+                        style: TextStyle(
+                          fontSize: AppType.caption,
+                          letterSpacing: 0.8,
+                          color: fg.withValues(alpha: 0.55),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpace.xxs),
+                      Text(
+                        '09:41',
+                        style: UiText.largeTitle(
+                          nothing: true,
+                          dotMatrix: true,
+                          color: fg,
+                        ).copyWith(fontSize: 22),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(AppSpace.md),
+                  decoration: BoxDecoration(
+                    color: cardBg.withValues(alpha: image == null ? 0.92 : 0.72),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                    border: Border.all(color: fg.withValues(alpha: 0.08)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.wb_sunny_outlined, size: 14, color: t.accentRed),
+                          const Spacer(),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: t.accentRed,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.xs),
+                      Text(
+                        '18°',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    Widget screen = Container(
+      decoration: BoxDecoration(
+        color: screenBg,
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        border: Border.all(color: t.text3.withValues(alpha: 0.16)),
+        image: image == null
+            ? null
+            : DecorationImage(image: image, fit: BoxFit.cover),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          launcherHeader(),
+          Expanded(
+            child: widget.apps.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpace.xl),
+                      child: Text(
+                        S.anteprimaVuota,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: fg),
+                      ),
+                    ),
+                  )
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.md,
+                      AppSpace.md,
+                      AppSpace.md,
+                      AppSpace.md,
+                    ),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisExtent: 86,
+                      crossAxisSpacing: 4,
+                      mainAxisSpacing: 6,
+                    ),
+                    itemCount: widget.apps.length,
+                    itemBuilder: (_, i) {
+                      final (name, icon) = widget.apps[i];
+                      Widget label = Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: AppType.caption,
+                          color: fg,
+                          shadows: [Shadow(color: shadow, blurRadius: 4)],
+                        ),
+                      );
+                      // subtle scrim under the names so they read on a photo
+                      if (image != null) {
+                        label = DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.28),
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpace.xs,
+                              vertical: AppSpace.xxs,
+                            ),
+                            child: label,
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          icon,
+                          const SizedBox(height: AppSpace.xs),
+                          label,
+                        ],
+                      );
+                    },
+                  ),
+          ),
+        ],
       ),
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.lg,
+        AppSpace.xl,
+        AppSpace.lg,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(S.anteprimaTitolo, textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Palette.text)),
-          const SizedBox(height: 12),
+          Row(
+            children: [
+              const SizedBox(width: 40),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text(
+                      S.anteprimaTitolo,
+                      textAlign: TextAlign.center,
+                      style: UiText.sheetTitle(context),
+                    ),
+                    Text(
+                      'Nothing OS Launcher · ${_dark ? S.anteprimaScuro : S.anteprimaChiaro}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: AppType.label,
+                        color: t.text2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 8,
             runSpacing: 8,
             children: [
-              SegmentedButton<bool>(
-                showSelectedIcon: false,
+              NSegmented<bool>(
                 segments: [
-                  ButtonSegment(value: true, icon: const Icon(Icons.dark_mode_outlined), label: Text(S.anteprimaScuro)),
-                  ButtonSegment(value: false, icon: const Icon(Icons.light_mode_outlined), label: Text(S.anteprimaChiaro)),
+                  NSegment(true, S.anteprimaScuro),
+                  NSegment(false, S.anteprimaChiaro),
                 ],
-                selected: {_dark},
-                onSelectionChanged: (s) => setState(() => _dark = s.first),
+                selected: _dark,
+                onChanged: (v) => setState(() => _dark = v),
               ),
-              OutlinedButton.icon(onPressed: _pickWallpaper, icon: const Icon(Icons.wallpaper_outlined, size: 18), label: Text(S.extraSfondo)),
-              if (image != null) TextButton(onPressed: () => _setWallpaper(null), child: Text(S.rimuovi)),
+              NSecondaryButton(
+                onPressed: _pickWallpaper,
+                icon: Icons.wallpaper_outlined,
+                label: S.extraSfondo,
+              ),
+              if (image != null)
+                TextButton(
+                  onPressed: () => _setWallpaper(null),
+                  child: Text(S.rimuovi),
+                ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.md),
           SizedBox(height: height.toDouble(), child: screen),
+          if (widget.onApply != null) ...[
+            const SizedBox(height: AppSpace.md),
+            Row(
+              children: [
+                Expanded(
+                  child: NSecondaryButton(
+                    label: S.chiudi,
+                    expand: true,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: NPrimaryButton(
+                    icon: Icons.bolt_rounded,
+                    label: S.dpApplica,
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onApply!();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

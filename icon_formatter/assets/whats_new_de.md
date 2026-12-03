@@ -1,17 +1,22 @@
-# Neuigkeiten
-
-- Studio: importiere Bilder, Ordner, Icon-Packs oder die Apps des Telefons und bring alles in denselben Stil.
-- Anpassungen für jedes Symbol, Entfernen des Hintergrunds sowie Form und Farbe der Platte für jedes Symbol.
-- Änderungen rückgängig machen und wiederholen, mehrere Symbole auswählen, suchen, sortieren und filtern.
-- Stil-Voreinstellungen, die du teilen oder aus einer Datei importieren kannst, mit Akzentfarbe für den Stil Glas.
-- Pack: ordnet neue Symbole den installierten Apps zu, lässt dich jede Zuordnung prüfen und erstellt das Icon-Pack.
-- Qualitätsprüfung und Konflikte vor dem Erstellen des Packs, mit Aliasen und Varianten für andere Apps.
-- Dynamischer Kalender: das Kalendersymbol zeigt immer das heutige Datum. Vorschau des Startbildschirms.
-- Hintergrund wie beim Pack: die Transparenz des Hintergrunds passt sich den anderen Symbolen an.
-- Unter Android installierst und wendest du es direkt an, oder du exportierst es und installierst es von Hand.
-- Automatische Aktualisierung: wenn du eine neue App installierst, aktualisiert sich das Pack von selbst.
-- Deine Apps: verarbeitet die Symbole der installierten Apps und schickt sie an das Pack.
-- Mit Icon Formatter teilen und überwachter Ordner: Bilder landen im Studio.
-- Automatische Sicherung und Update-Prüfung, in den Einstellungen abschaltbar.
-- Willkommens-Tour, die du in den Einstellungen jederzeit erneut ansehen kannst.
-- Zwei Stile, Nothing und Glas, im hellen oder dunklen Modus. Sprachen: Italienisch, Englisch, Spanisch, Französisch, Deutsch und Portugiesisch.
+# Neuigkeiten in 1.1.0
+- Menüs und Stil: klarere Menükopfzeilen und besser lesbare Zeilen, und der Vorher/Nachher-Vergleich zeigt jedes Bild nur auf seiner Seite.
+- Pack: Vorschau der Icons dunkel oder hell. 
+- Import: Bei einem Icon-Pack kannst du nur die Icons der auf diesem Telefon installierten Apps importieren.
+- Stil: ein neues Designsystem mit echtem Schwarz (AMOLED) im dunklen Design und einheitlicheren Farben in der ganzen App.
+- Willkommen: eine Einführung beim ersten Start erklärt Studio, Pack und die wichtigsten Einstellungen.
+- Optionale Punktmatrix-Schrift (Doto) für Titel und ein Glyphen-Leuchten, beides in den Einstellungen.
+- Entwicklermodus: in den Einstellungen aktivieren, dann erscheinen die erweiterten Optionen.
+- Extras: Smart Dock, Pack-Inspektor, Icon-Vorschläge, Teilen per QR-Code, ein Hintergrundgenerator und der Widget Studio.
+- Extras ist jetzt ein Tab unten, nicht mehr in den Einstellungen. Zwei Knöpfe bringen ganz nach oben und unten in eine Liste.
+- KI-Generator: Icons mit deinem eigenen Gemini-Schlüssel erstellen. Der Schlüssel bleibt auf dem Gerät.
+- .nip-Projekte: speichere deine Arbeit in einer Datei und öffne sie später wieder.
+- Editor des Icon Studio: mehr Kontrolle über jedes Icon, mit sofortiger Vorschau.
+- Farbbereinigung: die Kanten eines Icons verlieren den Farbstich des alten Hintergrunds.
+- Benachrichtigungen und Vibration: dezente Hinweise zum Fortschritt, jede einzeln abschaltbar.
+- Widgets für den Startbildschirm, die den Zustand deines Packs auf einen Blick zeigen.
+- Widget-Tab: eigene Startbildschirm-Widgets mit Text, Formen, Bildern, Pack-Icons und Akku erstellen.
+- Hintergrundgenerator: sechs Stile (Verläufe, Leuchten, Glas, Punktraster), Farben per Hex-Code und eigene gespeicherte Stile.
+- Pack: Die eigene Seite des Packs hat jetzt auch den neuen Look, mit echtem Schwarz im Dunkelmodus, hellem Design, neuer Suche und neuen Filtern.
+- Studio: ein klarer Knopf oben (Alle bereinigen, dann An das Pack senden), der Stil in einer Zeile und das Menü "..." nach Gruppen.
+- Darstellung: die Navigationsleiste unten lässt sich kleiner oder größer stellen, mit Vorschau.
+- Menüs: ein einheitliches Menüblatt in der ganzen App mit klaren Gruppen; der Symbolstil im Studio ist jetzt eine Schaltfläche.

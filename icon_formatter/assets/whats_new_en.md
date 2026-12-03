@@ -1,17 +1,22 @@
-# What is new
-
-- Studio: import images, folders, icon packs or the phone's apps and turn them all into the same style.
-- Adjustments for each icon, background removal, and plate shape and colour for each icon.
-- Undo and redo changes, select several icons, search, sort and filter them.
-- Style presets you can share or import from a file, with an accent colour for the Glass style.
-- Pack: matches new icons to your installed apps, lets you check every match and builds the icon pack.
-- Quality check and conflicts before you build the pack, with aliases and variants for other apps.
-- Dynamic calendar: the calendar icon always shows today's date. Home-screen preview to check the result.
-- Background like the pack: the background transparency matches the other icons.
-- On Android you install and apply it directly, or export it and install it by hand.
-- Automatic update: when you install a new app, the pack updates itself.
-- Your apps: process the icons of installed apps and send them to the pack.
-- Share with Icon Formatter and watched folder: images arrive in the Studio.
-- Automatic backup and update check, which you can turn off in Settings.
-- Welcome tour, which you can replay from Settings.
-- Two styles, Nothing and Glass, in light or dark mode. Languages: Italian, English, Spanish, French, German and Portuguese.
+# What is new in 1.1.0
+- Menus and style: clearer menu headers and rows, and the Before/After preview shows each image only on its own side.
+- Pack: switch the icon tiles between a dark and a light preview. Send to Pack now sends the original source, plated once.
+- Import: with an icon pack you can import only the icons of the apps installed on this phone.
+- Style: a new design system with true black (AMOLED) in dark mode and more consistent colours across the app.
+- Welcome: a first-run guide explains the Studio, the Pack and the main settings.
+- Optional dot-matrix font (Doto) for titles, and a glyph glow for those who want it. Both are in Settings.
+- Developer mode: turn it on in Settings to see the advanced options.
+- Extras: Smart dock, the pack inspector, icon suggestions, QR sharing, a wallpaper generator and the Widget Studio.
+- Extras is now a tab at the bottom, no longer in Settings. Two buttons take you to the top and the bottom of a list.
+- AI generator: create icons with your own Gemini key, which stays on your device.
+- .nip projects: save your work in one file and open it again whenever you like.
+- Icon Studio editor: more control over each icon, with an immediate preview.
+- Colour decontamination: the edges of an icon lose the tint of the old background.
+- Notifications and haptics: quiet updates on the work in progress, each one can be turned off.
+- Home-screen widgets that show the state of your pack at a glance.
+- Widget tab: make your own home-screen widgets with text, shapes, images, pack icons and battery.
+- Wallpaper generator: six looks (gradient, glow, glass, dot grid), colours by HEX code and your own saved styles.
+- Pack: the pack's own screen has the new look too, with true black in dark mode, a clean light theme, and a new search bar and filters.
+- Studio: one clear button at the top (Clean all, then Send to Pack), the style shown in a row, and the More menu in groups.
+- Appearance: the bottom navigation bar can be made smaller or larger, with a live preview.
+- Menus: one menu sheet across the app with clear groups; the Studio style is now a button.

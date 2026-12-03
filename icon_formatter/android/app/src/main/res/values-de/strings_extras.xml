@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- share, shortcuts, processing notifications -->
 <resources>
-    <string name="share_label">Mit Icon Formatter teilen</string>
+    <string name="share_label">Mit N-Studio teilen</string>
     <string name="shortcut_check_short">Jetzt prüfen</string>
     <string name="shortcut_check_long">Apps jetzt prüfen</string>
     <string name="shortcut_refresh_short">Tag aktualisieren</string>
@@ -14,4 +14,12 @@
     <string name="toast_failed">Vorgang fehlgeschlagen</string>
     <string name="processing_channel">Icon-Verarbeitung</string>
     <string name="processing_title">Icons werden verarbeitet %1$d/%2$d</string>
+    <string name="notif_results_channel">Ergebnisse von Aufträgen und Packs</string>
+    <string name="notif_batch_done">%1$d Icons fertig</string>
+    <string name="notif_batch_cancelled">Auftrag abgebrochen bei %1$d von %2$d</string>
+    <string name="notif_batch_failed">Wegen eines Fehlers beendet</string>
+    <string name="notif_action_open">Öffnen</string>
+    <string name="notif_action_cancel">Abbrechen</string>
+    <string name="notif_pack_ready_title">Pack bereit</string>
+    <string name="notif_pack_ready_text">Zum Anwenden tippen</string>
 </resources>

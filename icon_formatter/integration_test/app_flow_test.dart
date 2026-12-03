@@ -95,7 +95,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: 'Settings tab threw an exception');
 
     if (Platform.isAndroid && _walkApps) {
-      await openTab(tester, [S.app]);
+      await openTab(tester, [S.ux3uIcons]);
       expect(tester.takeException(), isNull, reason: 'Apps tab threw an exception');
       await pressBack(tester);
     } else if (Platform.isAndroid) {

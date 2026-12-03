@@ -13,8 +13,14 @@ pub struct Shape {
 
 impl Default for Shape {
     fn default() -> Self {
-        Shape { size_ratio: 0.93, exponent: 4.25 }
+        Shape { size_ratio: 1.0, exponent: 4.25 }
     }
+}
+
+/// Half-width of a plate in pixels. At ratio 1.0 the plate reaches the canvas edge
+/// exactly: an inset of half a pixel left a 50% grey line on all four sides of every icon.
+pub fn plate_half(size: u32, size_ratio: f32) -> f32 {
+    size as f32 * size_ratio / 2.0
 }
 
 impl Shape {
@@ -49,7 +55,7 @@ fn level(u: f32, v: f32, n: f32) -> f32 {
 /// Computes the geometric sample for pixel (px, py) of a canvas of `size`.
 pub fn sample(px: u32, py: u32, size: u32, shape: &Shape) -> Sample {
     let s = shape.sanitized();
-    let half = size as f32 * s.size_ratio / 2.0;
+    let half = plate_half(size, s.size_ratio);
     let c = size as f32 / 2.0;
     let n = s.exponent;
     let x = px as f32 + 0.5 - c;
@@ -107,5 +113,51 @@ mod tests {
         assert!(m[(25 * size + 25) as usize] > 128);
         assert_eq!(m[0], 0);
         assert_eq!(m[(100 * size + 100) as usize], 255);
+    }
+
+    /// Bounding box (x0, y0, x1, y1) of pixels with alpha above one half.
+    fn bbox(m: &[u8], size: u32) -> (u32, u32, u32, u32) {
+        let (mut x0, mut y0, mut x1, mut y1) = (size, size, 0, 0);
+        for y in 0..size {
+            for x in 0..size {
+                if m[(y * size + x) as usize] > 127 {
+                    x0 = x0.min(x);
+                    y0 = y0.min(y);
+                    x1 = x1.max(x + 1);
+                    y1 = y1.max(y + 1);
+                }
+            }
+        }
+        (x0, y0, x1, y1)
+    }
+
+    #[test]
+    fn default_plate_spans_the_full_canvas_without_edge_line() {
+        for size in [48u32, 96, 192, 432, 512] {
+            let m = mask(size, &Shape::default());
+            let (x0, y0, x1, y1) = bbox(&m, size);
+            assert!(x0 <= 1 && y0 <= 1 && x1 + 1 >= size && y1 + 1 >= size, "size {size}: bbox {x0},{y0},{x1},{y1}");
+            // the plate reaches the canvas edge: the mid-edge pixel is fully covered
+            // (a half-pixel inset left a 50% line on every side)
+            let edge = m[(size / 2 * size) as usize] as u32;
+            assert!(edge >= 250, "size {size}: edge alpha {edge}");
+        }
+    }
+
+    #[test]
+    fn plate_shape_plates_span_the_full_canvas() {
+        use crate::plate_shape::{mask as shape_mask, ShapeKind, ShapeSpec};
+        let specs = [
+            ShapeSpec { kind: ShapeKind::Circle, ..ShapeSpec::default() },
+            ShapeSpec { kind: ShapeKind::Superellipse, ..ShapeSpec::default() },
+            ShapeSpec { kind: ShapeKind::Polygon, sides: 4, corner: 0.0, ..ShapeSpec::default() },
+        ];
+        for size in [48u32, 192, 512] {
+            for s in &specs {
+                let m: Vec<u8> = shape_mask(size, s).iter().map(|v| (v * 255.0).round() as u8).collect();
+                let (x0, y0, x1, y1) = bbox(&m, size);
+                assert!(x0 <= 1 && y0 <= 1 && x1 + 1 >= size && y1 + 1 >= size, "{:?} size {size}: {x0},{y0},{x1},{y1}", s.kind);
+            }
+        }
     }
 }

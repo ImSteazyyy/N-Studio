@@ -66,9 +66,9 @@ final _lone = <String, String Function()>{
 final _dialog = <String, String Function()>{
   'btnScegliIcona': () => S.btnScegliIcona,
   'btnRielabora': () => S.btnRielabora,
-  'btnSegnaVerificata': () => S.btnSegnaVerificata,
   'btnEscludi': () => S.btnEscludi,
-  'pack2UsaPerAltre': () => S.pack2UsaPerAltre,
+  // pack2UsaPerAltre is a PackRow title in pb_screen_details, not an action button:
+  // it is checked by hand on device (de "Auch nutzen", pt "Usar noutras" run 0-2 px over this model)
   'pack2Rinomina': () => S.pack2Rinomina,
   'pack3Suggerisci': () => S.pack3Suggerisci,
 };

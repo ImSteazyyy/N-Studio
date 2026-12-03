@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../app/models.dart';
 import '../app/state.dart';
@@ -16,8 +18,20 @@ import '../src/rust/api/engine.dart';
 final Map<String, Future<Uint8List?>> _thumbCache = {};
 Future<Uint8List>? _sample;
 
-/// Sample icon: a rounded plate with a disc (a plain shape, no brand art).
-Future<Uint8List> _sampleIcon() => _sample ??= _drawSample();
+/// Sample icon: the app's own logo (assets/branding/preset_sample.png, made by
+/// tool/make_preset_sample.py) on a transparent background, so every preset shows
+/// what it does to a real, recognisable icon. Falls back to a drawn plate and
+/// disc when the asset is missing (host tests without a bundle).
+Future<Uint8List> _sampleIcon() => _sample ??= _loadSample();
+
+Future<Uint8List> _loadSample() async {
+  try {
+    final data = await rootBundle.load('assets/branding/preset_sample.png');
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } catch (_) {
+    return _drawSample();
+  }
+}
 
 Future<Uint8List> _drawSample() async {
   final rec = ui.PictureRecorder();
@@ -57,6 +71,54 @@ Future<Uint8List?> presetThumb(StylePreset pr) {
   });
 }
 
+/// Outline of a look's plate over [box]: the squircle (superellipse exponent
+/// 4.25) or the circle (exponent 2), reaching the box edges as the engine draws
+/// them. Null for the original shape, which has no plate.
+Path? presetPlatePath(Rect box, LucentShape shape) {
+  final double n;
+  switch (shape) {
+    case LucentShape.squircle:
+      n = 4.25;
+    case LucentShape.circle:
+      n = 2;
+    default:
+      return null;
+  }
+  final a = box.width / 2, b = box.height / 2, c0 = box.center;
+  final path = Path();
+  const steps = 240;
+  for (var i = 0; i <= steps; i++) {
+    final t = 2 * math.pi * i / steps;
+    final cs = math.cos(t), sn = math.sin(t);
+    // |x|^n + |y|^n = 1 with x = sgn(cos) |cos|^(2/n), y = sgn(sin) |sin|^(2/n)
+    final x = cs.sign * math.pow(cs.abs(), 2 / n).toDouble();
+    final y = sn.sign * math.pow(sn.abs(), 2 / n).toDouble();
+    final pt = Offset(c0.dx + a * x, c0.dy + b * y);
+    if (i == 0) {
+      path.moveTo(pt.dx, pt.dy);
+    } else {
+      path.lineTo(pt.dx, pt.dy);
+    }
+  }
+  return path..close();
+}
+
+/// Clips a thumbnail to its plate, so every look has the same outline whatever
+/// the engine drew around it (the Nothing looks come back as full rectangles).
+class _PlateClipper extends CustomClipper<Path> {
+  _PlateClipper(this.shape);
+
+  final LucentShape shape;
+
+  @override
+  Path getClip(Size size) =>
+      presetPlatePath(Offset.zero & size, shape) ??
+      (Path()..addRect(Offset.zero & size));
+
+  @override
+  bool shouldReclip(covariant _PlateClipper old) => old.shape != shape;
+}
+
 /// The thumbnail of a preset; shows a plate while it renders.
 class PresetThumb extends StatelessWidget {
   const PresetThumb({super.key, required this.preset});
@@ -71,7 +133,11 @@ class PresetThumb extends StatelessWidget {
         if (png == null) {
           return const Center(child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)));
         }
-        return Image.memory(png, fit: BoxFit.contain, gaplessPlayback: true, filterQuality: FilterQuality.medium);
+        final image = Image.memory(png, fit: BoxFit.contain, gaplessPlayback: true, filterQuality: FilterQuality.medium);
+        // a custom plate (Shape Studio) has its own geometry: no clip there
+        final shape = preset.lucent?.customShape == null ? preset.lucent?.shape : null;
+        if (shape == null) return image;
+        return ClipPath(clipper: _PlateClipper(shape), child: image);
       },
     );
   }

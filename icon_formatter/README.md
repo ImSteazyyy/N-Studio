@@ -1,16 +1,15 @@
-# Icon Formatter (app)
+# N-Studio (app)
 
 This folder holds the Flutter app. The project overview, the screenshots and the release notes are in the [root README](../README.md).
 
-Icon Formatter turns app icons into one uniform style and builds icon packs you can install. It runs on Android.
+N-Studio turns app icons into one uniform style and builds icon packs you can install. It runs on Android.
 
 ## Features
 
 - **Studio.** Import images, a folder, an icon pack (ZIP or APK) or the apps on the phone. The Studio isolates the symbol of each icon and places it on a consistent background: original composition, the translucent "Lucent" plate, or one of your presets.
-- **Pack.** Matches new icons to the installed apps, shows what is missing or needs a check, and builds the icon pack. On Android it installs and applies the pack in the launcher.
-- **Your apps (Android).** Lists the installed apps with the icon the launcher shows, and lets you process them in one tap.
+- **Icons tab.** Builds the icon pack from your icons and matches them to the installed apps, then shows what is missing or needs a check. On Android it installs and applies the pack in the launcher. The apps the launcher shows are split into *Matched icons* and *Missing icons* (state is detected automatically). Select several apps to process them together, change the pack style, or exclude them. See `docs/UNIFIED_VIEW.md`.
 - **Pack cleanup.** Cleans up an existing icon pack and keeps its names, paths and `appfilter.xml`.
-- **Dynamic calendar.** From an icon pack, takes only the calendar icons (one day per icon). In the generated pack the launcher shows today's day by itself.
+- **Dynamic calendar.** An icon pack's calendar icons (one day per icon) are found during the import and assigned automatically; the review step has a switch to leave them out. In the generated pack the launcher shows today's day by itself.
 
 ## Requirements
 
@@ -38,7 +37,7 @@ Isolation is deterministic and uses no machine-learning model. The background is
 
 For difficult backgrounds there are two alternatives, in Settings › Processing:
 
-- **AI on the device:** an optional U²-Net-p model (4.6 MB, Apache-2.0). It is downloaded only when you ask, and it runs offline on the CPU.
+- **AI on the device:** the U²-Net-p model (4.6 MB, Apache-2.0) is included in the app, and it runs offline on the CPU. The larger ISNet model is an optional download.
 - **remove.bg:** an online service that uses your own API key, stored in the operating system's secure storage. Each image uses one credit.
 
 ### Icon packs on the phone
@@ -50,6 +49,10 @@ Hand-made corrections in the Pack are saved and reapplied each time the pack is 
 ### Automatic updates (Android)
 
 A periodic check (every 6, 12 or 24 hours, and when the phone is unlocked) finds installed, removed or changed apps. It lists them in the Pack with a silent notification, and **Redo** processes only those apps. The app does not use root and does not declare `QUERY_ALL_PACKAGES`. Long jobs run as a foreground service (`ProcessingService`) with a progress notification.
+
+### Optional Gemini generator (Extras)
+
+An opt-in image generator uses **your own** Gemini API key. The key is stored encrypted on the device (Android Keystore, no-backup folder). Nothing is sent until you accept the consent dialog and tap Generate. The app never includes a key. Details and the request format: [docs/GEMINI.md](docs/GEMINI.md). AI-made images can contain third-party logos or trademarks; check them before publishing.
 
 ## Known limits
 
@@ -71,4 +74,4 @@ The full build instructions, including the requirements and the support scripts,
 
 AGPL-3.0-only (see [LICENSE](../LICENSE)). Third-party components and fonts, with their licences: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-Icon Formatter is an independent project. Manufacturer and launcher names are trademarks of their owners and are cited only to indicate compatibility. The app works on the icons present on the user's device and distributes none of them.
+N-Studio is an independent project. Manufacturer and launcher names are trademarks of their owners and are cited only to indicate compatibility. The app works on the icons present on the user's device and distributes none of them.

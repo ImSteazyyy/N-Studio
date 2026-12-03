@@ -1,3 +1,5 @@
+import '../app/design_tokens.dart';
+
 import 'dart:async';
 import 'dart:ui';
 
@@ -5,8 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../app/state.dart';
-import '../l10n/strings.dart';
-import 'common.dart';
 
 /// Frame times kept for the monitor: fps and worst time look at the last second,
 /// the guard at the last three seconds.
@@ -33,7 +33,10 @@ class FrameStats {
 
   List<_Frame> _within(int nowUs, int windowUs) {
     final from = nowUs - windowUs;
-    return [for (final f in _frames) if (f.atUs >= from) f];
+    return [
+      for (final f in _frames)
+        if (f.atUs >= from) f,
+    ];
   }
 
   /// Frames finished in the last second.
@@ -100,14 +103,19 @@ class _FpsOverlayState extends State<FpsOverlay> {
       _lastAtUs = t.timestampInMicroseconds(FramePhase.rasterFinish);
       _stats.add(
         atUs: _lastAtUs,
-        workUs: t.buildDuration.inMicroseconds + t.rasterDuration.inMicroseconds,
+        workUs:
+            t.buildDuration.inMicroseconds + t.rasterDuration.inMicroseconds,
         spanUs: t.totalSpan.inMicroseconds,
       );
     }
     // the guard: premium glass whose 3 s p95 frame stays over twice the budget is flagged, never switched
     final st = AppState.I;
     final p95 = _stats.spanPercentileMs(_lastAtUs, 0.95);
-    st.fpsStruggling.value = st.glass.premium && p95 != null && _stats.fps(_lastAtUs) >= 30 && p95 > 2 * _budgetMs;
+    st.fpsStruggling.value =
+        st.glass.premium &&
+        p95 != null &&
+        _stats.fps(_lastAtUs) >= 30 &&
+        p95 > 2 * _budgetMs;
   }
 
   @override
@@ -133,15 +141,26 @@ class _FpsOverlayState extends State<FpsOverlay> {
     final fps = _stats.fps(now);
     final worst = _stats.worstMs(now);
     final jank = _stats.jankPercent(now, _budgetMs);
-    final style = const TextStyle(color: Colors.white, fontSize: 11, height: 1.25, fontFeatures: [FontFeature.tabularFigures()]);
+    final style = TextStyle(
+      color: AppTokens.dark.onScrim,
+      fontSize: AppType.caption,
+      height: 1.25,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
     return Align(
       alignment: Alignment.topRight,
       child: SafeArea(
         child: IgnorePointer(
           child: Container(
-            margin: const EdgeInsets.all(6),
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-            decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(6)),
+            margin: const EdgeInsets.all(AppSpace.sm),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm,
+              vertical: AppSpace.xs,
+            ),
+            decoration: BoxDecoration(
+              color: AppTokens.dark.scrimStrong,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
             child: Text(
               '$fps fps  ${hz == null ? '' : '${hz.round()} Hz  '}max ${worst.toStringAsFixed(1)} ms\njank ${jank.toStringAsFixed(0)}%',
               style: style,
@@ -149,29 +168,6 @@ class _FpsOverlayState extends State<FpsOverlay> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Settings switch for the monitor; persisted in AppState (not part of the backup).
-class SettingsFpsSwitch extends StatelessWidget {
-  const SettingsFpsSwitch({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: AppState.I,
-      builder: (context, _) {
-        final st = AppState.I;
-        return SettingSwitch(
-          key: const ValueKey('settings-show-fps'),
-          icon: Icons.speed_rounded,
-          title: S.fpsMostra,
-          subtitle: S.fpsMostraSub,
-          value: st.showFps,
-          onChanged: (v) => st.update(() => st.showFps = v),
-        );
-      },
     );
   }
 }

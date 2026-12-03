@@ -1,17 +1,22 @@
-# Novità
-
-- Studio: importa immagini, cartelle, icon pack o le app del telefono e le porti tutte nello stesso stile.
-- Regolazioni per ogni icona, rimozione dello sfondo, forma e colore del piatto per ogni icona.
-- Annulla e ripristina le modifiche, seleziona più icone, cercale, ordinale e filtrale.
-- Preset di stile da condividere o importare da file, con colore di accento per lo stile Vetro.
-- Pack: abbina le icone alle app installate, controlla ogni abbinamento e crea l'icon pack.
-- Controllo qualità e conflitti prima di creare il pack, con alias e varianti per altre app.
-- Calendario dinamico: l'icona mostra sempre il giorno di oggi. Anteprima della schermata home.
-- Sfondo come il pack: la trasparenza dello sfondo si uniforma alle altre icone.
-- Su Android lo installi e lo applichi direttamente, oppure lo esporti e lo installi a mano.
-- Aggiornamento automatico: quando installi un'app nuova, il pack si aggiorna da solo.
-- Le tue app: elabora le icone delle app installate e le manda al pack.
-- Condividi con Icon Formatter e cartella osservata: le immagini arrivano nello Studio.
-- Backup automatico e controllo degli aggiornamenti, spegnibili dalle Impostazioni.
-- Tour di benvenuto, da rivedere quando vuoi dalle Impostazioni.
-- Due stili, Nothing e Vetro, in modalità chiara o scura. Lingue: italiano, inglese, spagnolo, francese, tedesco e portoghese.
+# Novità in 1.1.0
+- Menu e stile: intestazioni più chiare, righe più comode, e confronto Prima/Dopo che mostra solo l'immagine del proprio lato.
+- Pack: anteprima scura o chiara delle icone e invio dallo Studio con la sorgente originale, colorata una sola volta.
+- Importazione: con un icon pack puoi importare solo le icone delle app installate su questo telefono.
+- Stile: sistema di design aggiornato, con nero AMOLED per i temi scuri e colori più coerenti in tutta l'app.
+- Benvenuto: un primo avvio guidato spiega lo Studio, il Pack e le impostazioni principali.
+- Font a punti opzionale (Doto) per i titoli, e bagliore dei glifi per chi lo vuole, entrambi da Impostazioni.
+- Modalità sviluppatore: si attiva dalle Impostazioni e mostra le opzioni avanzate.
+- Extras: Smart dock, ispettore del pack, suggerimenti per le icone, condivisione con QR, generatore di sfondi e Widget Studio.
+- Extra è ora una scheda in basso, non più nelle Impostazioni. Due pulsanti portano in cima e in fondo alle liste.
+- Generatore AI: crea icone con la tua chiave Gemini, che resta sul dispositivo.
+- Progetti .nip: salva il lavoro in un file unico e riaprilo quando vuoi.
+- Editor dell'Icon Studio: più controllo su ogni icona, con anteprima immediata.
+- Colore pulito: il colore dei bordi viene ripulito dalle tinte dello sfondo.
+- Notifiche e vibrazione: avvisi discreti sullo stato del lavoro, spegnibili uno per uno.
+- Widget per la schermata home, per vedere a colpo d'occhio il pack e lo stato delle icone.
+- Scheda Widget: crea widget tuoi per la home con testo, forme, immagini, icone del pack e batteria.
+- Generatore sfondi: sei stili (sfumature, aloni, vetro, griglie di punti), colori con codice HEX e stili salvati.
+- Pacchetto: anche la schermata del pack ha il nuovo stile, con nero AMOLED nel tema scuro, tema chiaro e ricerca e filtri rifatti.
+- Studio: un solo pulsante chiaro in alto (Pulisci tutte, poi Manda al Pack), lo stile in una riga e il menu "..." raggruppato.
+- Aspetto: la barra di navigazione in basso si può rendere più piccola o più grande, con un'anteprima.
+- Menu: un solo menu a foglio in tutta l'app, con gruppi e voci chiare; lo stile dello Studio ora è un pulsante.

@@ -27,3 +27,12 @@ graphify-out/
 
 # Local archive of old releases (zips with assets and notes)
 /archivio-release/
+
+# macOS metadata
+.DS_Store
+
+# Log files
+*.log
+
+docs/release_assets/play_store/*.aab
+

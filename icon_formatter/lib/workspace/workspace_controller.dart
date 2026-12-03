@@ -3,23 +3,51 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/widgets.dart' show ScrollController;
 import 'package:path/path.dart' as p;
 
-import '../app/models.dart' show copySegment, copyPlacement;
+import '../app/models.dart' show LucentConfig, copySegment, copyPlacement;
+import '../services/light_dark_logic.dart' show lookInMode;
 import '../app/state.dart';
 import '../app/storage.dart';
 import '../l10n/strings.dart';
 import '../services/batch_controller.dart';
 import '../services/bg_removal_service.dart';
+import '../services/density_dedupe.dart';
+import '../services/foreground_store.dart';
+import '../services/pack_mapping_import.dart' show InstalledAppInfo;
 import '../src/rust/api/engine.dart';
 import 'studio_duplicates.dart';
 import 'studio_history.dart';
 import 'studio_list.dart';
 
+/// The app name without a trailing " (package.id)", as shown in the Studio:
+/// "Clock (com.example.clock)" becomes "Clock". Only the shown text changes;
+/// the stored label keeps the package. Falls back to [raw] when nothing is left.
+String cleanAppName(String raw) {
+  final clean = raw
+      .replaceFirst(
+        // also a duplicate's "_2" suffix from uniqueStem
+        RegExp(r'\s*\(\s*[A-Za-z_]\w*(\.[A-Za-z_]\w*)+\s*\)(_\d+)?\s*$'),
+        '',
+      )
+      .trim();
+  return clean.isEmpty ? raw.trim() : clean;
+}
+
 /// One icon in a workspace.
 class WorkItem {
-  WorkItem({required this.id, required this.name, required this.rel, this.path, this.bytes, this.label, this.package, this.activity});
+  WorkItem({
+    required this.id,
+    required this.name,
+    required this.rel,
+    this.path,
+    this.bytes,
+    this.label,
+    this.package,
+    this.activity,
+  });
 
   final String id;
 
@@ -28,7 +56,9 @@ class WorkItem {
 
   /// Relative path inside the source (packs) or file name.
   final String rel;
-  final String? path;
+
+  /// The source file. Once the list is persisted it points at the app's own copy.
+  String? path;
   final Uint8List? bytes;
 
   // Android app metadata
@@ -36,7 +66,14 @@ class WorkItem {
   final String? package;
   final String? activity;
 
+  /// What the Studio shows for the icon: the clean app name (see [cleanAppName]).
+  String get displayName => cleanAppName(label ?? name);
+
   bool excluded = false;
+
+  /// The source is already a transparent foreground (adaptive foreground of an
+  /// app, or a stored master): it is placed on the plate without segmentation.
+  bool alphaForeground = false;
   SegmentSettings? segOverride;
   PlacementSettings? placementOverride;
 
@@ -54,6 +91,8 @@ class WorkItem {
   /// transparency of the other icons.
   bool matchPlate = false;
   ItemResult? result;
+  String? darkOutputPath;
+  String? lightOutputPath;
 
   /// Size and hash of the source file, set by the duplicate scan (null: not checked).
   String? fingerprint;
@@ -63,12 +102,23 @@ class WorkItem {
   bool get isDuplicate => duplicateOf != null;
 
   String? get outputPath => result?.ok == true ? result!.output : null;
-  bool get hasOverride => segOverride != null || placementOverride != null || strategyOverride != null || shapeOverride != null || backdropOverride != null || matchPlate;
+  bool get hasOverride =>
+      segOverride != null ||
+      placementOverride != null ||
+      strategyOverride != null ||
+      shapeOverride != null ||
+      backdropOverride != null ||
+      matchPlate;
 }
 
 /// Shared processing state: items, selection, mode, preview, batch.
 class WorkspaceController extends ChangeNotifier {
-  WorkspaceController({required this.tag, StudioMode mode = StudioMode.translucent, this.packSettings = false, this.outputRelFor}) : _mode = mode {
+  WorkspaceController({
+    required this.tag,
+    StudioMode mode = StudioMode.translucent,
+    this.packSettings = false,
+    this.outputRelFor,
+  }) : _mode = mode {
     if (packSettings) {
       _mode = AppState.I.packMode;
       presetId = AppState.I.packPresetId;
@@ -85,6 +135,9 @@ class WorkspaceController extends ChangeNotifier {
   /// Output path relative to the session folder (default: `<name>.png`).
   final String Function(WorkItem)? outputRelFor;
   final List<WorkItem> items = [];
+
+  /// App-owned folder for copies of the imported sources (null: keep the originals).
+  String? inputDir;
   final BatchController batch = BatchController();
   String? selectedId;
   String? outputDir;
@@ -109,6 +162,27 @@ class WorkspaceController extends ChangeNotifier {
 
   /// Preview overlay: plate edge and centre cross (never baked into the output).
   bool safeGuide = false;
+
+  /// UI-only preview theme mode controlled by the top-bar Sun/Moon button.
+  /// Never alters disk generation (`_generateLightDarkOutputs` always saves both).
+  bool previewThemeDark = AppState.I.lucent.dark;
+
+  void togglePreviewTheme() {
+    previewThemeDark = !previewThemeDark;
+    final st = AppState.I;
+    if (!st.export.lightDarkIcons) {
+      if (_mode == StudioMode.translucent) {
+        st.update(() => st.lucent.dark = previewThemeDark);
+      } else if (_mode == StudioMode.preset) {
+        final pr = st.presetById(presetId ?? st.activePresetId);
+        if (pr.lucent != null) {
+          st.update(() => pr.lucent!.dark = previewThemeDark);
+        }
+      }
+    }
+    notifyListeners();
+    schedulePreview(immediate: true);
+  }
 
   Uint8List? previewPng;
   PreviewResult? previewInfo;
@@ -148,8 +222,22 @@ class WorkspaceController extends ChangeNotifier {
     // every progress tick (166 ms per tick on the host at 5000 icons)
     final byId = {for (final i in items) i.id: i};
     for (final r in batch.results.values) {
-      final i = byId[r.id];
-      if (i != null) i.result = r;
+      if (r.id.endsWith('_dark')) {
+        final i = byId[r.id.substring(0, r.id.length - 5)];
+        if (i != null) {
+          if (r.output != null) i.darkOutputPath = r.output;
+          if (previewThemeDark || i.result == null) i.result = r;
+        }
+      } else if (r.id.endsWith('_light')) {
+        final i = byId[r.id.substring(0, r.id.length - 6)];
+        if (i != null) {
+          if (r.output != null) i.lightOutputPath = r.output;
+          if (!previewThemeDark || i.result == null) i.result = r;
+        }
+      } else {
+        final i = byId[r.id];
+        if (i != null) i.result = r;
+      }
     }
     notifyListeners();
   }
@@ -172,13 +260,33 @@ class WorkspaceController extends ChangeNotifier {
 
   /// [placeOnly]: ready-made PNGs, not cut out nor recoloured; they are
   /// only cropped to their content, centred and sized on the icon background.
-  List<WorkItem> addPaths(List<PackImage> imgs, {bool placeOnly = false}) {
+  /// [apps]: the installed app of an icon, by drawable name (see
+  /// installed_icons.dart); the item keeps its label and package for the Pack.
+  List<WorkItem> addPaths(
+    List<PackImage> imgs, {
+    bool placeOnly = false,
+    bool alphaForeground = false,
+    Map<String, InstalledAppInfo>? apps,
+  }) {
     final added = <WorkItem>[];
-    for (final im in imgs) {
+    // one icon per app: density copies of the same image collapse to the sharpest
+    for (final im in dedupeDensityImages(imgs)) {
       final stem = p.basenameWithoutExtension(im.rel);
+      final app = apps?[stem];
       added.add(
-        WorkItem(id: 'i${DateTime.now().microsecondsSinceEpoch}_${items.length + added.length}', name: uniqueStem(stem), rel: im.rel, path: im.abs)
-          ..segOverride = placeOnly ? SegmentSettings(mode: SegMode.keepAlpha, tolerance: 0.10, removeHoles: false, refineEdges: false) : null
+        WorkItem(
+            id: 'i${DateTime.now().microsecondsSinceEpoch}_${items.length + added.length}',
+            name: uniqueStem(stem),
+            rel: im.rel,
+            path: im.abs,
+            label: app == null || app.label.isEmpty ? null : app.label,
+            package: app?.package,
+            activity: app == null || app.activity.isEmpty ? null : app.activity,
+          )
+          ..alphaForeground = alphaForeground
+          ..segOverride = placeOnly || alphaForeground
+              ? keepAlphaSegment()
+              : null
           ..strategyOverride = placeOnly ? LucentStrategy.asIs : null,
       );
       items.add(added.last);
@@ -186,18 +294,40 @@ class WorkspaceController extends ChangeNotifier {
     selectedId ??= items.isEmpty ? null : items.first.id;
     notifyListeners();
     schedulePreview(immediate: true);
+    if (added.isNotEmpty) {
+      unawaited(_keepOwnCopiesAsync(added));
+    }
     scanDuplicates();
     return added;
   }
 
+  Future<void> _keepOwnCopiesAsync(List<WorkItem> added) async {
+    final dir = inputDir;
+    if (dir == null) return;
+    for (final it in added) {
+      final src = it.path;
+      if (src == null || p.dirname(src) == dir) continue;
+      try {
+        final dest = p.join(dir, '${it.id}${p.extension(src)}');
+        final f = File(dest);
+        if (!await f.exists()) await File(src).copy(dest);
+        it.path = dest;
+      } catch (_) {}
+    }
+  }
+
   /// Size of one icon (its own placement, else the global one).
-  double itemScale(WorkItem it) => (it.placementOverride ?? settings.placement).scaleMul;
+  double itemScale(WorkItem it) =>
+      (it.placementOverride ?? settings.placement).scaleMul;
 
   /// "Dimensione": sets the size of [its] only and re-renders them.
   Future<void> setItemsScale(List<WorkItem> its, double v) async {
     _edit('scale', its, () {
       for (final it in its) {
-        it.placementOverride = copyPlacement(it.placementOverride ?? settings.placement, scaleMul: v);
+        it.placementOverride = copyPlacement(
+          it.placementOverride ?? settings.placement,
+          scaleMul: v,
+        );
       }
     });
     notifyListeners();
@@ -211,15 +341,16 @@ class WorkspaceController extends ChangeNotifier {
     for (final d in days) {
       final stem = '${d.package.replaceAll('.', '_')}_calendario_${d.day}';
       items.add(
-        WorkItem(id: 'c${DateTime.now().microsecondsSinceEpoch}_${items.length}', name: uniqueStem(stem), rel: p.basename(d.path), path: d.path, label: 'Calendario ${d.day}', package: d.package, activity: d.activity)
-          ..calendarDay = d.day
-          // the page of another pack has a tile of its own that would stack
-          // on the plate: its background takes the plate's transparency
-          ..matchPlate = true
-          // pack icons are already cut out: the whole page (number included)
-          // is the artwork, it is only trimmed and placed on the plate
-          ..segOverride = SegmentSettings(mode: SegMode.keepAlpha, tolerance: 0.10, removeHoles: false, refineEdges: false)
-          ..strategyOverride = LucentStrategy.tile,
+        WorkItem(
+            id: 'c${DateTime.now().microsecondsSinceEpoch}_${items.length}',
+            name: uniqueStem(stem),
+            rel: p.basename(d.path),
+            path: d.path,
+            label: 'Calendario ${d.day}',
+            package: d.package,
+            activity: d.activity,
+          )
+          ..calendarDay = d.day,
       );
     }
     selectedId ??= items.isEmpty ? null : items.first.id;
@@ -228,11 +359,37 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   void addItem(WorkItem it) {
+    _keepOwnCopy(it);
     items.add(it);
     selectedId ??= it.id;
   }
 
   void notify() => notifyListeners();
+
+  /// Copies the source into [inputDir] so a cache purge or a temp file cannot
+  /// take it away. Falls back to the original when the copy fails.
+  void _keepOwnCopy(WorkItem it) {
+    final dir = inputDir;
+    final src = it.path;
+    if (dir == null || src == null || p.dirname(src) == dir) return;
+    try {
+      final dest = p.join(dir, '${it.id}${p.extension(src)}');
+      if (!File(dest).existsSync()) File(src).copySync(dest);
+      it.path = dest;
+    } catch (_) {
+      // keep the original path
+    }
+  }
+
+  /// Puts restored items back into the list (no processing, no preview).
+  void adopt(List<WorkItem> its, {String? selected}) {
+    for (final it in its) {
+      items.add(it);
+      _names.add(it.name.toLowerCase());
+    }
+    selectedId = selected ?? (items.isEmpty ? null : items.first.id);
+    notifyListeners();
+  }
 
   void clear() {
     items.clear();
@@ -267,7 +424,10 @@ class WorkspaceController extends ChangeNotifier {
 
   bool isSelected(WorkItem it) => selection.contains(it.id);
 
-  List<WorkItem> get selectedItems => [for (final i in items) if (selection.contains(i.id)) i];
+  List<WorkItem> get selectedItems => [
+    for (final i in items)
+      if (selection.contains(i.id)) i,
+  ];
 
   void toggleSelect(WorkItem it) {
     if (!selection.remove(it.id)) selection.add(it.id);
@@ -277,6 +437,12 @@ class WorkspaceController extends ChangeNotifier {
   void clearSelection() {
     if (selection.isEmpty) return;
     selection.clear();
+    notifyListeners();
+  }
+
+  /// Selects every icon the grid shows (the More menu's "Select all").
+  void selectAll() {
+    selection.addAll(visibleItems.map((i) => i.id));
     notifyListeners();
   }
 
@@ -292,8 +458,55 @@ class WorkspaceController extends ChangeNotifier {
     selection.clear();
     notifyListeners();
     // an icon included again without output is processed now
-    final missing = [for (final i in its) if (!excluded && i.outputPath == null) i];
+    final missing = [
+      for (final i in its)
+        if (!excluded && i.outputPath == null) i,
+    ];
     if (missing.isNotEmpty) await process(only: missing);
+    notifyListeners();
+  }
+
+  /// Selection bar: keeps only the selected icons included (1-tap partial pack).
+  Future<void> includeOnlySelected() async {
+    final ids = selection.toSet();
+    if (ids.isEmpty) return;
+    final all = items;
+    _edit('includeOnly', all, () {
+      for (final i in all) {
+        i.excluded = !ids.contains(i.id);
+      }
+    });
+    selection.clear();
+    notifyListeners();
+    final missing = [
+      for (final i in all)
+        if (!i.excluded && i.outputPath == null) i,
+    ];
+    if (missing.isNotEmpty) await process(only: missing);
+    notifyListeners();
+  }
+
+  /// Selection bar: inverts the current selection across visible items.
+  void invertSelection() {
+    final vis = visibleItems.map((i) => i.id).toSet();
+    final next = vis.difference(selection);
+    selection
+      ..clear()
+      ..addAll(next);
+    notifyListeners();
+  }
+
+  /// Selection bar: selects all items flagged as ambiguous / needing review.
+  void selectAmbiguous() {
+    selection
+      ..clear()
+      ..addAll(ambiguous.map((i) => i.id));
+    notifyListeners();
+  }
+
+  /// Toggles exclusion on a single item (used by Quick Review).
+  void setItemExcluded(WorkItem it, bool excluded) {
+    _edit('excludeOne', [it], () => it.excluded = excluded);
     notifyListeners();
   }
 
@@ -305,7 +518,8 @@ class WorkspaceController extends ChangeNotifier {
       _names.remove(it.name.toLowerCase());
     }
     selection.clear();
-    if (selectedId != null && items.every((i) => i.id != selectedId)) selectedId = items.isEmpty ? null : items.first.id;
+    if (selectedId != null && items.every((i) => i.id != selectedId))
+      selectedId = items.isEmpty ? null : items.first.id;
     _markDuplicates();
     notifyListeners();
     schedulePreview(immediate: true);
@@ -333,11 +547,15 @@ class WorkspaceController extends ChangeNotifier {
   // ------------------------------------------------------------------ duplicates
 
   /// Icons flagged as duplicates and not excluded yet.
-  int get duplicateCount => items.where((i) => i.isDuplicate && !i.excluded).length;
+  int get duplicateCount =>
+      items.where((i) => i.isDuplicate && !i.excluded).length;
 
   /// Icons that are the same file as an earlier one are excluded (undoable).
   int excludeDuplicates() {
-    final d = [for (final i in items) if (i.isDuplicate && !i.excluded) i];
+    final d = [
+      for (final i in items)
+        if (i.isDuplicate && !i.excluded) i,
+    ];
     if (d.isEmpty) return 0;
     _edit('exclude', d, () {
       for (final i in d) {
@@ -367,7 +585,8 @@ class WorkspaceController extends ChangeNotifier {
       if (it.fingerprint != null || it.calendarDay != null) continue;
       final size = await _sizeOf(it);
       if (gen != _dupScan) return;
-      if (size != null && size <= _dupMaxBytes) bySize.putIfAbsent(size, () => []).add(it);
+      if (size != null && size <= _dupMaxBytes)
+        bySize.putIfAbsent(size, () => []).add(it);
     }
     for (final e in bySize.entries) {
       if (e.value.length < 2) continue;
@@ -376,7 +595,11 @@ class WorkspaceController extends ChangeNotifier {
         try {
           // the hash runs over every byte: off the UI isolate for files
           final path = it.path;
-          final h = it.bytes != null ? studioHash(it.bytes!) : await Isolate.run(() => studioHash(File(path!).readAsBytesSync()));
+          final h = it.bytes != null
+              ? studioHash(it.bytes!)
+              : await Isolate.run(
+                  () => studioHash(File(path!).readAsBytesSync()),
+                );
           it.fingerprint = '${e.key}:$h';
         } catch (_) {
           // unreadable file: not a duplicate candidate
@@ -399,7 +622,11 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   void _markDuplicates() {
-    final dups = studioDuplicates([for (final i in items) if (i.fingerprint != null && i.calendarDay == null) MapEntry(i.id, i.fingerprint!)]);
+    final dups = studioDuplicates([
+      for (final i in items)
+        if (i.fingerprint != null && i.calendarDay == null)
+          MapEntry(i.id, i.fingerprint!),
+    ]);
     for (final i in items) {
       i.duplicateOf = dups[i.id];
     }
@@ -407,13 +634,16 @@ class WorkspaceController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ settings
 
-  SegmentSettings get globalSegment => packSettings ? AppState.I.packSegment : AppState.I.segment;
+  SegmentSettings get globalSegment =>
+      packSettings ? AppState.I.packSegment : AppState.I.segment;
 
-  ProcessSettings get settings => AppState.I.settingsFor(_mode, presetId: presetId, seg: globalSegment);
+  ProcessSettings get settings =>
+      AppState.I.settingsFor(_mode, presetId: presetId, seg: globalSegment);
 
   void setPreset(String? id) {
     presetId = id;
-    if (packSettings && id != null) AppState.I.update(() => AppState.I.packPresetId = id);
+    if (packSettings && id != null)
+      AppState.I.update(() => AppState.I.packPresetId = id);
     notifyListeners();
     schedulePreview();
   }
@@ -422,13 +652,19 @@ class WorkspaceController extends ChangeNotifier {
     final s = settings;
     var bg = s.background;
     final st = it.strategyOverride;
-    if (bg is BackgroundSettings_Lucent && (st != null || it.shapeOverride != null || it.backdropOverride != null)) {
+    if (bg is BackgroundSettings_Lucent &&
+        (st != null ||
+            it.shapeOverride != null ||
+            it.backdropOverride != null)) {
       final l = bg.params;
       bg = BackgroundSettings.lucent(
         params: LucentSettings(
           ink: l.ink,
           backdrop: it.backdropOverride ?? l.backdrop,
           shape: it.shapeOverride ?? l.shape,
+          // a per-icon shape replaces the custom one
+          customShape: it.shapeOverride != null ? null : l.customShape,
+          nothingTone: l.nothingTone,
           monochrome: l.monochrome,
           keepComposition: l.keepComposition,
           glyphScale: l.glyphScale,
@@ -439,16 +675,29 @@ class WorkspaceController extends ChangeNotifier {
         ),
       );
     }
-    return ProcessSettings(size: s.size, background: bg, placement: _placementOf(it, s), segment: it.segOverride ?? s.segment, ai: s.ai, effects: s.effects, cutCacheDir: s.cutCacheDir);
+    return ProcessSettings(
+      size: s.size,
+      background: bg,
+      placement: _placementOf(it, s),
+      segment: it.segOverride ?? s.segment,
+      ai: s.ai,
+      effects: s.effects,
+      cutCacheDir: s.cutCacheDir,
+    );
   }
 
   /// Placement of [it] with the global optical-centre switch applied.
-  PlacementSettings _placementOf(WorkItem it, ProcessSettings s) => copyPlacement(it.placementOverride ?? s.placement, opticalCentre: AppState.I.look.opticalCentre);
+  PlacementSettings _placementOf(WorkItem it, ProcessSettings s) =>
+      copyPlacement(
+        it.placementOverride ?? s.placement,
+        opticalCentre: AppState.I.look.opticalCentre,
+      );
 
   /// Current effective placement for the editor (item override or global).
   PlacementSettings get editPlacement {
     final it = selected;
-    if (editSelectedOnly && it?.placementOverride != null) return it!.placementOverride!;
+    if (editSelectedOnly && it?.placementOverride != null)
+      return it!.placementOverride!;
     // same value as settings.placement, without building the whole engine
     // settings (which needs the native library) on every panel build
     return AppState.I.placementFor(mode);
@@ -507,9 +756,11 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   /// Per-icon plate shape / colour (Lightnt): undoable, and the icon is processed again.
-  void setItemShape(WorkItem it, LucentShape? v) => _setLook('shape', it, () => it.shapeOverride = v);
+  void setItemShape(WorkItem it, LucentShape? v) =>
+      _setLook('shape', it, () => it.shapeOverride = v);
 
-  void setItemBackdrop(WorkItem it, int? v) => _setLook('backdrop', it, () => it.backdropOverride = v);
+  void setItemBackdrop(WorkItem it, int? v) =>
+      _setLook('backdrop', it, () => it.backdropOverride = v);
 
   void _setLook(String kind, WorkItem it, void Function() change) {
     _edit(kind, [it], change);
@@ -521,11 +772,15 @@ class WorkspaceController extends ChangeNotifier {
   /// White areas closed inside the symbol (Calendar's page, a clock face):
   /// by default they count as background and are removed; per icon they can
   /// be kept (only the "sfondo racchiuso" switch of this icon changes).
-  bool keepsInnerWhite(WorkItem it) => !(it.segOverride ?? settings.segment).removeHoles;
+  bool keepsInnerWhite(WorkItem it) =>
+      !(it.segOverride ?? settings.segment).removeHoles;
 
   void setKeepInnerWhite(WorkItem it, bool keep) {
     _edit('white', [it], () {
-      it.segOverride = copySegment(it.segOverride ?? settings.segment, removeHoles: !keep);
+      it.segOverride = copySegment(
+        it.segOverride ?? settings.segment,
+        removeHoles: !keep,
+      );
     });
     notifyListeners();
     process(only: [it]);
@@ -546,17 +801,24 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   /// Icons that take the corrections of [src]; calendar pages keep their own.
-  List<WorkItem> overrideTargets(WorkItem src) => [for (final i in active) if (i != src && i.calendarDay == null) i];
+  List<WorkItem> overrideTargets(WorkItem src) => [
+    for (final i in active)
+      if (i != src && i.calendarDay == null) i,
+  ];
 
   /// "Apply to all icons": copies the corrections of [src] onto the
   /// [overrideTargets] (replacing theirs) and processes them again.
   /// Returns how many icons were changed.
-  Future<int> applyOverridesToAll(WorkItem src) => applyOverridesTo(src, overrideTargets(src));
+  Future<int> applyOverridesToAll(WorkItem src) =>
+      applyOverridesTo(src, overrideTargets(src));
 
   /// The corrections of [src] onto [targets] (calendar pages and [src] itself
   /// are skipped), then processed again. Returns how many icons changed.
   Future<int> applyOverridesTo(WorkItem src, List<WorkItem> targets) async {
-    final its = [for (final i in targets) if (i != src && i.calendarDay == null && !i.excluded) i];
+    final its = [
+      for (final i in targets)
+        if (i != src && i.calendarDay == null && !i.excluded) i,
+    ];
     if (its.isEmpty || batch.running) return 0;
     _edit('apply', its, () {
       for (final it in its) {
@@ -597,23 +859,31 @@ class WorkspaceController extends ChangeNotifier {
     final before = _snapshot(its);
     change();
     final after = _snapshot(its);
-    final changed = [for (final id in before.keys) if (!before[id]!.sameAs(after[id]!)) id];
+    final changed = [
+      for (final id in before.keys)
+        if (!before[id]!.sameAs(after[id]!)) id,
+    ];
     if (changed.isEmpty) return;
-    _history.push('$kind:${its.length}:${its.first.id}', before, after, DateTime.now());
+    _history.push(
+      '$kind:${its.length}:${its.first.id}',
+      before,
+      after,
+      DateTime.now(),
+    );
   }
 
   Map<String, ItemCorrection> _snapshot(List<WorkItem> its) => {
-        for (final i in its)
-          i.id: ItemCorrection(
-            seg: i.segOverride,
-            placement: i.placementOverride,
-            strategy: i.strategyOverride,
-            shape: i.shapeOverride,
-            backdrop: i.backdropOverride,
-            matchPlate: i.matchPlate,
-            excluded: i.excluded,
-          ),
-      };
+    for (final i in its)
+      i.id: ItemCorrection(
+        seg: i.segOverride,
+        placement: i.placementOverride,
+        strategy: i.strategyOverride,
+        shape: i.shapeOverride,
+        backdrop: i.backdropOverride,
+        matchPlate: i.matchPlate,
+        excluded: i.excluded,
+      ),
+  };
 
   /// Undoes the last correction. Does nothing while a batch runs.
   Future<void> undo() async {
@@ -635,7 +905,16 @@ class WorkspaceController extends ChangeNotifier {
     for (final i in items) {
       final s = state[i.id];
       if (s == null) continue;
-      final touches = !s.sameLook(ItemCorrection(seg: i.segOverride, placement: i.placementOverride, strategy: i.strategyOverride, shape: i.shapeOverride, backdrop: i.backdropOverride, matchPlate: i.matchPlate));
+      final touches = !s.sameLook(
+        ItemCorrection(
+          seg: i.segOverride,
+          placement: i.placementOverride,
+          strategy: i.strategyOverride,
+          shape: i.shapeOverride,
+          backdrop: i.backdropOverride,
+          matchPlate: i.matchPlate,
+        ),
+      );
       i.segOverride = s.seg;
       i.placementOverride = s.placement;
       i.strategyOverride = s.strategy;
@@ -651,6 +930,17 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------ preview
+
+  /// Drops the saved hand edit of [it]'s source image and cuts the item out
+  /// again. The edit belongs to the source, so other items of the same image
+  /// follow on their next processing.
+  Future<void> restoreAutomatic(WorkItem it) async {
+    final path = it.path;
+    if (path == null || batch.running) return;
+    await editClear(path: path, settings: settingsForItem(it));
+    await process(only: [it]);
+    schedulePreview(immediate: true);
+  }
 
   void schedulePreview({bool immediate = false}) {
     _debounce?.cancel();
@@ -670,15 +960,27 @@ class WorkspaceController extends ChangeNotifier {
     notifyListeners();
     try {
       var s = settingsForItem(it);
-      PreviewResult r;
-      if (AppState.I.bgProvider == BgProvider.removeBg) {
-        final cut = await BgRemovalService.cutout(cacheKey: it.id + (it.path ?? ''), path: it.path, bytes: it.bytes);
-        if (seq != _previewSeq) return;
-        s = ProcessSettings(size: s.size, background: s.background, placement: s.placement, segment: _keepAlpha(s.segment), effects: s.effects, cutCacheDir: s.cutCacheDir);
-        r = await previewFile(path: cut, settings: s);
-      } else {
-        r = it.path != null ? await previewFile(path: it.path!, settings: s) : await previewBytes(bytes: it.bytes!, settings: s);
+      if (AppState.I.export.lightDarkIcons &&
+          (_mode == StudioMode.translucent || _mode == StudioMode.preset)) {
+        final st = AppState.I;
+        final look = _mode == StudioMode.translucent
+            ? st.lucent
+            : (st.presetById(st.activePresetId).lucent ?? st.lucent);
+        s = ProcessSettings(
+          size: s.size,
+          background: BackgroundSettings.lucent(
+            params: lookInMode(look, dark: previewThemeDark).toSettings(),
+          ),
+          placement: s.placement,
+          segment: s.segment,
+          ai: s.ai,
+          effects: s.effects,
+          cutCacheDir: s.cutCacheDir,
+        );
       }
+      final r = it.path != null
+          ? await previewFile(path: it.path!, settings: s)
+          : await previewBytes(bytes: it.bytes!, settings: s);
       if (seq != _previewSeq) return;
       var png = r.png;
       final plate = _stylePlateAlpha;
@@ -706,59 +1008,55 @@ class WorkspaceController extends ChangeNotifier {
 
   // ------------------------------------------------------------------ batch
 
-  Future<void> process({Iterable<WorkItem>? only}) async {
+  /// Key of an item's stored foreground: its package, else its name.
+  String _foregroundKey(WorkItem it) => it.package ?? it.name;
+
+  /// [fromForegrounds]: items with a stored foreground are composed on it
+  /// (no segmentation); the others are processed normally. Normal runs store
+  /// the foreground of every processed item again, so a changed cut is kept.
+  Future<void> process({
+    Iterable<WorkItem>? only,
+    bool fromForegrounds = false,
+  }) async {
     final list = (only ?? active).where((i) => !i.excluded).toList();
     if (list.isEmpty || batch.running) return;
     batch.clearCancel();
     batch.notice = null;
     outputDir ??= await AppPaths.I.outputSession(tag);
     final s = settings;
-    // a cut-out provider that cannot run falls back to the classic cut, and says so
-    var cloud = AppState.I.bgProvider == BgProvider.removeBg;
-    if (cloud && (await BgRemovalService.readKey() ?? '').isEmpty) {
-      cloud = false;
-      batch.notice = S.ux2bNoticeRemoveBgNoKey;
-    }
-    if (AppState.I.bgProvider == BgProvider.localAi && s.ai == null) batch.notice = S.ux2bNoticeAiNoModel;
-    final cutouts = <String, String>{};
-    if (cloud) {
-      // Cloud pre-pass: one remove.bg call per image (cached), 3 in flight.
-      var done = 0, errors = 0;
-      batch.external(phase: 'remove.bg', done: 0, total: list.length, errors: 0, running: true);
-      final queue = [...list];
-      Future<void> worker() async {
-        while (queue.isNotEmpty && !batch.cancelRequested) {
-          final it = queue.removeAt(0);
-          try {
-            cutouts[it.id] = await BgRemovalService.cutout(cacheKey: it.id + (it.path ?? ''), path: it.path, bytes: it.bytes);
-          } catch (e) {
-            errors++;
-            it.result = ItemResult(id: it.id, name: it.name, ok: false, error: e.toString(), ambiguous: true, confidence: 0, method: 'remove.bg', notes: const []);
-          }
-          done++;
-          batch.external(phase: 'remove.bg', done: done, total: list.length, errors: errors, running: true);
-          notifyListeners();
-        }
-      }
-
-      await Future.wait([worker(), worker(), worker()]);
-      batch.external(phase: 'remove.bg', done: done, total: list.length, errors: errors, running: false);
-      if (batch.cancelRequested) return;
+    if (AppState.I.bgProvider == BgProvider.localAi && s.ai == null)
+      batch.notice = S.ux2bNoticeAiNoModel;
+    final dualThemeEnabled = AppState.I.export.lightDarkIcons;
+    final store = fromForegrounds ? ForegroundStore.shared : null;
+    if (dualThemeEnabled && list.every((it) => it.strategyOverride == null)) {
+      await _processDualAtomic(list, store: store, fromForegrounds: fromForegrounds);
+      try {
+        PaintingBinding.instance.imageCache.clear();
+        PaintingBinding.instance.imageCache.clearLiveImages();
+      } catch (_) {}
+      return;
     }
     final batchItems = <BatchItem>[];
     for (final it in list) {
-      if (cloud && !cutouts.containsKey(it.id)) continue;
-      final out = p.joinAll([outputDir!, ...(outputRelFor?.call(it) ?? '${it.name}.png').split('/')]);
+      final out = p.joinAll([
+        outputDir!,
+        ...(outputRelFor?.call(it) ?? '${it.name}.png').split('/'),
+      ]);
+      final fg = store != null && store.has(_foregroundKey(it))
+          ? store.pathFor(_foregroundKey(it))
+          : null;
       batchItems.add(
         BatchItem(
           id: it.id,
           name: it.name,
-          path: cloud ? cutouts[it.id] : it.path,
-          bytes: !cloud && it.path == null ? it.bytes : null,
+          path: fg ?? it.path,
+          bytes: fg == null && it.path == null ? it.bytes : null,
           output: out,
-          segment: it.segOverride,
+          segment: fg != null || it.alphaForeground
+              ? keepAlphaSegment()
+              : it.segOverride,
           placement: _placementOf(it, s),
-          skipIsolation: cloud,
+          skipIsolation: false,
           shape: it.shapeOverride,
           backdrop: it.backdropOverride,
         ),
@@ -775,23 +1073,224 @@ class WorkspaceController extends ChangeNotifier {
     for (final e in byMode.entries) {
       if (batch.cancelRequested) break;
       final first = itemById[e.value.first.id]!;
-      await batch.run(e.value, e.key == null ? s : ProcessSettings(size: s.size, background: settingsForItem(first).background, placement: s.placement, segment: s.segment, ai: s.ai, effects: s.effects, cutCacheDir: s.cutCacheDir));
+      await batch.run(
+        e.value,
+        e.key == null
+            ? s
+            : ProcessSettings(
+                size: s.size,
+                background: settingsForItem(first).background,
+                placement: s.placement,
+                segment: s.segment,
+                ai: s.ai,
+                effects: s.effects,
+                cutCacheDir: s.cutCacheDir,
+              ),
+      );
     }
-    // icons marked "Background like the pack" keep it through a new processing
-    final marked = list.where((i) => i.matchPlate).toList();
-    if (marked.isNotEmpty && !batch.cancelRequested) await _applyPlateMatch(marked);
+    if (!fromForegrounds && !batch.cancelRequested)
+      await _saveForegrounds(list);
+    if (dualThemeEnabled && !batch.cancelRequested) {
+      await _generateLightDarkOutputs(list, store: ForegroundStore.shared);
+    }
+    // Regola 2.3: svuota la memory cache immagini ogni volta che Studio salva/ripulisce
+    // così il dettaglio di Contatti (e tutte le viste) mostra subito l'asset pulito.
+    try {
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+    } catch (_) {}
+  }
+
+  Future<void> _processDualAtomic(
+    List<WorkItem> list, {
+    required ForegroundStore? store,
+    required bool fromForegrounds,
+  }) async {
+    final st = AppState.I;
+    final look = switch (_mode) {
+      StudioMode.translucent => st.lucent,
+      StudioMode.preset => st.presetById(st.activePresetId).lucent,
+      StudioMode.original => st.presetById(st.activePresetId).lucent ?? st.lucent,
+    };
+    final effLook = look ?? LucentConfig();
+    final base = settings;
+    ProcessSettings variantSettings(bool dark) => ProcessSettings(
+      size: base.size,
+      background: BackgroundSettings.lucent(
+        params: lookInMode(effLook, dark: dark).toSettings(),
+      ),
+      placement: base.placement,
+      segment: base.segment,
+      ai: base.ai,
+      effects: base.effects,
+      cutCacheDir: base.cutCacheDir,
+    );
+    final primaryDark = previewThemeDark;
+    final order = primaryDark ? [true, false] : [false, true];
+    final phases = <(List<BatchItem>, ProcessSettings)>[];
+    final outPaths = <String, (String dark, String light)>{};
+    for (final isDark in order) {
+      final suffix = isDark ? 'dark' : 'light';
+      final themeSet = variantSettings(isDark);
+      final outDir = p.join(outputDir!, suffix);
+      await Directory(outDir).create(recursive: true);
+      final phaseItems = <BatchItem>[];
+      for (final it in list) {
+        final fg = store != null && store.has(_foregroundKey(it))
+            ? store.pathFor(_foregroundKey(it))
+            : null;
+        final srcPath = fg ?? it.path;
+        if (srcPath == null && it.bytes == null) continue;
+        final outFile = p.join(outDir, '${it.name}_$suffix.png');
+        final prev = outPaths[it.id];
+        outPaths[it.id] = isDark
+            ? (outFile, prev?.$2 ?? '')
+            : (prev?.$1 ?? '', outFile);
+        phaseItems.add(
+          BatchItem(
+            id: '${it.id}_$suffix',
+            name: '${it.name}_$suffix',
+            path: srcPath,
+            bytes: srcPath == null ? it.bytes : null,
+            output: outFile,
+            segment: fg != null || it.alphaForeground
+                ? keepAlphaSegment()
+                : it.segOverride,
+            placement: _placementOf(it, themeSet),
+            skipIsolation: false,
+            shape: it.shapeOverride,
+            backdrop: it.backdropOverride,
+          ),
+        );
+      }
+      if (phaseItems.isNotEmpty) {
+        phases.add((phaseItems, themeSet));
+      }
+    }
+    if (phases.isEmpty) return;
+    await batch.runPhases(phases);
+    for (final it in list) {
+      final pair = outPaths[it.id];
+      if (pair != null) {
+        if (pair.$1.isNotEmpty && File(pair.$1).existsSync()) {
+          it.darkOutputPath = pair.$1;
+        }
+        if (pair.$2.isNotEmpty && File(pair.$2).existsSync()) {
+          it.lightOutputPath = pair.$2;
+        }
+      }
+      final activeSuffix = primaryDark ? 'dark' : 'light';
+      final activeRes = batch.results['${it.id}_$activeSuffix'];
+      if (activeRes != null) {
+        it.result = activeRes;
+      }
+    }
+    if (!fromForegrounds && !batch.cancelRequested) {
+      await _saveForegrounds(list);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _generateLightDarkOutputs(
+    List<WorkItem> list, {
+    required ForegroundStore store,
+  }) async {
+    final st = AppState.I;
+    final look = switch (_mode) {
+      StudioMode.translucent => st.lucent,
+      StudioMode.preset => st.presetById(st.activePresetId).lucent,
+      StudioMode.original => st.presetById(st.activePresetId).lucent ?? st.lucent,
+    };
+    final effLook = look ?? LucentConfig();
+    final base = settings;
+    ProcessSettings variantSettings(bool dark) => ProcessSettings(
+      size: base.size,
+      background: BackgroundSettings.lucent(
+        params: lookInMode(effLook, dark: dark).toSettings(),
+      ),
+      placement: base.placement,
+      segment: base.segment,
+      ai: base.ai,
+      effects: base.effects,
+      cutCacheDir: base.cutCacheDir,
+    );
+    final darkSet = variantSettings(true);
+    final lightSet = variantSettings(false);
+    for (final (suffix, themeSet) in [('dark', darkSet), ('light', lightSet)]) {
+      if (batch.cancelRequested) break;
+      final outDir = p.join(outputDir!, suffix);
+      await Directory(outDir).create(recursive: true);
+      final variantItems = <BatchItem>[];
+      for (final it in list) {
+        final fg = store.has(_foregroundKey(it))
+            ? store.pathFor(_foregroundKey(it))
+            : null;
+        final srcPath = fg ?? it.path;
+        if (srcPath == null && it.bytes == null) continue;
+        variantItems.add(
+          BatchItem(
+            id: '${it.id}_$suffix',
+            name: '${it.name}_$suffix',
+            path: srcPath,
+            bytes: srcPath == null ? it.bytes : null,
+            output: p.join(outDir, '${it.name}_$suffix.png'),
+            segment: fg != null || it.alphaForeground
+                ? keepAlphaSegment()
+                : it.segOverride,
+            placement: _placementOf(it, themeSet),
+            skipIsolation: false,
+            shape: it.shapeOverride,
+            backdrop: it.backdropOverride,
+          ),
+        );
+      }
+      if (variantItems.isNotEmpty) {
+        await batch.run(variantItems, themeSet);
+        for (final it in list) {
+          final fPath = p.join(outDir, '${it.name}_$suffix.png');
+          if (File(fPath).existsSync()) {
+            if (suffix == 'dark') {
+              it.darkOutputPath = fPath;
+            } else {
+              it.lightOutputPath = fPath;
+            }
+          }
+        }
+      }
+    }
+    notifyListeners();
   }
 
   /// Re-composes every processed icon with the current plate. The saved cut-outs
   /// are reused, so an icon whose cut is in the cache skips segmentation (the
   /// strip then says how many were re-composed and how many were cut again).
   /// Cheap check for the buttons: no disk access (see [processed] for that).
-  bool get canRecompose => !batch.running && items.any((i) => !i.excluded && i.outputPath != null);
+  bool get canRecompose =>
+      !batch.running && items.any((i) => !i.excluded && i.outputPath != null);
 
   Future<void> recomposeProcessed() async {
     final list = processed;
     if (list.isEmpty) return batch.setNotice(S.ux2bNothingToRecompose);
-    await process(only: list);
+    await process(only: list, fromForegrounds: true);
+  }
+
+  /// Keeps the transparent cut-out of each processed item (its glyph from the same
+  /// cut cache), so later plate changes compose on it without segmenting.
+  Future<void> _saveForegrounds(List<WorkItem> its) async {
+    final store = ForegroundStore.shared;
+    for (final it in its) {
+      if (it.path == null || it.outputPath == null || it.alphaForeground)
+        continue;
+      try {
+        final r = await previewFile(
+          path: it.path!,
+          settings: settingsForItem(it),
+        );
+        await store.save(_foregroundKey(it), r.glyphPng);
+      } catch (_) {
+        // a missing master only costs a segmentation on the next plate change
+      }
+    }
   }
 
   /// "Background like the pack": the plate of [its] takes the transparency of the
@@ -808,27 +1307,47 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   /// The same for every calendar page of the list.
-  Future<PlateMatch?> matchPlateAll() => matchPlateOf([for (final i in items) if (!i.excluded && i.calendarDay != null) i]);
+  Future<PlateMatch?> matchPlateAll() => matchPlateOf([
+    for (final i in items)
+      if (!i.excluded && i.calendarDay != null) i,
+  ]);
 
   /// Alpha (0..1) of the plate the current style draws, 0 included; null when
   /// the style has no such plate.
   double? get _stylePlateAlpha {
     final bg = settings.background;
-    return bg is BackgroundSettings_Lucent ? ((bg.params.backdrop >> 24) & 0xFF) / 255.0 : null;
+    return bg is BackgroundSettings_Lucent
+        ? ((bg.params.backdrop >> 24) & 0xFF) / 255.0
+        : null;
   }
 
   Future<PlateMatch?> _applyPlateMatch(List<WorkItem> its) async {
-    bool onDisk(WorkItem i) => i.outputPath != null && File(i.outputPath!).existsSync();
-    final targets = [for (final i in its) if (onDisk(i)) i.outputPath!];
+    bool onDisk(WorkItem i) =>
+        i.outputPath != null && File(i.outputPath!).existsSync();
+    final targets = [
+      for (final i in its)
+        if (onDisk(i)) i.outputPath!,
+    ];
     if (targets.isEmpty) return null;
     final ids = {for (final i in its) i.id};
     // the pack: every other processed icon that is not itself being matched
     final refs = [
       for (final i in items)
-        if (!i.excluded && !ids.contains(i.id) && !i.matchPlate && i.calendarDay == null && onDisk(i)) i.outputPath!,
+        if (!i.excluded &&
+            !ids.contains(i.id) &&
+            !i.matchPlate &&
+            i.calendarDay == null &&
+            onDisk(i))
+          i.outputPath!,
     ];
     try {
-      final r = await matchPlateAlpha(targets: targets, references: refs.take(40).toList(), style: _stylePlateAlpha ?? -1);
+      final r = await matchPlateAlpha(
+        targets: targets,
+        references: refs.take(40).toList(),
+        // with neighbours the target follows THEIR plate (median), not the style's 0.40:
+        // the style value pulled calendar pages ~38/255 below the other icons
+        style: refs.isNotEmpty ? -1 : (_stylePlateAlpha ?? -1),
+      );
       notifyListeners();
       return r;
     } catch (_) {
@@ -836,11 +1355,16 @@ class WorkspaceController extends ChangeNotifier {
     }
   }
 
-  SegmentSettings _keepAlpha(SegmentSettings s) => SegmentSettings(mode: SegMode.keepAlpha, tolerance: s.tolerance, removeHoles: s.removeHoles, refineEdges: s.refineEdges);
-
   /// Processed items whose output is still on disk (sync I/O per item: for
   /// actions such as export, not for build methods).
-  List<WorkItem> get processed => items.where((i) => !i.excluded && i.outputPath != null && File(i.outputPath!).existsSync()).toList();
+  List<WorkItem> get processed => items
+      .where(
+        (i) =>
+            !i.excluded &&
+            i.outputPath != null &&
+            File(i.outputPath!).existsSync(),
+      )
+      .toList();
 
   /// How many items have an output, without touching the disk: safe to call
   /// on every rebuild (a batch rebuilds the screen several times a second).
@@ -858,9 +1382,12 @@ class WorkspaceController extends ChangeNotifier {
 
   /// What the grid shows: search, filter and sort (display only; processing
   /// always works on [active]).
-  List<WorkItem> get visibleItems => studioArrange(items, query: query, sort: sort, filter: filter);
+  List<WorkItem> get visibleItems =>
+      studioArrange(items, query: query, sort: sort, filter: filter);
 
-  List<WorkItem> get ambiguous => items.where((i) => i.result?.ambiguous == true && i.result?.ok == true).toList();
+  List<WorkItem> get ambiguous => items
+      .where((i) => i.result?.ambiguous == true && i.result?.ok == true)
+      .toList();
 
   @override
   void dispose() {

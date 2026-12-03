@@ -4,20 +4,30 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../app/design_tokens.dart';
+import '../app/state.dart';
 import '../app/theme.dart';
 import '../l10n/strings.dart';
-import 'liquid_glass.dart' show NothingColors;
+import 'common.dart' show AppDialog;
+import 'liquid_glass.dart'
+    show NavMetrics, kActionBarH, navSwapped, showAppDialog;
 
-/// How a notice reads: a plain confirmation, a warning, or a real error.
-enum ToastKind { info, warning, error }
+/// How a notice reads: a neutral line, a confirmation, a warning or an error.
+/// Neutral has no glyph; success is a check; warning and error an exclamation.
+/// Pill radius: the notice is a capsule (half its 44 dp minimum height).
+const double _kToastRadius = 22;
 
-/// One notice: a short message and at most one action.
+enum ToastKind { neutral, success, warning, error }
+
+/// One notice: a short line, at most one action, and optionally a longer
+/// detail (errors only, behind a "Details" action).
 class Toast {
   Toast(
     this.message, {
-    this.kind = ToastKind.info,
+    this.kind = ToastKind.success,
     this.actionLabel,
     this.onAction,
+    this.detail,
   });
 
   static int _next = 0;
@@ -27,38 +37,54 @@ class Toast {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Time on screen: 3 s for a plain confirmation, 6 s when it has an action,
-  /// is a warning or an error.
-  Duration get lifetime => actionLabel == null && kind == ToastKind.info
-      ? const Duration(seconds: 3)
-      : const Duration(seconds: 6);
+  /// Longer explanation of an error; shown in a small dialog, never inline.
+  final String? detail;
+
+  /// 2.2 s for a plain notice, 4 s with a button, 5 s for an error.
+  Duration get lifetime => kind == ToastKind.error
+      ? const Duration(seconds: 5)
+      : actionLabel != null
+      ? const Duration(seconds: 4)
+      : const Duration(milliseconds: 2200);
 }
 
-/// The notices of the app: ONE slot, shown just above the bottom bar. A new
-/// notice replaces the one on screen; the same notice again only restarts its
-/// timer. Nothing here changes the work that produced a notice.
+/// The notices of the app: ONE slot, floating just above the bottom bars. A
+/// new notice replaces the one on screen; the same notice again only restarts
+/// its timer. Nothing here changes the work that produced a notice.
 class Toasts {
   Toasts._();
+
+  /// Lets the notice open its "Details" dialog (the host sits above the
+  /// Navigator, so it has no Navigator of its own).
+  static final GlobalKey<NavigatorState> navigatorKey =
+      GlobalKey<NavigatorState>();
 
   /// The notice on screen, or null.
   static final ValueNotifier<Toast?> current = ValueNotifier(null);
 
-  /// Space the bottom bar takes (set by the shell): the notice floats above it.
+  /// Height of the nav pill and its gap from the bottom (set by the shell):
+  /// the notice floats above it.
   static final ValueNotifier<double> bottomInset = ValueNotifier(0);
+
+  /// Floating bars that sit above the nav pill (the action bar). While one is
+  /// mounted the notice floats above it as well.
+  static final ValueNotifier<int> lifted = ValueNotifier(0);
 
   static Timer? _timer;
 
   static void show(
     String message, {
-    ToastKind kind = ToastKind.info,
+    ToastKind kind = ToastKind.success,
     String? actionLabel,
     VoidCallback? onAction,
+    String? detail,
   }) {
     final now = current.value;
     if (now != null &&
         now.message == message &&
         now.kind == kind &&
-        now.actionLabel == actionLabel) {
+        now.actionLabel == actionLabel &&
+        now.detail == detail) {
       _arm(now);
       return;
     }
@@ -67,6 +93,7 @@ class Toasts {
       kind: kind,
       actionLabel: actionLabel,
       onAction: onAction,
+      detail: detail,
     );
     current.value = t;
     _arm(t);
@@ -98,8 +125,41 @@ class NoticeRouteObserver extends NavigatorObserver {
   }
 }
 
-/// Puts the notice above the app's pages, dialogs included, at the bottom
-/// centre: above the bottom bar, or above the keyboard when it is open.
+/// Marks a floating bar that sits above the nav pill: the notices float above
+/// it while it is on screen. Counted, so two bars at once stay correct.
+class NoticeLift extends StatefulWidget {
+  const NoticeLift({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<NoticeLift> createState() => _NoticeLiftState();
+}
+
+class _NoticeLiftState extends State<NoticeLift> {
+  @override
+  void initState() {
+    super.initState();
+    _count(1);
+  }
+
+  @override
+  void dispose() {
+    _count(-1);
+    super.dispose();
+  }
+
+  // after the frame: the host must not be marked dirty while a tree builds
+  void _count(int d) => WidgetsBinding.instance.addPostFrameCallback(
+    (_) => Toasts.lifted.value += d,
+  );
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Puts the notice above the app's pages, dialogs included: a compact pill,
+/// centred, 12 dp above the bottom bars (and above the keyboard when it is
+/// open).
 class ToastHost extends StatelessWidget {
   const ToastHost({super.key, required this.child});
   final Widget child;
@@ -107,54 +167,70 @@ class ToastHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final width = MediaQuery.sizeOf(context).width;
+    final motion = AppState.I.appearance.animations
+        ? AppMotion.fast
+        : Duration.zero;
     return Material(
       type: MaterialType.transparency,
       child: Stack(
-      children: [
-        child,
-        // transparent where there is no notice: taps reach the page under it
-        Positioned.fill(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: ValueListenableBuilder<double>(
-              valueListenable: Toasts.bottomInset,
-              builder: (context, inset, _) => Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  math.max(inset, keyboard) + 8,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: ValueListenableBuilder<Toast?>(
-                    valueListenable: Toasts.current,
-                    builder: (context, t, _) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, anim) => FadeTransition(
-                        opacity: anim,
-                        child: SlideTransition(
-                          position: Tween(
-                            begin: const Offset(0, 0.3),
-                            end: Offset.zero,
-                          ).animate(anim),
-                          child: child,
+        children: [
+          child,
+          // transparent where there is no notice: taps reach the page under it
+          Positioned.fill(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  Toasts.bottomInset,
+                  Toasts.lifted,
+                  navSwapped,
+                  NavMetrics.chosen,
+                ]),
+                builder: (context, _) {
+                  final gap = NavMetrics.current.barGap;
+                  final bars =
+                      Toasts.bottomInset.value +
+                      (Toasts.lifted.value > 0 && !navSwapped.value
+                          ? gap + kActionBarH
+                          : 0);
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: math.max(bars, keyboard) + gap,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: width * 0.85),
+                      child: ValueListenableBuilder<Toast?>(
+                        valueListenable: Toasts.current,
+                        builder: (context, t, _) => AnimatedSwitcher(
+                          duration: motion,
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: AnimatedBuilder(
+                              animation: anim,
+                              builder: (context, child) => Transform.translate(
+                                offset: Offset(0, (1 - anim.value) * 8),
+                                child: child,
+                              ),
+                              child: child,
+                            ),
+                          ),
+                          child: t == null
+                              ? const SizedBox.shrink(key: ValueKey('no-toast'))
+                              : _ToastView(key: ValueKey(t.id), toast: t),
                         ),
                       ),
-                      child: t == null
-                          ? const SizedBox.shrink(key: ValueKey('no-toast'))
-                          : _ToastView(key: ValueKey(t.id), toast: t),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
           ),
-        ),
-      ],
-    ));
+        ],
+      ),
+    );
   }
 }
 
@@ -172,84 +248,117 @@ class _ToastViewState extends State<_ToastView> {
 
   void _leave() => Toasts.dismiss();
 
+  void _details(String detail) {
+    _leave();
+    final ctx = Toasts.navigatorKey.currentContext;
+    if (ctx == null) return;
+    showAppDialog<void>(
+      context: ctx,
+      builder: (dctx) => AppDialog(
+        title: S.dettagli,
+        content: Text(detail),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dctx),
+            child: Text(S.chiudi),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One line: shrinks to 80% at most when the text is too long, then ends
+  /// with an ellipsis.
+  Widget _line(BuildContext context, String text, TextStyle style) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          final painter = TextPainter(
+            text: TextSpan(text: text, style: style),
+            maxLines: 1,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          )..layout();
+          final fit = box.maxWidth.isFinite && painter.width > box.maxWidth
+              ? math.max(0.8, box.maxWidth / painter.width)
+              : 1.0;
+          return Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: fit < 1
+                ? style.copyWith(fontSize: style.fontSize! * fit)
+                : style,
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final t = widget.toast;
-    // neutral for a plain confirmation; red only for a real error, yellow for a warning
-    final (icon, color) = switch (t.kind) {
-      ToastKind.error => (Icons.error_outline_rounded, Palette.danger),
-      ToastKind.warning => (Icons.warning_amber_rounded, Palette.warn),
-      ToastKind.info => (Icons.check_circle_outline_rounded, Palette.selection),
+    // neutral has no glyph; success is a check in the accent; a warning or
+    // an error is an exclamation (red for an error)
+    final (IconData? icon, Color? color) = switch (t.kind) {
+      ToastKind.neutral => (null, null),
+      ToastKind.success => (Icons.check_rounded, Palette.selection),
+      ToastKind.warning => (Icons.priority_high_rounded, Palette.warn),
+      ToastKind.error => (Icons.priority_high_rounded, Palette.danger),
     };
-    final radius = BorderRadius.circular(18);
+    final style = UiText.toast(context).copyWith(fontSize: 14);
+    final hasDetails =
+        t.kind == ToastKind.error && t.actionLabel == null && t.detail != null;
     final card = ClipRRect(
-      borderRadius: radius,
+      borderRadius: BorderRadius.circular(_kToastRadius),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-        child: DecoratedBox(
+        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
           decoration: BoxDecoration(
-            color: NothingColors.navPill,
-            borderRadius: radius,
-            border: Border.all(color: Palette.fg.withValues(alpha: 0.14)),
+            color: context.tokens.toast,
+            borderRadius: BorderRadius.circular(_kToastRadius),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-            child: Row(
-              children: [
-                Icon(icon, size: 20, color: color),
-                const SizedBox(width: 10),
-                Expanded(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: AppSpace.sm),
+              ],
+              Flexible(child: _line(context, t.message, style)),
+              if (t.actionLabel != null)
+                TextButton(
+                  onPressed: () {
+                    _leave();
+                    t.onAction?.call();
+                  },
                   child: Text(
-                    t.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    t.actionLabel!,
                     style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
                       color: Palette.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              else if (hasDetails)
+                TextButton(
+                  onPressed: () => _details(t.detail!),
+                  child: Text(
+                    S.dettagli,
+                    style: TextStyle(
+                      color: Palette.text,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (t.actionLabel != null)
-                  TextButton(
-                    onPressed: () {
-                      _leave();
-                      t.onAction?.call();
-                    },
-                    child: Text(
-                      t.actionLabel!,
-                      style: TextStyle(
-                        color: Palette.text,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                if (t.kind == ToastKind.error)
-                  // no Tooltip here: this host sits above the Navigator, where there is no Overlay
-                  Semantics(
-                    button: true,
-                    tooltip: S.chiudi,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _leave,
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: Palette.text2,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
     );
     return Semantics(
       liveRegion: true,
+      label: t.message,
       hint: S.scorriPerChiudereAvviso,
       child: GestureDetector(
         // a sideways drag past the middle, or a quick flick, removes it; a quick

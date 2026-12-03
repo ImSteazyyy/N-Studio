@@ -4,12 +4,18 @@ part of '../state.dart';
 extension AppStatePresets on AppState {
   StylePreset get activePreset => presetById(activePresetId);
 
-  StylePreset presetById(String id) => presets.firstWhere((e) => e.id == id, orElse: () => presets.first);
+  StylePreset presetById(String id) =>
+      presets.firstWhere((e) => e.id == id, orElse: () => presets.first);
 
-  void setPresetParams(String id, TranslucentSettings t) => update(() => presetById(id).params = t);
+  void setPresetParams(String id, TranslucentSettings t) =>
+      update(() => presetById(id).params = t);
 
   StylePreset savePresetAs(String name, TranslucentSettings t) {
-    final pr = StylePreset(id: 'u${DateTime.now().millisecondsSinceEpoch}', name: name, params: t)..savedJson = translucentToJson(t);
+    final pr = StylePreset(
+      id: 'u${DateTime.now().millisecondsSinceEpoch}',
+      name: name,
+      params: t,
+    )..savedJson = translucentToJson(t);
     update(() {
       presets.add(pr);
       activePresetId = pr.id;
@@ -19,9 +25,14 @@ extension AppStatePresets on AppState {
 
   /// A user preset holding a Lucent look (copied, so later edits do not touch the source).
   StylePreset savePresetLucent(String name, LucentConfig l) {
-    final pr = StylePreset(id: 'u${DateTime.now().millisecondsSinceEpoch}', name: name, params: defaultTranslucent)
-      ..lucent = (LucentConfig()..load(l.toJson()))
-      ..savedJson = l.toJson();
+    final pr =
+        StylePreset(
+            id: 'u${DateTime.now().millisecondsSinceEpoch}',
+            name: name,
+            params: defaultTranslucent,
+          )
+          ..lucent = (LucentConfig()..load(l.toJson()))
+          ..savedJson = l.toJson();
     update(() {
       presets.add(pr);
       activePresetId = pr.id;
@@ -30,13 +41,25 @@ extension AppStatePresets on AppState {
   }
 
   /// Adds imported presets under new ids and unique names; returns the first new id.
-  String? importPresets(List<({String name, TranslucentSettings params})> items) {
+  String? importPresets(
+    List<({String name, TranslucentSettings params, LucentConfig? lucent})>
+    items,
+  ) {
     final ids = <String>[];
     update(() {
       for (final (i, it) in items.indexed) {
         final id = 'u${DateTime.now().microsecondsSinceEpoch}$i';
         ids.add(id);
-        presets.add(StylePreset(id: id, name: uniqueName(it.name, presets.map((e) => e.name)), params: it.params)..savedJson = translucentToJson(it.params));
+        final pr = StylePreset(
+          id: id,
+          name: uniqueName(it.name, presets.map((e) => e.name)),
+          params: it.params,
+        )..savedJson = translucentToJson(it.params);
+        if (it.lucent != null) {
+          pr.lucent = LucentConfig()..load(it.lucent!.toJson());
+          pr.savedJson = pr.lucent!.toJson();
+        }
+        presets.add(pr);
       }
     });
     return ids.firstOrNull;
@@ -52,7 +75,8 @@ extension AppStatePresets on AppState {
   }
 
   /// True while the values differ from the saved baseline ("Modified").
-  bool presetModified(StylePreset pr) => jsonEncode(pr.values) != jsonEncode(presetBaseline(pr));
+  bool presetModified(StylePreset pr) =>
+      jsonEncode(pr.values) != jsonEncode(presetBaseline(pr));
 
   /// Makes the current values the baseline of a user preset ("Update preset").
   void updatePreset(String id) {

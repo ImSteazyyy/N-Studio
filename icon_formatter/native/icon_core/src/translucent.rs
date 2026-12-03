@@ -93,7 +93,7 @@ pub fn render(size: u32, p: &TranslucentParams) -> RgbaImage {
     let size = size.max(16);
     let mut img = RgbaImage::new(size, size);
     let shape = p.shape.sanitized();
-    let half = size as f32 * shape.size_ratio / 2.0;
+    let half = squircle::plate_half(size, shape.size_ratio);
     let px_unit = 1.0 / half; // one pixel in normalised units
     // base charcoal: 0.5 -> ~#333333 at the centre; never near-absolute black
     let base = 0.11 + p.brightness.clamp(0.0, 1.0) * 0.24;

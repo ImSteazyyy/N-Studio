@@ -301,8 +301,8 @@ mod tests {
 
     #[test]
     fn optical_limit_keeps_glyph_on_plate() {
-        // a glyph as wide as the plate cannot move at all
-        assert_eq!(optical_limit(100.0, 100.0, 93, 10).0, 0.0);
+        // a glyph as wide as the plate (now the full canvas) cannot move at all
+        assert_eq!(optical_limit(100.0, 100.0, 100, 10).0, 0.0);
         // a small glyph moves at most 4% of the canvas
         assert_eq!(optical_limit(100.0, 100.0, 40, 40).0, 4.0);
     }

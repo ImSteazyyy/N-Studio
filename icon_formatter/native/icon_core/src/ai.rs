@@ -1,7 +1,8 @@
 //! Local AI background removal (salient-object segmentation, ONNX).
 //!
-//! Models are optional downloads (rembg releases, Apache-2.0): U²-Net-p,
-//! Silueta (U²-Net distilled) and IS-Net general use. Inference runs with
+//! Models (rembg releases, Apache-2.0): U²-Net-p ships inside the app
+//! (assets/models); Silueta (U²-Net distilled) and IS-Net general use are
+//! optional downloads. Inference runs with
 //! `tract` (pure Rust, CPU) on Windows and Android; a loaded model is cached
 //! and reused across previews and batches.
 
@@ -9,7 +10,7 @@ use crate::imageops::{alpha_bbox, crop, resize};
 use crate::segment::{isolate, SegmentMode, SegmentOptions, SegmentResult};
 use image::{Rgba, RgbaImage};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use tract_onnx::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -39,6 +40,73 @@ impl ModelKind {
             ModelKind::IsnetGeneral => "isnet-general-use",
         }
     }
+    /// Cache key of the Automatic mode (the model is used only for busy backgrounds).
+    pub fn auto_id(self) -> &'static str {
+        match self {
+            ModelKind::U2netp => "auto-u2netp",
+            ModelKind::Silueta => "auto-silueta",
+            ModelKind::IsnetGeneral => "auto-isnet-general-use",
+        }
+    }
+}
+
+/// Parallel AI jobs allowed at once. 3 only on bigger devices (8+ cores and
+/// about 6 GB of RAM); 2 everywhere else.
+fn detect_ai_slots() -> usize {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+    // MemTotal is reported in kB and is a little under the marketed size
+    let ram = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| {
+        s.lines()
+            .find_map(|l| l.strip_prefix("MemTotal:"))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            .map(|kb| kb * 1024)
+    });
+    let big = cores >= 8 && ram.is_some_and(|b| b >= 5_500 * 1024 * 1024);
+    if big {
+        3
+    } else {
+        2
+    }
+}
+
+struct Slots {
+    max: usize,
+    used: Mutex<usize>,
+    free: Condvar,
+}
+
+static SLOTS: OnceLock<Slots> = OnceLock::new();
+
+fn slots() -> &'static Slots {
+    SLOTS.get_or_init(|| Slots { max: detect_ai_slots(), used: Mutex::new(0), free: Condvar::new() })
+}
+
+/// Number of AI inferences that may run at the same time.
+pub fn ai_slot_limit() -> usize {
+    slots().max
+}
+
+/// Runs `f` once a slot is free. Every model inference goes through here, so
+/// a batch of busy icons never holds more than `ai_slot_limit()` large model
+/// buffers at once. Flat icons never reach it.
+pub fn with_ai_slot<T>(f: impl FnOnce() -> T) -> T {
+    struct Release(&'static Slots);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            *self.0.used.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+            self.0.free.notify_one();
+        }
+    }
+    let s = slots();
+    {
+        let mut used = s.used.lock().unwrap_or_else(|e| e.into_inner());
+        while *used >= s.max {
+            used = s.free.wait(used).unwrap_or_else(|e| e.into_inner());
+        }
+        *used += 1;
+    }
+    let _release = Release(s);
+    f()
 }
 
 type Plan = std::sync::Arc<TypedRunnableModel>;
@@ -68,8 +136,12 @@ impl Model {
         })
     }
 
-    /// Raw saliency mask (0..1) at the source resolution.
+    /// Raw saliency mask (0..1) at the source resolution. Bounded by `with_ai_slot`.
     pub fn predict(&self, src: &RgbaImage) -> Result<Vec<f32>, String> {
+        with_ai_slot(|| self.predict_unbounded(src))
+    }
+
+    fn predict_unbounded(&self, src: &RgbaImage) -> Result<Vec<f32>, String> {
         let _g = self.gate.as_ref().map(|m| m.lock());
         let n = self.kind.input_size();
         // flatten alpha over mid grey (icons often have transparent corners)
@@ -238,6 +310,7 @@ pub fn isolate_ai(src: &RgbaImage, model: &Model, opt: AiOptions) -> Result<AiRe
             ambiguous: uncertain,
             method: format!("ai:{}", model.kind.id()),
             notes,
+            ratio_lock: None,
         },
         mask,
         needed: true,

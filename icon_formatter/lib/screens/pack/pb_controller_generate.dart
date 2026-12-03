@@ -2,19 +2,32 @@ part of 'pb_controller.dart';
 
 /// Generation, matching and hand edits.
 extension PbControllerGenerate on PackBuilderController {
+  void _evictImage(String? path) {
+    if (path == null || path.isEmpty) return;
+    try {
+      FileImage(File(path)).evict();
+    } catch (_) {
+      // pure Dart unit tests without a Flutter binding have no imageCache
+    }
+  }
+
   /// The plate of the pack with [plate] applied: the alpha of the frosted
   /// backdrop and its colour. The segmentation is not touched, so the cut-outs
   /// in the cache are reused and only the composition runs again.
   ProcessSettings _withPlate(ProcessSettings s) => plateSettings(s, plate);
 
   /// Renders the originals with the current Studio settings (pack mode).
-  Future<void> generateFromOriginals({List<PbRow>? only}) async {
+  /// When [dark] is provided and the active look supports light/dark plates,
+  /// renders in that polarity instead of the preset's default polarity.
+  Future<void> generateFromOriginals({List<PbRow>? only, bool? dark}) async {
     final st = AppState.I;
-    // icons of a pack or of the Studio are finished: a bulk render leaves them
-    // alone (a row is rendered again only when asked for it: "Rielabora")
+    // icons imported from a pack, folder, or Studio are finished: a bulk render
+    // leaves them alone (only missing apps or previously generated icons are
+    // rendered; an imported row is rendered again only when asked via "Rielabora")
     final finished = {
       for (final r in rows)
-        if (r.generatedId?.startsWith('pk') ?? false) r.original.id,
+        if (r.generatedId != null && !r.generatedId!.startsWith('gen:'))
+          r.original.id,
     };
     final targets =
         only?.map((r) => r.original).toList() ??
@@ -28,28 +41,57 @@ extension PbControllerGenerate on PackBuilderController {
                 ))
               o,
         ];
-    if (targets.isEmpty) return;
+    final forceFromApp = only != null;
+    final wantDual = lightDarkOn && lightDarkSupported;
+    final dualFallbackRows = (targets.isEmpty && wantDual && !forceFromApp)
+        ? [
+            for (final r in (only ?? rows))
+              if (!r.custom &&
+                  chosenVariant(r) == null &&
+                  r.generatedId != null &&
+                  (r.original.path != null || r.original.bytes != null))
+                r,
+          ]
+        : const <PbRow>[];
+    if (targets.isEmpty && dualFallbackRows.isEmpty && !(wantDual && calendars.isNotEmpty)) {
+      return;
+    }
     final byId = {for (final t in targets) t.id: t};
     final rowById = {for (final r in rows) r.original.id: r};
     final out = await AppPaths.I.outputSession('builder');
-    final items = [
-      for (final o in targets)
+    final items = <BatchItem>[];
+    final toCache = <({String key, String path})>[];
+    for (final o in targets) {
+      // When the user explicitly asks to regenerate from the installed app
+      // (`only != null`), always cut from the app's own icon rather than
+      // reusing a previously cached master (which may belong to a pack icon).
+      final src = forceFromApp
+          ? (path: o.path, cutOut: !o.alphaForeground)
+          : _lookSource(o);
+      if (src.path == null && o.bytes == null) continue;
+      if (src.cutOut && o.path != null && !o.alphaForeground) {
+        toCache.add((key: masterKeyOf(o), path: o.path!));
+      }
+      items.add(
         BatchItem(
           id: o.id,
           name: o.title,
-          path: o.path,
-          bytes: o.path == null ? o.bytes : null,
+          path: src.path,
+          bytes: src.path == null ? o.bytes : null,
           output: p.join(
             out,
             '${sanitizeDrawableName(name: o.package.isNotEmpty ? o.package : o.title)}_${o.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
           ),
-          // per-app choice: keep the white closed inside the symbol
-          segment: st.packCorrections[o.key]?['keepWhite'] == true
+          // Reuse the cached level-1 glyph when present; otherwise cut out once.
+          segment: !src.cutOut
+              ? keepAlphaSegment()
+              : st.packCorrections[o.key]?['keepWhite'] == true
               ? copySegment(st.packSegment, removeHoles: false)
               : null,
-          skipIsolation: false,
+          skipIsolation: !src.cutOut,
         ),
-    ];
+      );
+    }
     _set(S.pbGenerazione(0, items.length), prog: 0, running: true);
     _deferAppSaves = true;
     final cancel = CancelToken();
@@ -57,64 +99,132 @@ extension PbControllerGenerate on PackBuilderController {
     var done = 0;
     var okCount = 0;
     try {
-      await for (final ev in runBatch(
-        items: items,
-        settings: _withPlate(st.settingsFor(
-          st.packMode,
-          presetId: st.packPresetId,
-          seg: st.packSegment,
-        )),
-        threads: st.threads,
-        cancel: cancel,
-      )) {
-        done = ev.done;
-        final r = ev.result;
-        final o = byId[r.id];
-        if (o != null && r.ok && r.output != null) {
-          final gid = 'gen:${o.id}';
-          okCount++;
-          // a scan of the whole list per icon was quadratic over a 5000 batch
-          if (_genById.containsKey(gid))
-            generated.removeWhere((g) => g.id == gid);
-          // same name/package as the original: the association is exact
-          final g = PbIcon(
-            id: gid,
-            label: o.label,
-            package: o.package,
-            activity: o.activity,
-            file: o.file.isNotEmpty ? o.file : p.basename(r.output!),
-            path: r.output,
+      if (targets.isNotEmpty) {
+        final baseSettings = (dark != null && _packLook != null)
+            ? _lookSettings(dark)
+            : _withPlate(
+                st.settingsFor(
+                  st.packMode,
+                  presetId: st.packPresetId,
+                  seg: st.packSegment,
+                ),
+              );
+        await for (final ev in runBatch(
+          items: items,
+          settings: baseSettings,
+          threads: st.threads,
+          cancel: cancel,
+        )) {
+          done = ev.done;
+          final r = ev.result;
+          final o = byId[r.id];
+          if (o != null && r.ok && r.output != null) {
+            _evictImage(r.output);
+            final gid = 'gen:${o.id}';
+            okCount++;
+            // a scan of the whole list per icon was quadratic over a 5000 batch
+            if (_genById.containsKey(gid)) {
+              generated.removeWhere((g) => g.id == gid);
+            }
+            // same name/package as the original: the association is exact
+            final g = PbIcon(
+              id: gid,
+              label: o.label,
+              package: o.package,
+              activity: o.activity,
+              file: o.file.isNotEmpty ? o.file : p.basename(r.output!),
+              path: r.output,
+            );
+            generated.add(g);
+            _genById[gid] = g;
+            // the new render is the reference for the change check of the system icon
+            _changedKeys.remove(o.key);
+            if (o.id.startsWith('app:')) unawaited(_rememberFingerprint(o));
+            final row = rowById[o.id];
+            if (row != null && (forceFromApp || !row.custom)) {
+              if (forceFromApp && row.custom) {
+                custom.remove(row.original.key);
+                row.custom = false;
+              }
+              if (forceFromApp) {
+                lightVariantByKey.remove(row.original.key);
+                darkVariantByKey.remove(row.original.key);
+              }
+              row.generatedId = gid;
+              row.baseGeneratedId = gid;
+              row.auto = MatchState.confident;
+              row.manual = false;
+              row.changedOriginal = false;
+              row.reason = S.pbRielaborata;
+              _forgetChoice(row);
+              _save(row);
+            }
+          }
+          _set(
+            S.pbGenerazione(done, ev.total),
+            prog: ev.total == 0 ? null : done / ev.total,
+            throttle: done < ev.total,
           );
-          generated.add(g);
-          _genById[gid] = g;
-          // the new render is the reference for the change check of the system icon
-          _changedKeys.remove(o.key);
-          if (o.id.startsWith('app:')) unawaited(_rememberFingerprint(o));
-          final row = rowById[o.id];
-          if (row != null &&
-              !row.custom &&
-              (only != null || _studioFor(o) == null)) {
-            row.generatedId = gid;
-            row.baseGeneratedId = gid;
-            row.auto = MatchState.confident;
-            row.manual = false;
-            row.changedOriginal = false;
-            row.reason = S.pbRielaborata;
-            _forgetChoice(row);
-            _save(row);
+        }
+        if (okCount > 0) {
+          _log(
+            only == null ? S.packLogCreate(okCount) : S.packLogRielabora(okCount),
+          );
+        }
+        if (only == null) await _redoCustom();
+        // the cut-out of every app cut here is kept for the plate-only renders
+        if (toCache.isNotEmpty) {
+          await keepMasters(
+            ForegroundStore.shared,
+            toCache,
+            st.settingsFor(st.packMode, presetId: st.packPresetId, seg: st.packSegment),
+          );
+        }
+      }
+      if (wantDual) {
+        final dualRows = only != null
+            ? [
+                for (final r in only)
+                  if (!r.custom &&
+                      chosenVariant(r) == null &&
+                      (r.original.path != null || r.original.bytes != null))
+                    r,
+              ]
+            : [
+                for (final r in rows)
+                  if (!r.custom &&
+                      chosenVariant(r) == null &&
+                      r.generatedId != null &&
+                      (r.original.path != null || r.original.bytes != null))
+                    r,
+              ];
+        if (dualRows.isNotEmpty) {
+          // Sequential order: all dark icons first, then all light icons.
+          final night = await _renderLook(
+            dualRows,
+            dark: true,
+            phaseLabel: 'Scuro',
+          );
+          final day = await _renderLook(
+            dualRows,
+            dark: false,
+            phaseLabel: 'Chiaro',
+          );
+          for (final r in dualRows) {
+            final dPath = day[r.original.id];
+            final nPath = night[r.original.id];
+            if (dPath != null && dPath.isNotEmpty) {
+              lightVariantByKey[r.original.key] = dPath;
+            }
+            if (nPath != null && nPath.isNotEmpty) {
+              darkVariantByKey[r.original.key] = nPath;
+            }
           }
         }
-        _set(
-          S.pbGenerazione(done, ev.total),
-          prog: ev.total == 0 ? null : done / ev.total,
-          throttle: done < ev.total,
-        );
+        if (only == null && calendars.isNotEmpty) {
+          await _ensureCalendarLightDarkVariants(force: true);
+        }
       }
-      if (okCount > 0)
-        _log(
-          only == null ? S.packLogCreate(okCount) : S.packLogRielabora(okCount),
-        );
-      if (only == null) await _redoCustom();
     } finally {
       _runCancel = null;
       _deferAppSaves = false;
@@ -127,6 +237,53 @@ extension PbControllerGenerate on PackBuilderController {
       unawaited(st.pruneCutouts());
     }
     if (only == null) await match();
+  }
+
+  /// Studio icons sent to the Pack, rendered from their source with the Pack's own
+  /// settings. A stored cut-out (alphaForeground) is plated once; the render goes to
+  /// [PbIcon.path] and the source is kept in [PbIcon.sourcePath].
+  /// shortcut: the Studio's per-icon placement and strategy are not carried over, only its segmentation.
+  Future<void> renderStudioSources(List<PbIcon> icons) async {
+    final todo = [
+      for (final g in icons)
+        if (g.path != null) g,
+    ];
+    if (todo.isEmpty) return;
+    final st = AppState.I;
+    final out = await AppPaths.I.outputSession('builder');
+    final byId = {for (final g in todo) g.id: g};
+    final items = [
+      for (final g in todo)
+        BatchItem(
+          id: g.id,
+          name: g.title,
+          path: g.path,
+          output: p.join(
+            out,
+            'studio_${g.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
+          ),
+          segment: g.alphaForeground ? keepAlphaSegment() : null,
+          skipIsolation: false,
+        ),
+    ];
+    for (final g in todo) {
+      g.sourcePath = g.path;
+    }
+    await for (final ev in runBatch(
+      items: items,
+      settings: _withPlate(
+        st.settingsFor(st.packMode, presetId: st.packPresetId, seg: st.packSegment),
+      ),
+      threads: st.threads,
+      cancel: CancelToken(),
+    )) {
+      final r = ev.result;
+      final g = byId[r.id];
+      if (g != null && r.ok && r.output != null) {
+        _evictImage(r.output);
+        g.path = r.output;
+      }
+    }
   }
 
   /// Name/package index first, visual comparison only where needed: the
@@ -177,13 +334,13 @@ extension PbControllerGenerate on PackBuilderController {
         final pkIcon = generatedById(row.generatedId);
         if (pkIcon != null &&
             pkIcon.id.startsWith('pk') &&
-            pkIcon.package == row.original.package)
+            pkIcon.package == row.original.package) {
           row.auto = MatchState.confident;
+        }
         // saved corrections win over the automatic association
         final c = corr[row.original.key];
         if (c != null) {
           row.excluded = c['excluded'] == true;
-          row.verified = c['verified'] == true;
           // saved by icon id now; an older save holds the app key (first icon of it)
           final gk = c['generated'] as String?;
           final pick = gk == null ? null : (_genById[gk] ?? genByKey[gk]);
@@ -212,11 +369,7 @@ extension PbControllerGenerate on PackBuilderController {
         _linkVariant(row);
       }
       _recount();
-      final n = rows
-          .where(
-            (r) => r.state == PbState.confident || r.state == PbState.verified,
-          )
-          .length;
+      final n = rows.where((r) => r.state == PbState.confident).length;
       _set(S.pbRisultatoAbbinamento(n, rows.length), running: false);
     } catch (e) {
       _set(S.errore(e), running: false);
@@ -243,10 +396,11 @@ extension PbControllerGenerate on PackBuilderController {
     return byComp ?? byPkg;
   }
 
-  /// Studio icons come before anything matched or regenerated here; only a
-  /// later hand association or hand-made icon in the Pack goes above them.
+  /// Studio icons apply when no explicit manual correction owns the row.
   bool _applyStudio(PbRow row) {
-    if (row.manual || row.custom) return false;
+    if (row.manual || row.custom) {
+      return false;
+    }
     final g = _studioFor(row.original);
     if (g == null) return false;
     row.generatedId = g.id;
@@ -269,11 +423,13 @@ extension PbControllerGenerate on PackBuilderController {
           t == null ||
           t == EditTreatment.raw ||
           path == null ||
-          !File(src).existsSync())
+          !File(src).existsSync()) {
         continue;
+      }
       try {
         final png = await renderEdit(src, t);
         await File(path).writeAsBytes(png, flush: true);
+    _evictImage(path);
         ImageStamps.bump(path);
       } catch (_) {
         // the previous file stays
@@ -315,7 +471,6 @@ extension PbControllerGenerate on PackBuilderController {
           ? (g.id.startsWith('pk') ? g.key : g.id)
           : null,
       'excluded': row.excluded,
-      'verified': row.verified,
     };
     // a batch saves per icon: one app-wide rebuild and one disk save at the end
     if (_deferAppSaves) {
@@ -364,27 +519,40 @@ extension PbControllerGenerate on PackBuilderController {
     notifyListeners();
   }
 
-  void setVerified(PbRow row, bool v) {
-    row.verified = v;
-    // a verified icon is accepted as it is now: its fingerprint is the new reference
-    if (v && row.changedOriginal) _acceptOriginal(row);
-    _save(row);
+  /// Batch form of [setExcluded] for the selection bar: one save and one rebuild.
+  void setExcludedMany(Iterable<PbRow> list, bool v) {
+    _deferAppSaves = true;
+    try {
+      for (final row in list) {
+        row.excluded = v;
+        _linkVariant(row);
+        _save(row);
+      }
+    } finally {
+      _deferAppSaves = false;
+      if (_appSavePending) {
+        _appSavePending = false;
+        AppState.I.update(() {});
+      }
+    }
+    _recount();
     notifyListeners();
   }
 
-  void _acceptOriginal(PbRow row) {
-    row.changedOriginal = false;
-    _changedKeys.remove(row.original.key);
-    unawaited(_rememberFingerprint(row.original));
-  }
-
   /// Settings of the pack mode with the per-icon treatment applied.
-  ProcessSettings editSettings(EditTreatment t, {int? size}) {
+  ProcessSettings editSettings(
+    EditTreatment t, {
+    int? size,
+    double? toleranceOverride,
+  }) {
     final st = AppState.I;
+    final seg = toleranceOverride == null
+        ? st.packSegment
+        : copySegment(st.packSegment, tolerance: toleranceOverride);
     final s = st.settingsFor(
       st.packMode,
       presetId: st.packPresetId,
-      seg: st.packSegment,
+      seg: seg,
     );
     final strategy = switch (t) {
       EditTreatment.plateColor => LucentStrategy.plateColor,
@@ -403,6 +571,8 @@ extension PbControllerGenerate on PackBuilderController {
           ink: l.ink,
           backdrop: l.backdrop,
           shape: l.shape,
+          customShape: l.customShape,
+          nothingTone: l.nothingTone,
           monochrome: l.monochrome,
           keepComposition: l.keepComposition,
           glyphScale: l.glyphScale,
@@ -424,9 +594,13 @@ extension PbControllerGenerate on PackBuilderController {
     );
   }
 
-  Future<Uint8List> renderEdit(String source, EditTreatment t) {
+  Future<Uint8List> renderEdit(
+    String source,
+    EditTreatment t, {
+    double? toleranceOverride,
+  }) {
     _lastEdit = (source, t);
-    return _renderEditAt(source, t, null);
+    return _renderEditAt(source, t, null, toleranceOverride: toleranceOverride);
   }
 
   /// Small render of [t] (about [size] px) for the treatment picker: the same
@@ -440,8 +614,9 @@ extension PbControllerGenerate on PackBuilderController {
   Future<Uint8List> _renderEditAt(
     String source,
     EditTreatment t,
-    int? size,
-  ) async {
+    int? size, {
+    double? toleranceOverride,
+  }) async {
     if (t == EditTreatment.raw) {
       final dest = p.join(await AppPaths.I.workDir('edit'), 'raw.png');
       await importAsPng(src: source, dest: dest);
@@ -456,12 +631,12 @@ extension PbControllerGenerate on PackBuilderController {
       await importAsPng(src: source, dest: dest);
       return composeGlyphPng(
         glyphPng: await File(dest).readAsBytes(),
-        settings: editSettings(t, size: size),
+        settings: editSettings(t, size: size, toleranceOverride: toleranceOverride),
       );
     }
     final r = await previewFile(
       path: source,
-      settings: editSettings(t, size: size),
+      settings: editSettings(t, size: size, toleranceOverride: toleranceOverride),
     );
     return r.png;
   }
@@ -470,11 +645,13 @@ extension PbControllerGenerate on PackBuilderController {
   /// to the app's package/activity and used by every export and by the pack
   /// applied on the phone. The previous choice is kept for "Ripristina".
   Future<void> applyEdit(PbRow row, Uint8List png) async {
+    _handEdit.remove(row.original.key);
     await Directory(_customDir).create(recursive: true);
     final name =
         '${sanitizeDrawableName(name: row.original.package.isNotEmpty ? row.original.package : row.original.title)}_${DateTime.now().millisecondsSinceEpoch}.png';
     final path = p.join(_customDir, name);
     await File(path).writeAsBytes(png, flush: true);
+    _evictImage(path);
     final old = custom[row.original.key];
     final prev = old != null
         ? old['prev']
@@ -504,7 +681,7 @@ extension PbControllerGenerate on PackBuilderController {
     custom[row.original.key] = {
       'path': path,
       'prev': prev,
-      if (src != null) 'src': src,
+      'src': ?src,
       if (le != null) 'treatment': le.$2.name,
     };
     final id = 'custom:${row.original.key}';
@@ -515,6 +692,46 @@ extension PbControllerGenerate on PackBuilderController {
     row.baseGeneratedId = row.generatedId;
     _recount();
     status = S.pbIconaAggiornata(row.original.title);
+    notifyListeners();
+  }
+
+  /// Source and treatment of [row]'s hand-made icon, when its source file is there.
+  ({String src, EditTreatment treatment})? customSource(PbRow row) {
+    final c = custom[row.original.key];
+    final src = c?['src'];
+    if (src == null || !File(src).existsSync()) return null;
+    final t =
+        EditTreatment.values
+            .where((v) => v.name == c?['treatment'])
+            .firstOrNull ??
+        EditTreatment.auto;
+    return (src: src, treatment: t);
+  }
+
+  /// Whether a saved hand edit shapes the hand-made icon of [row] (only for
+  /// automatic cut-outs, where the editor applies). Cached until it changes.
+  Future<bool> handEditSaved(PbRow row) {
+    final s = customSource(row);
+    if (s == null || s.treatment != EditTreatment.auto)
+      return Future.value(false);
+    return _handEdit.putIfAbsent(
+      row.original.key,
+      () => editSaved(path: s.src, settings: editSettings(EditTreatment.auto)),
+    );
+  }
+
+  /// Drops the saved hand edit of [row]'s source and renders the icon with the
+  /// automatic cut-out again. Other icons of the same source follow on their next run.
+  Future<void> restoreAutomatic(PbRow row) async {
+    final s = customSource(row);
+    final path = custom[row.original.key]?['path'];
+    if (s == null || path == null || s.treatment != EditTreatment.auto) return;
+    _handEdit.remove(row.original.key);
+    await editClear(path: s.src, settings: editSettings(EditTreatment.auto));
+    final png = await renderEdit(s.src, EditTreatment.auto);
+    await File(path).writeAsBytes(png, flush: true);
+    _evictImage(path);
+    ImageStamps.bump(path);
     notifyListeners();
   }
 
@@ -545,7 +762,13 @@ extension PbControllerGenerate on PackBuilderController {
     final ok = rows.where((r) => !r.excluded && r.generatedId != null).toList();
     if (ok.isEmpty) return null;
     final dir = await AppPaths.I.workDir('iconpack');
-    final apps = [...await _packEntries(ok), ..._calendarApps];
+    final variants = await _lightDarkVariants(ok);
+    _nightPack = variants != null && variants.isNotEmpty;
+    final apps = [
+      ...await _packEntries(ok, variants: variants),
+      ..._calendarApps,
+      ...await _clockApps(),
+    ];
     final res = await buildIconPack(
       apps: apps,
       outDir: dir,
@@ -557,13 +780,20 @@ extension PbControllerGenerate on PackBuilderController {
 
   /// Pack entries of [ok]: each icon under its own app and under the apps it
   /// is aliased to (an alias replaces that app's own entry). Label = pack name.
-  Future<List<IconPackApp>> _packEntries(List<PbRow> ok) async {
+  Future<List<IconPackApp>> _packEntries(
+    List<PbRow> ok, {
+    Map<String, (String, String)>? variants,
+  }) async {
     final byKey = {for (final r in rows) r.original.key: r};
     final pngByKey = <String, String>{};
+    final nightByKey = <String, String>{};
     final keyed = <(String, IconPackApp)>[];
     for (final r in ok) {
       final g = generatedById(r.generatedId)!;
-      final png = pngByKey[r.original.key] = g.path ?? await _materialize(g);
+      final v = variants?[r.original.key];
+      final png = pngByKey[r.original.key] =
+          v?.$1 ?? g.path ?? await _materialize(g);
+      final night = nightByKey[r.original.key] = v?.$2 ?? '';
       keyed.add((
         PackBuilderController._compKey(r.original),
         IconPackApp(
@@ -571,6 +801,7 @@ extension PbControllerGenerate on PackBuilderController {
           package: r.original.package,
           activity: r.original.activity,
           png: png,
+          nightPng: night,
         ),
       ));
     }
@@ -585,11 +816,364 @@ extension PbControllerGenerate on PackBuilderController {
             package: t.original.package,
             activity: t.original.activity,
             png: pngByKey[r.original.key]!,
+            nightPng: nightByKey[r.original.key] ?? '',
           ),
         ));
       }
     }
     return pack2LastWins(keyed);
+  }
+
+  /// Ensures both dark and light variants (and 31-day calendar variants) exist
+  /// for all eligible rows when [lightDarkOn] is active.
+  Future<void> ensureLightDarkGenerated({bool forceCalendar = false}) async {
+    if (!lightDarkOn || !supportsLightDark(_packLook) || busy) return;
+    final targets = [
+      for (final r in rows)
+        if (!r.custom &&
+            chosenVariant(r) == null &&
+            r.generatedId != null &&
+            (r.original.path != null ||
+                r.original.bytes != null ||
+                generatedById(r.generatedId)?.path != null))
+          r,
+    ];
+    final hasCal = calendars.isNotEmpty;
+    if (targets.isEmpty && !hasCal) return;
+    _set(S.pbGenerazione(0, targets.length), prog: 0, running: true);
+    try {
+      if (targets.isNotEmpty) {
+        await _lightDarkVariants(targets);
+      }
+      if (hasCal) {
+        await _ensureCalendarLightDarkVariants(force: forceCalendar);
+      }
+    } finally {
+      _set(S.pbGenerateCaricate(generated.length), running: false);
+      notifyListeners();
+    }
+  }
+
+  /// Light and dark icons: each plain icon rendered twice, the light plate for
+  /// day and the dark plate for night. Null when the option is off or the look
+  /// has one tone. Hand-made and Studio icons keep their single image.
+  Future<Map<String, (String, String)>?> _lightDarkVariants(
+    List<PbRow> ok,
+  ) async {
+    if (!lightDarkOn || !supportsLightDark(_packLook)) return null;
+    // Render both light and dark plates for every app with a source image
+    // (including Studio imports), keeping per-app custom edits and chosen variants intact.
+    final plain = [
+      for (final r in ok)
+        if (!r.custom &&
+            chosenVariant(r) == null &&
+            (r.original.path != null || r.original.bytes != null))
+          r,
+    ];
+    if (plain.isEmpty) return null;
+    final out = <String, (String, String)>{};
+    final missing = <PbRow>[];
+    for (final r in plain) {
+      final l = lightVariantByKey[r.original.key];
+      final d = darkVariantByKey[r.original.key];
+      if (l != null &&
+          d != null &&
+          File(l).existsSync() &&
+          File(d).existsSync()) {
+        out[r.original.key] = (l, d);
+      } else {
+        missing.add(r);
+      }
+    }
+    if (missing.isNotEmpty) {
+      // Sequential order: all dark icons first, then all light icons.
+      final night = await _renderLook(
+        missing,
+        dark: true,
+        phaseLabel: 'Scuro',
+      );
+      final day = await _renderLook(
+        missing,
+        dark: false,
+        phaseLabel: 'Chiaro',
+      );
+      for (final r in missing) {
+        final dPath = day[r.original.id];
+        final nPath = night[r.original.id];
+        if (dPath != null && nPath != null) {
+          lightVariantByKey[r.original.key] = dPath;
+          darkVariantByKey[r.original.key] = nPath;
+          out[r.original.key] = (dPath, nPath);
+        }
+      }
+    }
+    if (calendars.isNotEmpty) {
+      await _ensureCalendarLightDarkVariants();
+    }
+    return out;
+  }
+
+  /// Forces the latest icons sent from Studio to take effect across matching
+  /// rows in Icons, evicting cached thumbnails.
+  Future<int> applyLatestStudioIcons() async {
+    final studio = generated.where((g) => g.id.startsWith('studio:')).toList();
+    if (studio.isEmpty) return 0;
+    var updated = 0;
+    for (final g in studio) {
+      _evictImage(g.path);
+    }
+    for (final r in rows) {
+      final g = _studioFor(r.original, among: studio);
+      if (g != null) {
+        r.generatedId = g.id;
+        r.baseGeneratedId = g.id;
+        r.manual = false;
+        r.custom = false;
+        r.original.isFresh = false;
+        r.auto = MatchState.confident;
+        r.reason = S.pbDaStudio;
+        final corr = AppState.I.packCorrections[r.original.key];
+        if (corr != null) {
+          AppState.I.update(
+            () => AppState.I.packCorrections[r.original.key] = {
+              ...corr,
+              'generated': null,
+              'fresh': false,
+            },
+          );
+        }
+        updated++;
+      }
+    }
+    _recount();
+    _persist();
+    notifyListeners();
+    if (lightDarkOn && lightDarkSupported) {
+      for (final r in rows) {
+        final g = generatedById(r.generatedId);
+        if (g == null || !g.id.startsWith('studio:')) continue;
+        if (g.darkPath != null && File(g.darkPath!).existsSync()) {
+          darkVariantByKey[r.original.key] = g.darkPath!;
+        }
+        if (g.lightPath != null && File(g.lightPath!).existsSync()) {
+          lightVariantByKey[r.original.key] = g.lightPath!;
+        }
+      }
+      if (calendars.isNotEmpty) {
+        await _ensureCalendarLightDarkVariants(force: true);
+      }
+      notifyListeners();
+    }
+    return updated;
+  }
+
+  /// Renders the originals of [rows] in one look (light or dark plate).
+  /// Returns the output path of each icon id that rendered.
+  Future<Map<String, String>> _renderLook(
+    List<PbRow> rows, {
+    required bool dark,
+    String? phaseLabel,
+  }) async {
+    final st = AppState.I;
+    final out = await AppPaths.I.outputSession(dark ? 'packnight' : 'packday');
+    final settings = _lookSettings(dark);
+    final done = <String, String>{};
+    final items = <BatchItem>[];
+    for (final r in rows) {
+      final g = generatedById(r.generatedId);
+      final importedPack =
+          g != null &&
+          (g.id.startsWith('pk') || g.id.startsWith('g')) &&
+          g.path != null &&
+          File(g.path!).existsSync();
+      // Option B: imported packs (e.g. iPrismos Dark) also go through the core
+      // cutout + Plate-to-Plate Ratio Lock pipeline so Dark and Light share the
+      // exact N-Studio plate while preserving original symbol proportions.
+      final src = importedPack
+          ? (path: g.sourcePath ?? g.path, cutOut: true)
+          : _lookSource(r.original);
+      if (src.path == null && r.original.bytes == null) continue;
+      items.add(
+        BatchItem(
+          id: r.original.id,
+          name: r.original.title,
+          path: src.path,
+          bytes: src.path == null ? r.original.bytes : null,
+          output: p.join(
+            out,
+            '${sanitizeDrawableName(name: r.original.package.isNotEmpty ? r.original.package : r.original.title)}_${r.original.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
+          ),
+          // a stored master or imported pack icon is placed as it is; otherwise the per-app choice
+          segment: !src.cutOut
+              ? keepAlphaSegment()
+              : st.packCorrections[r.original.key]?['keepWhite'] == true
+              ? copySegment(st.packSegment, removeHoles: false)
+              : null,
+          skipIsolation: !src.cutOut,
+        ),
+      );
+    }
+    if (items.isEmpty) return done;
+    await for (final ev in runBatch(
+      items: items,
+      settings: settings,
+      threads: st.threads,
+      cancel: CancelToken(),
+    )) {
+      final res = ev.result;
+      if (res.ok && res.output != null) {
+        _evictImage(res.output);
+        done[res.id] = res.output!;
+      }
+      _set(
+        phaseLabel == null
+            ? S.pbGenerazione(ev.done, ev.total)
+            : '$phaseLabel: ${ev.done}/${ev.total}',
+        prog: ev.total == 0 ? null : ev.done / ev.total,
+        throttle: ev.done < ev.total,
+      );
+    }
+    await keepMasters(
+      ForegroundStore.shared,
+      [
+        for (final r in rows)
+          if (_lookSource(r.original).cutOut && r.original.path != null && !r.original.alphaForeground)
+            (key: masterKeyOf(r.original), path: r.original.path!),
+      ],
+      settings,
+    );
+    return done;
+  }
+
+  /// Renders all dynamic calendar day icons sequentially: first dark mode
+  /// (all 31 days per app), then light mode (all 31 days per app).
+  Future<void> _ensureCalendarLightDarkVariants({bool force = false}) async {
+    if (!lightDarkOn || !supportsLightDark(_packLook) || calendars.isEmpty) {
+      return;
+    }
+    final todo = <PbIcon>[];
+    for (final g in calendars) {
+      if (g.path == null || g.calendarDay < 1 || g.calendarDay > 31) continue;
+      final k = '${g.package}:${g.calendarDay}';
+      if (!force) {
+        final l = calendarLightVariantByKey[k];
+        final d = calendarDarkVariantByKey[k];
+        if (l != null && d != null && File(l).existsSync() && File(d).existsSync()) {
+          continue;
+        }
+      }
+      todo.add(g);
+    }
+    if (todo.isEmpty) return;
+
+    Future<Map<String, String>> renderCalLook({
+      required bool dark,
+      required String phaseLabel,
+    }) async {
+      final st = AppState.I;
+      final out = await AppPaths.I.outputSession(
+        dark ? 'calnight' : 'calday',
+      );
+      final items = [
+        for (final g in todo)
+          BatchItem(
+            id: '${g.package}:${g.calendarDay}',
+            name: '${g.package}_${g.calendarDay}',
+            path: g.sourcePath ?? g.path,
+            output: p.join(
+              out,
+              'cal_${sanitizeDrawableName(name: g.package)}_${g.calendarDay}.png',
+            ),
+            segment: g.alphaForeground ? keepAlphaSegment() : null,
+            skipIsolation: false,
+          ),
+      ];
+      final resMap = <String, String>{};
+      await for (final ev in runBatch(
+        items: items,
+        settings: _lookSettings(dark),
+        threads: st.threads,
+        cancel: CancelToken(),
+      )) {
+        final r = ev.result;
+        if (r.ok && r.output != null) {
+          _evictImage(r.output);
+          resMap[r.id] = r.output!;
+        }
+        _set(
+          '$phaseLabel: ${ev.done}/${ev.total}',
+          prog: ev.total == 0 ? null : ev.done / ev.total,
+          throttle: ev.done < ev.total,
+        );
+      }
+      return resMap;
+    }
+
+    final darkMap = await renderCalLook(
+      dark: true,
+      phaseLabel: 'Calendario scuro',
+    );
+    final lightMap = await renderCalLook(
+      dark: false,
+      phaseLabel: 'Calendario chiaro',
+    );
+    for (final entry in darkMap.entries) {
+      calendarDarkVariantByKey[entry.key] = entry.value;
+    }
+    for (final entry in lightMap.entries) {
+      calendarLightVariantByKey[entry.key] = entry.value;
+    }
+  }
+
+  /// Where a row is rendered from: its stored foreground master, else its original.
+  ({String? path, bool cutOut}) _lookSource(PbIcon o) => renderSource(
+        ForegroundStore.shared,
+        masterKeyOf(o),
+        o.path,
+        alphaForeground: o.alphaForeground,
+      );
+
+  /// Key of an app's master: its package (one master per app), else its key.
+  String masterKeyOf(PbIcon o) => o.package.isNotEmpty ? o.package : o.key;
+
+  /// The pack's settings with the Lucent plate in the dark or the light mode.
+  ProcessSettings _lookSettings(bool dark) {
+    final st = AppState.I;
+    final s = st.settingsFor(
+      st.packMode,
+      presetId: st.packPresetId,
+      seg: st.packSegment,
+    );
+    final look = _packLook!;
+    final built = ProcessSettings(
+      size: s.size,
+      background: BackgroundSettings.lucent(
+        params: lookInMode(look, dark: dark).toSettings(),
+      ),
+      placement: s.placement,
+      segment: s.segment,
+      ai: s.ai,
+      effects: s.effects,
+      cutCacheDir: s.cutCacheDir,
+    );
+    // a whole-pack plate colour would make both looks the same: only its opacity applies
+    final p = plate;
+    return plateSettings(
+      built,
+      p == null ? null : PlateOverride(opacity: p.opacity, mode: 'auto'),
+    );
+  }
+
+  /// The Lucent look the pack renders with; falls back to the active Studio
+  /// Lucent look when packMode is original so dual light/dark generation can
+  /// still render day and night plates.
+  LucentConfig? get _packLook {
+    final st = AppState.I;
+    return switch (st.packMode) {
+      StudioMode.translucent => st.lucent,
+      StudioMode.preset => st.presetById(st.packPresetId).lucent,
+      StudioMode.original => st.presetById(st.activePresetId).lucent ?? st.lucent,
+    };
   }
 
   /// Entries the pack will hold (each icon's own app and its aliases), as

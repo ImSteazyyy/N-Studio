@@ -9,8 +9,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'engine.freezed.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_kind`, `ai_of`, `argb_bytes`, `background_image`, `candidates`, `check_size`, `effects_of`, `handle`, `isolate_with`, `item_result`, `lucent_of`, `pack_info`, `placement_dto`, `plate_shape`, `preview_image`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`
+// These functions are ignored because they are not marked as `pub`: `ai_kind`, `ai_of`, `apply_op`, `argb_bytes`, `background_image`, `base_alpha`, `candidates`, `check_size`, `edit_base`, `edit_key`, `effects_of`, `fit_view`, `frame_of`, `handle`, `isolate_with`, `item_result`, `lucent_of`, `pack_info`, `placement_dto`, `plate_shape`, `preview_image`, `rgb_of`, `step_history`, `with_session`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `EditBase`, `EditSession`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 EffectSettings defaultEffectSettings() =>
     RustLib.instance.api.crateApiEngineDefaultEffectSettings();
@@ -170,6 +171,15 @@ Future<List<PackImage>> collectImages({
   workDir: workDir,
 );
 
+/// Studio / Pack Inspector: how many clock entries an icon pack declares.
+Future<ClockReportInfo> findClockReport({
+  required String input,
+  required String workDir,
+}) => RustLib.instance.api.crateApiEngineFindClockReport(
+  input: input,
+  workDir: workDir,
+);
+
 /// Studio › "Calendario da un icon pack": only the calendar icons of a pack
 /// (APK, ZIP or folder), every day it has, highest density.
 Future<List<CalendarIconInfo>> findCalendarIcons({
@@ -243,6 +253,86 @@ Future<List<MatchOutput>> matchIcons({
 Future<double> visualSimilarity({required String a, required String b}) =>
     RustLib.instance.api.crateApiEngineVisualSimilarity(a: a, b: b);
 
+/// Opens an editor session for the cut-out of `path` under `settings`. A saved
+/// edit of the same cut-out is loaded.
+Future<EditOpen> editOpen({
+  required String path,
+  required ProcessSettings settings,
+}) =>
+    RustLib.instance.api.crateApiEngineEditOpen(path: path, settings: settings);
+
+/// Brush stroke erasing (or restoring) along `points`, given as x,y pairs in
+/// 0..1 of the glyph box. `radius` is a fraction of the glyph's longest side.
+Future<EditFrame> editStroke({
+  required BigInt id,
+  required List<double> points,
+  required double radius,
+  required bool restore,
+}) => RustLib.instance.api.crateApiEngineEditStroke(
+  id: id,
+  points: points,
+  radius: radius,
+  restore: restore,
+);
+
+/// Erases the region of same-looking pixels around (x, y) (0..1 of the glyph box).
+Future<EditFrame> editFlood({
+  required BigInt id,
+  required double x,
+  required double y,
+  required double tolerance,
+}) => RustLib.instance.api.crateApiEngineEditFlood(
+  id: id,
+  x: x,
+  y: y,
+  tolerance: tolerance,
+);
+
+/// Re-runs the automatic cut-out with `tolerance`. It starts from the automatic
+/// result again, so manual edits of that cut-out are dropped and history resets.
+Future<EditFrame> editAuto({required BigInt id, required double tolerance}) =>
+    RustLib.instance.api.crateApiEngineEditAuto(id: id, tolerance: tolerance);
+
+/// Edge softness of the mask (0..1). Not part of the undo history.
+Future<EditFrame> editFeather({required BigInt id, required double feather}) =>
+    RustLib.instance.api.crateApiEngineEditFeather(id: id, feather: feather);
+
+Future<EditFrame> editUndo({required BigInt id}) =>
+    RustLib.instance.api.crateApiEngineEditUndo(id: id);
+
+Future<EditFrame> editRedo({required BigInt id}) =>
+    RustLib.instance.api.crateApiEngineEditRedo(id: id);
+
+/// Back to the automatic result (undoable; feather goes back to 0).
+Future<EditFrame> editReset({required BigInt id}) =>
+    RustLib.instance.api.crateApiEngineEditReset(id: id);
+
+/// Saves the edit beside the cut-out cache entry. An edit equal to the
+/// automatic result removes the saved one. Without a cache folder nothing is saved.
+Future<void> editCommit({required BigInt id}) =>
+    RustLib.instance.api.crateApiEngineEditCommit(id: id);
+
+Future<void> editClose({required BigInt id}) =>
+    RustLib.instance.api.crateApiEngineEditClose(id: id);
+
+/// True when a saved hand edit applies to the cut-out of `path` under `settings`.
+Future<bool> editSaved({
+  required String path,
+  required ProcessSettings settings,
+}) => RustLib.instance.api.crateApiEngineEditSaved(
+  path: path,
+  settings: settings,
+);
+
+/// Removes the saved hand edit of the cut-out of `path`, so the automatic one shows again.
+Future<void> editClear({
+  required String path,
+  required ProcessSettings settings,
+}) => RustLib.instance.api.crateApiEngineEditClear(
+  path: path,
+  settings: settings,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<CancelToken>>
 abstract class CancelToken implements RustOpaqueInterface {
   void cancel();
@@ -309,16 +399,24 @@ class AiSettings {
   final double low;
   final double high;
 
+  /// Automatic: the model runs only on icons with a busy background.
+  final bool auto;
+
   const AiSettings({
     required this.modelPath,
     required this.model,
     required this.low,
     required this.high,
+    required this.auto,
   });
 
   @override
   int get hashCode =>
-      modelPath.hashCode ^ model.hashCode ^ low.hashCode ^ high.hashCode;
+      modelPath.hashCode ^
+      model.hashCode ^
+      low.hashCode ^
+      high.hashCode ^
+      auto.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -328,7 +426,8 @@ class AiSettings {
           modelPath == other.modelPath &&
           model == other.model &&
           low == other.low &&
-          high == other.high;
+          high == other.high &&
+          auto == other.auto;
 }
 
 class AppfilterItem {
@@ -374,10 +473,10 @@ class BatchItem {
   final PlacementSettings? placement;
   final bool skipIsolation;
 
-  /// Per-icon plate shape (Lucent only); None = the global shape.
+  /// Per-icon plate shape (Lightnt only); None = the global shape.
   final LucentShape? shape;
 
-  /// Per-icon plate colour, ARGB (Lucent only); None = the global colour.
+  /// Per-icon plate colour, ARGB (Lightnt only); None = the global colour.
   final int? backdrop;
 
   const BatchItem({
@@ -589,6 +688,136 @@ class CalibrationSample {
           error == other.error;
 }
 
+/// Clock entries of an icon pack: `<dynamic-clock>` elements and clock `<item>`s.
+class ClockReportInfo {
+  final int dynamic_;
+  final int clockItems;
+
+  /// `pkg/activity` of each clock item.
+  final List<String> components;
+
+  const ClockReportInfo({
+    required this.dynamic_,
+    required this.clockItems,
+    required this.components,
+  });
+
+  @override
+  int get hashCode =>
+      dynamic_.hashCode ^ clockItems.hashCode ^ components.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClockReportInfo &&
+          runtimeType == other.runtimeType &&
+          dynamic_ == other.dynamic_ &&
+          clockItems == other.clockItems &&
+          components == other.components;
+}
+
+/// The edited cut-out as shown in the editor.
+class EditFrame {
+  /// The composite (plate-free glyph), at most 1024 px on its longest side.
+  final Uint8List png;
+
+  /// Glyph size in source pixels (the mask grid).
+  final int width;
+  final int height;
+
+  /// Glyph box in source coordinates: x0, y0, x1, y1 (end exclusive).
+  final Uint32List bbox;
+
+  /// Cut-out cache key the edit is saved under ("" without a cache folder).
+  final String key;
+  final bool edited;
+  final bool canUndo;
+  final bool canRedo;
+
+  const EditFrame({
+    required this.png,
+    required this.width,
+    required this.height,
+    required this.bbox,
+    required this.key,
+    required this.edited,
+    required this.canUndo,
+    required this.canRedo,
+  });
+
+  @override
+  int get hashCode =>
+      png.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      bbox.hashCode ^
+      key.hashCode ^
+      edited.hashCode ^
+      canUndo.hashCode ^
+      canRedo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EditFrame &&
+          runtimeType == other.runtimeType &&
+          png == other.png &&
+          width == other.width &&
+          height == other.height &&
+          bbox == other.bbox &&
+          key == other.key &&
+          edited == other.edited &&
+          canUndo == other.canUndo &&
+          canRedo == other.canRedo;
+}
+
+class EditOpen {
+  final BigInt id;
+  final EditFrame frame;
+
+  /// The original pixels of the glyph box, at most 1024 px.
+  final Uint8List sourcePng;
+  final int sourceWidth;
+  final int sourceHeight;
+
+  /// Tolerance and feather of the saved state (defaults when nothing is saved).
+  final double tolerance;
+  final double feather;
+
+  const EditOpen({
+    required this.id,
+    required this.frame,
+    required this.sourcePng,
+    required this.sourceWidth,
+    required this.sourceHeight,
+    required this.tolerance,
+    required this.feather,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      frame.hashCode ^
+      sourcePng.hashCode ^
+      sourceWidth.hashCode ^
+      sourceHeight.hashCode ^
+      tolerance.hashCode ^
+      feather.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EditOpen &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          frame == other.frame &&
+          sourcePng == other.sourcePng &&
+          sourceWidth == other.sourceWidth &&
+          sourceHeight == other.sourceHeight &&
+          tolerance == other.tolerance &&
+          feather == other.feather;
+}
+
 /// Global look options, applied to every icon (see icon_core effects.rs).
 /// Neutral values: brightness, saturation, hue, plate_tint, sharpen 0, recolor null.
 class EffectSettings {
@@ -604,7 +833,7 @@ class EffectSettings {
   /// Monochrome symbol colour (ARGB). None keeps the colours.
   final int? recolor;
 
-  /// 0..1: plate colour pulled towards the symbol's mean colour (Lucent).
+  /// 0..1: plate colour pulled towards the symbol's mean colour (Lightnt).
   final double plateTint;
 
   /// 0..1: unsharp strength for symbols scaled up more than 2x.
@@ -650,12 +879,26 @@ class IconPackApp {
   /// 1..31: one day of a dynamic calendar icon, 0 for a normal icon.
   final int calendarDay;
 
+  /// True for a clock app: dynamic clock plus static 10:10 item (`png` unused).
+  final bool clock;
+
+  /// Clock plate and glyph colours as 0xRRGGBB; 0 keeps the default colours.
+  final int clockPlate;
+  final int clockGlyph;
+
+  /// Dark-plate PNG of this icon (night resources); empty: the day PNG serves at night.
+  final String nightPng;
+
   const IconPackApp({
     required this.label,
     required this.package,
     required this.activity,
     required this.png,
     this.calendarDay = 0,
+    this.clock = false,
+    this.clockPlate = 0,
+    this.clockGlyph = 0,
+    this.nightPng = r"",
   });
 
   @override
@@ -664,7 +907,11 @@ class IconPackApp {
       package.hashCode ^
       activity.hashCode ^
       png.hashCode ^
-      calendarDay.hashCode;
+      calendarDay.hashCode ^
+      clock.hashCode ^
+      clockPlate.hashCode ^
+      clockGlyph.hashCode ^
+      nightPng.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -675,7 +922,11 @@ class IconPackApp {
           package == other.package &&
           activity == other.activity &&
           png == other.png &&
-          calendarDay == other.calendarDay;
+          calendarDay == other.calendarDay &&
+          clock == other.clock &&
+          clockPlate == other.clockPlate &&
+          clockGlyph == other.clockGlyph &&
+          nightPng == other.nightPng;
 }
 
 class IconPackResult {
@@ -757,7 +1008,7 @@ class ItemResult {
           notes == other.notes;
 }
 
-/// Lucent plate (see native/icon_core/src/lucent.rs).
+/// Lightnt plate (see native/icon_core/src/lucent.rs).
 class LucentSettings {
   /// Ink colour (ARGB) for the optional monochrome glyph.
   final int ink;
@@ -765,7 +1016,14 @@ class LucentSettings {
   /// Frosted backdrop (ARGB, alpha 0x66 by default).
   final int backdrop;
   final LucentShape shape;
+
+  /// Shape Studio shape; when set it replaces `shape` on the plate.
+  final PlateShapeSettings? customShape;
   final bool monochrome;
+
+  /// Two-tone "Nothing" glyph (neutral ink + accent red); plate follows the mode.
+  final bool nothingTone;
+  final bool plateReplace;
   final bool keepComposition;
   final double glyphScale;
   final double rim;
@@ -779,7 +1037,10 @@ class LucentSettings {
     required this.ink,
     required this.backdrop,
     required this.shape,
+    this.customShape,
     required this.monochrome,
+    required this.nothingTone,
+    this.plateReplace = false,
     required this.keepComposition,
     required this.glyphScale,
     required this.rim,
@@ -793,7 +1054,10 @@ class LucentSettings {
       ink.hashCode ^
       backdrop.hashCode ^
       shape.hashCode ^
+      customShape.hashCode ^
       monochrome.hashCode ^
+      nothingTone.hashCode ^
+      plateReplace.hashCode ^
       keepComposition.hashCode ^
       glyphScale.hashCode ^
       rim.hashCode ^
@@ -809,7 +1073,10 @@ class LucentSettings {
           ink == other.ink &&
           backdrop == other.backdrop &&
           shape == other.shape &&
+          customShape == other.customShape &&
           monochrome == other.monochrome &&
+          nothingTone == other.nothingTone &&
+          plateReplace == other.plateReplace &&
           keepComposition == other.keepComposition &&
           glyphScale == other.glyphScale &&
           rim == other.rim &&
@@ -829,7 +1096,7 @@ enum LucentShape {
   squircle,
 }
 
-/// Per-app choice in "Rigenera" (Automatica / Colore del piatto / Bordo pieno / Normale).
+/// Per-app choice in "Regenerate" (Automatic / Plate colour / Full edge / Normal).
 enum LucentStrategy {
   auto,
   plateColor,
@@ -941,14 +1208,25 @@ class PackImage {
   final String abs;
   final String outputRel;
 
+  /// Decoded size in pixels (the chosen density copy); 0 when unreadable.
+  final int width;
+  final int height;
+
   const PackImage({
     required this.rel,
     required this.abs,
     required this.outputRel,
+    required this.width,
+    required this.height,
   });
 
   @override
-  int get hashCode => rel.hashCode ^ abs.hashCode ^ outputRel.hashCode;
+  int get hashCode =>
+      rel.hashCode ^
+      abs.hashCode ^
+      outputRel.hashCode ^
+      width.hashCode ^
+      height.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -957,7 +1235,9 @@ class PackImage {
           runtimeType == other.runtimeType &&
           rel == other.rel &&
           abs == other.abs &&
-          outputRel == other.outputRel;
+          outputRel == other.outputRel &&
+          width == other.width &&
+          height == other.height;
 }
 
 class PackInfo {
@@ -1060,6 +1340,9 @@ class PlacementSettings {
           opticalCentre == other.opticalCentre;
 }
 
+/// Shape Studio kinds (see native/icon_core/src/plate_shape.rs).
+enum PlateKind { circle, superellipse, polygon, flower, star, teardrop }
+
 /// Result of [`match_plate_alpha`].
 class PlateMatch {
   /// Plate alpha (0..1) the targets were brought to.
@@ -1089,6 +1372,60 @@ class PlateMatch {
           reference == other.reference &&
           changed == other.changed &&
           unchanged == other.unchanged;
+}
+
+/// Parametric plate shape from the Shape Studio. Flat scalars only; out-of-range
+/// values are clamped in Rust. `sides` is the polygon sides (3..8), the flower
+/// lobes or the star points (4..12); `corner` rounds polygon and star corners.
+class PlateShapeSettings {
+  final PlateKind kind;
+  final double exponent;
+  final int sides;
+  final double corner;
+  final double depth;
+  final double inner;
+  final double smoothing;
+  final double rotation;
+  final double sizeRatio;
+
+  const PlateShapeSettings({
+    required this.kind,
+    required this.exponent,
+    required this.sides,
+    required this.corner,
+    required this.depth,
+    required this.inner,
+    required this.smoothing,
+    required this.rotation,
+    required this.sizeRatio,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      exponent.hashCode ^
+      sides.hashCode ^
+      corner.hashCode ^
+      depth.hashCode ^
+      inner.hashCode ^
+      smoothing.hashCode ^
+      rotation.hashCode ^
+      sizeRatio.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlateShapeSettings &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          exponent == other.exponent &&
+          sides == other.sides &&
+          corner == other.corner &&
+          depth == other.depth &&
+          inner == other.inner &&
+          smoothing == other.smoothing &&
+          rotation == other.rotation &&
+          sizeRatio == other.sizeRatio;
 }
 
 class PreviewResult {

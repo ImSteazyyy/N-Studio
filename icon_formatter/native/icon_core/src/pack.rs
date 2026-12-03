@@ -18,6 +18,9 @@ pub struct PackEntry {
     /// Relative path with forward slashes.
     pub rel: String,
     pub abs: PathBuf,
+    /// Decoded size in pixels from the file header (0, 0 when unreadable).
+    #[serde(default)]
+    pub px: (u32, u32),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -43,7 +46,8 @@ pub struct PackScan {
 /// Density rank of an Android resource folder (higher = sharper).
 fn density_rank(rel: &str) -> u32 {
     let dir = rel.rsplit('/').nth(1).unwrap_or("");
-    for (k, r) in [("xxxhdpi", 7), ("xxhdpi", 6), ("xhdpi", 5), ("hdpi", 4), ("mdpi", 3), ("ldpi", 2), ("nodpi", 8), ("anydpi", 1)] {
+    // nodpi/anydpi (one file for every density) beat the densest bucket
+    for (k, r) in [("nodpi", 8), ("anydpi", 8), ("xxxhdpi", 7), ("xxhdpi", 6), ("xhdpi", 5), ("hdpi", 4), ("mdpi", 3), ("ldpi", 2)] {
         if dir.contains(k) {
             return r;
         }
@@ -51,24 +55,44 @@ fn density_rank(rel: &str) -> u32 {
     0
 }
 
-/// Keeps one image per drawable name: the highest density (APK resources).
-fn dedupe_densities(images: Vec<PackEntry>) -> Vec<PackEntry> {
+/// Pixel size of an image from its header only (no full decode).
+pub fn header_px(p: &Path) -> (u32, u32) {
+    image::image_dimensions(p).unwrap_or((0, 0))
+}
+
+/// One image per app: copies of the same icon in density folders collapse to the
+/// highest resolution: the largest decoded size wins, and the density folder breaks
+/// ties (xxxhdpi over xxhdpi ... over ldpi; nodpi and anydpi rank with the densest
+/// bucket). A folder that is mislabelled (a 48 px file in xxxhdpi) therefore loses to
+/// the real large copy. Ties keep the first. APKs are filtered to their resource
+/// folders first. Images outside density folders are kept as they are (unless it is
+/// an APK, where the drawable name is the key).
+fn dedupe_densities(images: Vec<PackEntry>, apk: bool) -> Vec<PackEntry> {
     let mut best: std::collections::BTreeMap<String, PackEntry> = Default::default();
-    for e in images {
+    let mut plain = Vec::new();
+    for mut e in images {
         let rel = e.rel.to_lowercase();
-        if !(rel.starts_with("res/drawable") || rel.starts_with("res/mipmap") || rel.starts_with("assets/")) {
+        if apk && !(rel.starts_with("res/drawable") || rel.starts_with("res/mipmap") || rel.starts_with("assets/")) {
             continue;
         }
+        let rank = density_rank(&e.rel);
+        if !apk && rank == 0 {
+            plain.push(e);
+            continue;
+        }
+        e.px = header_px(&e.abs);
+        let score = |p: &PackEntry| (p.px.0 as u64 * p.px.1 as u64, density_rank(&p.rel));
         let k = drawable_name(&e.rel);
         let keep = match best.get(&k) {
-            Some(b) => density_rank(&e.rel) > density_rank(&b.rel),
+            Some(b) => score(&e) > score(b),
             None => true,
         };
         if keep {
             best.insert(k, e);
         }
     }
-    best.into_values().collect()
+    plain.extend(best.into_values());
+    plain
 }
 
 pub fn is_image(p: &Path) -> bool {
@@ -247,7 +271,7 @@ pub fn open_pack(input: &Path, work_dir: &Path) -> Result<PackScan> {
         if rel.starts_with("__MACOSX") {
             continue;
         }
-        let entry = PackEntry { rel: rel.clone(), abs: e.path().to_path_buf() };
+        let entry = PackEntry { rel: rel.clone(), abs: e.path().to_path_buf(), px: (0, 0) };
         if is_image(e.path()) {
             images.push(entry);
         } else {
@@ -276,10 +300,13 @@ pub fn open_pack(input: &Path, work_dir: &Path) -> Result<PackScan> {
             }
         }
     }
-    // APKs carry one copy per density: keep the highest one per drawable
-    if input.extension().map(|e| e.eq_ignore_ascii_case("apk")).unwrap_or(false) {
-        images = dedupe_densities(images);
-    }
+    // one copy per density (APK resources, density folders of packs): keep the highest
+    let apk = input.extension().map(|e| e.eq_ignore_ascii_case("apk")).unwrap_or(false);
+    // dark-plate copies (drawable-night-*) are not day icons: they never compete with the
+    // day copy of the same name, and they stay in `others` so the metadata copy keeps them
+    let (night, day): (Vec<PackEntry>, Vec<PackEntry>) = images.into_iter().partition(|e| e.rel.to_lowercase().contains("-night"));
+    others.extend(night);
+    images = dedupe_densities(day, apk);
     if let Some(p) = &appfilter {
         let txt = fs::read_to_string(p)?;
         match parse_appfilter(txt.trim_start_matches('\u{feff}')) {
@@ -401,5 +428,104 @@ mod tests {
         assert_eq!(scan.images.len(), 1);
         assert_eq!(scan.appfilter_entries.len(), 2);
         assert_eq!(scan.missing_drawables, vec!["zz".to_string()]);
+    }
+}
+
+
+#[cfg(test)]
+mod density_dedupe_tests {
+    use super::*;
+
+    fn touch(root: &Path, rel: &str) {
+        let p = root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, b"not really a png").unwrap();
+    }
+
+    #[test]
+    fn density_copies_collapse_to_one_master_per_app() {
+        let root = std::env::temp_dir().join(format!("iconcore_dedupe_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let pack = root.join("pack");
+        for d in ["mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"] {
+            touch(&pack, &format!("drawable-{d}/com_a.png"));
+            touch(&pack, &format!("drawable-{d}/com_b.png"));
+        }
+        // nodpi / anydpi beat the densest bucket
+        touch(&pack, "drawable-nodpi/com_b.png");
+        touch(&pack, "drawable-anydpi/com_c.png");
+        touch(&pack, "drawable-xxxhdpi/com_c.png");
+        // a flat folder keeps every file
+        touch(&pack, "plain/x.png");
+        let scan = open_pack(&pack, &root.join("work")).unwrap();
+        let mut names: Vec<(String, String)> = scan.images.iter().map(|i| (drawable_name(&i.rel), i.rel.clone())).collect();
+        names.sort();
+        let apps: Vec<&String> = names.iter().map(|n| &n.0).collect();
+        assert_eq!(apps.iter().filter(|n| n.starts_with("com_")).count(), 3, "{names:?}");
+        assert!(names.iter().any(|(n, r)| n == "com_b" && r.contains("nodpi")), "{names:?}");
+        assert!(names.iter().any(|(n, r)| n == "com_c" && r.contains("anydpi")), "{names:?}");
+        assert!(names.iter().any(|(n, r)| n == "com_a" && r.contains("xxxhdpi")), "{names:?}");
+        assert!(names.iter().any(|(n, _)| n == "x"), "flat image kept: {names:?}");
+        assert_eq!(scan.images.len(), 4);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    fn square_png(root: &Path, rel: &str, side: u32) {
+        let p = root.join(rel);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        image::RgbaImage::from_pixel(side, side, image::Rgba([10, 200, 30, 255])).save(p).unwrap();
+    }
+
+    #[test]
+    fn highest_pixel_size_wins_across_densities_in_a_zip() {
+        let root = std::env::temp_dir().join(format!("iconcore_hires_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let src = root.join("src");
+        square_png(&src, "res/drawable-xxxhdpi/ic_a.png", 48); // mislabelled small copy
+        square_png(&src, "res/drawable-mdpi/ic_a.png", 192); // the real large one
+        square_png(&src, "res/drawable-xxhdpi/ic_b.png", 144);
+        square_png(&src, "res/drawable-xxxhdpi/ic_b.png", 192);
+        square_png(&src, "res/drawable-nodpi/ic_c.png", 256);
+        square_png(&src, "res/drawable-xxxhdpi/ic_c.png", 192);
+        square_png(&src, "res/mipmap-xhdpi/ic_d.png", 96);
+        square_png(&src, "res/drawable-hdpi/ic_d.png", 72);
+        let z = root.join("pack.zip");
+        zip_dir(&src, &z).unwrap();
+        let scan = open_pack(&z, &root.join("work")).unwrap();
+        let pick = |n: &str| scan.images.iter().find(|i| drawable_name(&i.rel) == n).unwrap().clone();
+        assert_eq!(pick("ic_a").px, (192, 192), "largest decoded copy beats the folder label");
+        assert!(pick("ic_a").rel.contains("mdpi"));
+        assert_eq!(pick("ic_b").px, (192, 192));
+        assert!(pick("ic_b").rel.contains("xxxhdpi"));
+        assert_eq!(pick("ic_c").px, (256, 256), "nodpi by pixel size");
+        assert_eq!(pick("ic_d").px, (96, 96));
+        assert_eq!(scan.images.len(), 4);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn night_copies_never_replace_the_day_icon() {
+        let root = std::env::temp_dir().join(format!("iconcore_night_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let src = root.join("src");
+        square_png(&src, "res/drawable-xxxhdpi/ic_n.png", 96);
+        square_png(&src, "res/drawable-night-xxxhdpi/ic_n.png", 192);
+        let z = root.join("pack.zip");
+        zip_dir(&src, &z).unwrap();
+        let scan = open_pack(&z, &root.join("work")).unwrap();
+        assert_eq!(scan.images.len(), 1);
+        assert_eq!(scan.images[0].px, (96, 96), "day copy kept");
+        assert!(scan.images[0].rel.contains("drawable-xxxhdpi"));
+        assert!(scan.others.iter().any(|e| e.rel.contains("drawable-night-xxxhdpi")), "night copy kept as metadata");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rank_order_is_nodpi_anydpi_then_xxxhdpi_down_to_mdpi() {
+        let r = |d: &str| density_rank(&format!("drawable-{d}/a.png"));
+        assert!(r("nodpi") > r("xxxhdpi") && r("anydpi") > r("xxxhdpi"));
+        assert!(r("xxxhdpi") > r("xxhdpi") && r("xxhdpi") > r("xhdpi"));
+        assert!(r("xhdpi") > r("hdpi") && r("hdpi") > r("mdpi"));
+        assert_eq!(density_rank("drawable/a.png"), 0);
     }
 }

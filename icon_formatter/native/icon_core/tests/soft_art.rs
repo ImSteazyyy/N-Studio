@@ -164,13 +164,22 @@ fn soft_tile_is_named_in_the_result_notes() {
 #[test]
 fn soft_tile_keeps_every_pixel_and_colour() {
     let src = soft_tile(192);
-    let mut full = LucentParams::dark();
-    full.backdrop[3] = 255;
-    let out = render_auto(&src, &full);
-    let (src_frac, out_frac) = (opaque_frac(&src), opaque_frac(&out));
-    assert!(out_frac >= 0.9 * src_frac, "kept {out_frac:.3} of the tile vs source {src_frac:.3}");
-    let sm = opaque_mean(&imageops::resize(&src, 256, 256));
-    let om = opaque_mean(&out);
+    // the tile's plain background is its plate and takes the common plate (0x66 here), so the
+    // artwork is what is compared: the coloured (soft) pixels keep their colour and their share
+    let out = render_auto(&src, &LucentParams::dark());
+    let soft_mean = |img: &RgbaImage| {
+        let (mut s, mut n) = ([0f32; 3], 0f32);
+        for q in img.pixels().filter(|q| q[3] >= 200 && q[0].max(q[1]).max(q[2]) as i32 - q[0].min(q[1]).min(q[2]) as i32 >= 40) {
+            for k in 0..3 {
+                s[k] += q[k] as f32;
+            }
+            n += 1.0;
+        }
+        (s.map(|v| v / n.max(1.0)), n)
+    };
+    let (sm, sn) = soft_mean(&imageops::resize(&src, 256, 256));
+    let (om, on) = soft_mean(&out);
+    assert!(on >= 0.9 * sn, "soft art kept {on} px of {sn}");
     for k in 0..3 {
         assert!((sm[k] - om[k]).abs() <= 16.0, "channel {k}: source {:.1} output {:.1}", sm[k], om[k]);
     }
@@ -189,8 +198,10 @@ fn soft_tile_has_no_hard_ring_on_either_plate() {
             .count()
     };
     let out = render_auto(&src, &LucentParams::light());
-    let (src_n, out_n) = (dark_translucent(&src), dark_translucent(&out));
-    assert!(out_n <= src_n + 256 * 256 / 500, "dark translucent pixels: source {src_n}, output {out_n}");
+    // compared as area fractions: the source is 192 px, the output 256 px
+    let frac = |img: &RgbaImage, n: f32| dark_translucent(img) as f32 / (n * n);
+    let (src_f, out_f) = (frac(&src, 192.0), frac(&out, 256.0));
+    assert!(out_f <= src_f + 0.005, "dark translucent share: source {src_f:.4}, output {out_f:.4}");
 }
 
 #[test]

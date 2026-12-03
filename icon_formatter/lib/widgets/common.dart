@@ -1,3 +1,5 @@
+import '../app/design_tokens.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -9,15 +11,34 @@ import 'package:flutter/services.dart';
 import '../app/state.dart';
 import '../app/theme.dart';
 import '../l10n/strings.dart';
-import 'barfold_geometry.dart';
+import '../services/haptics.dart';
 import 'toasts.dart';
 import 'liquid_glass.dart';
+import 'n_components.dart';
 
 /// Height of every button in the app (pills, tool buttons, bars).
 const double kButtonHeight = 48;
 
+/// Side gutter of every page and list.
+const double kPageGutter = AppSpace.lg;
+
+/// Minimum height of a custom list row (Settings, Pack, import and style rows).
+const double kRowMinHeight = 56;
+
+/// Minimum height of any touch target: rows, chips and icon buttons.
+const double kTouchMin = 48;
+
+/// Height of filter chips, pills and badges.
+const double kChipHeight = 32;
+
 class Glass extends StatelessWidget {
-  const Glass({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.radius, this.live = false});
+  const Glass({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpace.lg),
+    this.radius,
+    this.live = false,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -27,14 +48,24 @@ class Glass extends StatelessWidget {
   final bool live;
 
   @override
-  Widget build(BuildContext context) => LiquidGlass(radius: radius ?? AppState.I.appearance.radius, padding: padding, live: live, child: child);
+  Widget build(BuildContext context) => LiquidGlass(
+    radius: radius ?? AppRadius.card,
+    padding: padding,
+    live: live,
+    child: child,
+  );
 }
 
 /// Solid anthracite card for cells of long scrolling grids. A glass panel
 /// re-samples (and blurs) what is behind it whenever it moves, so dozens of
 /// glass cells make every scroll frame expensive; this surface costs nothing.
 class Tile extends StatelessWidget {
-  const Tile({super.key, required this.child, this.padding = const EdgeInsets.all(8), this.radius});
+  const Tile({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpace.sm),
+    this.radius,
+  });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -45,7 +76,7 @@ class Tile extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: NothingColors.card,
-        borderRadius: BorderRadius.circular(radius ?? AppState.I.appearance.radius),
+        borderRadius: BorderRadius.circular(radius ?? AppRadius.card),
       ),
       child: Padding(padding: padding, child: child),
     ),
@@ -66,13 +97,21 @@ class Backdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // flat near-black page: the frosted bars and the content carry the colour
-    return DecoratedBox(decoration: BoxDecoration(color: NothingColors.bg), child: child);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: NothingColors.bg),
+      child: child,
+    );
   }
 }
 
 /// Checkerboard to show real alpha.
 class Checkerboard extends StatelessWidget {
-  const Checkerboard({super.key, required this.child, this.cell = 10, this.enabled = true});
+  const Checkerboard({
+    super.key,
+    required this.child,
+    this.cell = 10,
+    this.enabled = true,
+  });
 
   final Widget child;
   final double cell;
@@ -112,7 +151,12 @@ class _CheckerPainter extends CustomPainter {
 
 /// Image from bytes or file with filter quality suited to icons.
 class IconImage extends StatelessWidget {
-  const IconImage({super.key, this.bytes, this.path, this.fit = BoxFit.contain});
+  const IconImage({
+    super.key,
+    this.bytes,
+    this.path,
+    this.fit = BoxFit.contain,
+  });
 
   final Uint8List? bytes;
   final String? path;
@@ -127,17 +171,34 @@ class IconImage extends StatelessWidget {
       builder: (context, box) {
         final dpr = MediaQuery.devicePixelRatioOf(context);
         final side = box.biggest.shortestSide;
-        final cache = side.isFinite && side > 0 ? (side * dpr).ceil().clamp(32, 2048) : null;
+        final cache = side.isFinite && side > 0
+            ? (side * dpr).ceil().clamp(32, 2048)
+            : null;
         final Widget img = bytes != null
-            ? Image.memory(bytes!, fit: fit, filterQuality: FilterQuality.medium, gaplessPlayback: true, cacheWidth: cache)
-            : Image(
-                // keyed by path + modification time: a file rewritten in place
-                // (re-processing, Rielabora) never shows the old cached pixels
-                image: ResizeImage.resizeIfNeeded(cache, null, _VersionedFileImage(File(path!))),
+            ? Image.memory(
+                bytes!,
                 fit: fit,
                 filterQuality: FilterQuality.medium,
                 gaplessPlayback: true,
-                errorBuilder: (_, _, _) => Center(child: Icon(Icons.broken_image_outlined, color: Palette.text3)),
+                cacheWidth: cache,
+              )
+            : Image(
+                // keyed by path + modification time: a file rewritten in place
+                // (re-processing, Rielabora) never shows the old cached pixels
+                image: ResizeImage.resizeIfNeeded(
+                  cache,
+                  null,
+                  _VersionedFileImage(File(path!)),
+                ),
+                fit: fit,
+                filterQuality: FilterQuality.medium,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => Center(
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: Palette.text3,
+                  ),
+                ),
               );
         return RepaintBoundary(child: img);
       },
@@ -150,15 +211,26 @@ class _VersionedFileImage extends FileImage {
   final int stamp;
 
   @override
-  bool operator ==(Object other) => other is _VersionedFileImage && other.file.path == file.path && other.stamp == stamp && other.scale == scale;
+  bool operator ==(Object other) =>
+      other is _VersionedFileImage &&
+      other.file.path == file.path &&
+      other.stamp == stamp &&
+      other.scale == scale;
 
   @override
   int get hashCode => Object.hash(file.path, stamp, scale);
 }
 
-/// Before/After comparison with a draggable divider.
+/// Before/After comparison with a draggable divider. Each side is its own
+/// layer: clipped to its half and drawn on its own backdrop, so the Before half
+/// never shows the After image and the reverse. No text tags over the images.
 class BeforeAfter extends StatefulWidget {
-  const BeforeAfter({super.key, required this.before, required this.after, this.checker = true});
+  const BeforeAfter({
+    super.key,
+    required this.before,
+    required this.after,
+    this.checker = true,
+  });
 
   final Widget before;
   final Widget after;
@@ -168,8 +240,46 @@ class BeforeAfter extends StatefulWidget {
   State<BeforeAfter> createState() => _BeforeAfterState();
 }
 
+/// Where the divider starts: the "after" gets the larger part, so a glyph
+/// on the right half is what the eye reads first.
+const double kBeforeAfterSplit = 0.3;
+
+/// Backdrop of [BeforeAfter] in theme tokens: a soft gradient from card to page
+/// with a hint of ink, with the checker under its faint veil. Each half paints
+/// its own copy, so a translucent image never sits over the other half's image.
+class _HalfBackdrop extends StatelessWidget {
+  const _HalfBackdrop({required this.checker, required this.child});
+
+  final bool checker;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Checkerboard(enabled: checker, child: const SizedBox.expand()),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(t.card, t.on, 0.06)!.withValues(alpha: 0.94),
+                t.page.withValues(alpha: 0.94),
+              ],
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
 class _BeforeAfterState extends State<BeforeAfter> {
-  double split = 0.5;
+  double split = kBeforeAfterSplit;
 
   @override
   Widget build(BuildContext context) {
@@ -177,59 +287,94 @@ class _BeforeAfterState extends State<BeforeAfter> {
       builder: (context, c) {
         final w = c.maxWidth;
         return GestureDetector(
-          onHorizontalDragUpdate: (d) => setState(() => split = (split + d.delta.dx / w).clamp(0.0, 1.0)),
-          onTapDown: (d) => setState(() => split = (d.localPosition.dx / w).clamp(0.0, 1.0)),
+          onHorizontalDragUpdate: (d) =>
+              setState(() => split = (split + d.delta.dx / w).clamp(0.0, 1.0)),
+          onTapDown: (d) =>
+              setState(() => split = (d.localPosition.dx / w).clamp(0.0, 1.0)),
           child: MouseRegion(
             cursor: SystemMouseCursors.resizeLeftRight,
-            child: Checkerboard(
-              enabled: widget.checker,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  widget.after,
-                  ClipRect(clipper: _LeftClip(split), child: widget.before),
-                  Positioned(
-                    left: w * split - 1,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(width: 2, color: Palette.fg.withValues(alpha: 0.7)),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRect(
+                  clipper: _SideClip(split, left: true),
+                  child: _HalfBackdrop(
+                    checker: widget.checker,
+                    child: widget.before,
                   ),
-                  Positioned(left: 8, top: 8, child: _tag(S.prima)),
-                  Positioned(right: 8, top: 8, child: _tag(S.dopo)),
-                ],
-              ),
+                ),
+                ClipRect(
+                  clipper: _SideClip(split, left: false),
+                  child: _HalfBackdrop(
+                    checker: widget.checker,
+                    child: widget.after,
+                  ),
+                ),
+                Positioned(
+                  left: w * split - 1,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 2,
+                    color: Palette.fg.withValues(alpha: 0.7),
+                  ),
+                ),
+              ],
             ),
           ),
         );
       },
     );
   }
-
-  Widget _tag(String t) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(6)),
-    child: Text(t, style: TextStyle(fontSize: 11, color: Palette.text)),
-  );
 }
 
-class _LeftClip extends CustomClipper<Rect> {
-  _LeftClip(this.split);
+/// Clips to the left or the right of the divider at [split] (0..1 of the width).
+class _SideClip extends CustomClipper<Rect> {
+  _SideClip(this.split, {required this.left});
 
   final double split;
+  final bool left;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * split, size.height);
+  Rect getClip(Size size) => left
+      ? Rect.fromLTWH(0, 0, size.width * split, size.height)
+      : Rect.fromLTWH(
+          size.width * split,
+          0,
+          size.width * (1 - split),
+          size.height,
+        );
 
   @override
-  bool shouldReclip(covariant _LeftClip old) => old.split != split;
+  bool shouldReclip(covariant _SideClip old) =>
+      old.split != split || old.left != left;
 }
 
 /// Labelled slider with value read-out.
 class SliderRow extends StatefulWidget {
-  const SliderRow({super.key, required this.label, required this.value, required this.onChanged, this.min = 0, this.max = 1, this.format, this.onChangeEnd, this.divisions, this.icon});
+  const SliderRow({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.min = 0,
+    this.max = 1,
+    this.format,
+    this.onChangeEnd,
+    this.divisions,
+    this.icon,
+    this.defaultValue,
+    this.subtitle,
+  });
 
   /// Optional accent icon chip on the left (settings pages).
   final IconData? icon;
+
+  /// Optional one-line effect under the label; adds a caption row, nothing otherwise.
+  final String? subtitle;
+
+  /// The app's default: when the value differs, a reset control restores it.
+  final double? defaultValue;
 
   final String label;
   final double value;
@@ -298,8 +443,10 @@ class _SliderRowState extends State<SliderRow> {
   bool _editing = false;
   bool _invalid = false;
 
-  String Function(double) get _f => widget.format ?? (v) => (v * 100).round().toString();
-  SliderNumber get _num => SliderNumber(_f, widget.min, widget.max, widget.divisions);
+  String Function(double) get _f =>
+      widget.format ?? (v) => (v * 100).round().toString();
+  SliderNumber get _num =>
+      SliderNumber(_f, widget.min, widget.max, widget.divisions);
 
   @override
   void initState() {
@@ -321,7 +468,10 @@ class _SliderRowState extends State<SliderRow> {
       _editing = true;
       _invalid = false;
       _ctrl.text = _num.editText(widget.value);
-      _ctrl.selection = TextSelection(baseOffset: 0, extentOffset: _ctrl.text.length);
+      _ctrl.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _ctrl.text.length,
+      );
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
@@ -351,23 +501,92 @@ class _SliderRowState extends State<SliderRow> {
     _focus.unfocus();
   }
 
+  double _snap(double v) {
+    final div = widget.divisions;
+    if (div != null && div > 0 && widget.max > widget.min) {
+      final step = (widget.max - widget.min) / div;
+      return (widget.min + ((v - widget.min) / step).round() * step)
+          .clamp(widget.min, widget.max)
+          .toDouble();
+    }
+    return v.clamp(widget.min, widget.max).toDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(fontSize: 14, color: _invalid ? Palette.warn : Palette.text2, fontFeatures: const [ui.FontFeature.tabularFigures()]);
+    if (!_editing && widget.icon == null && widget.subtitle == null) {
+      final canReset =
+          widget.defaultValue != null &&
+          (widget.value - widget.defaultValue!).abs() > 1e-6;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onLongPress: _start,
+                child: NPillSlider(
+                  label: widget.label,
+                  value: widget.value,
+                  min: widget.min,
+                  max: widget.max,
+                  valueLabel: _f(widget.value),
+                  onChanged: (v) => widget.onChanged(_snap(v)),
+                  onChangeEnd: widget.onChangeEnd == null
+                      ? null
+                      : (v) => widget.onChangeEnd!(_snap(v)),
+                ),
+              ),
+            ),
+            if (canReset) ...[
+              const SizedBox(width: AppSpace.xs),
+              IconButton(
+                key: ValueKey('slider-reset-${widget.label}'),
+                tooltip: S.ripristina,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
+                iconSize: 18,
+                icon: Icon(Icons.restart_alt_rounded, color: Palette.text2),
+                onPressed: () {
+                  final d = widget.defaultValue!;
+                  widget.onChanged(d);
+                  widget.onChangeEnd?.call(d);
+                },
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final style = TextStyle(
+      fontSize: AppType.body,
+      height: 1.2,
+      color: _invalid ? Palette.warn : Palette.text2,
+      fontFeatures: const [ui.FontFeature.tabularFigures()],
+    );
     final value = SizedBox(
       width: 72,
       child: _editing
           ? CallbackShortcuts(
-              bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancel},
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): _cancel,
+              },
               child: TextField(
                 key: const ValueKey('slider-edit'),
                 controller: _ctrl,
                 focusNode: _focus,
                 textAlign: TextAlign.right,
                 style: style.copyWith(color: Palette.text),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]'))],
-                decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 6)),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\-]')),
+                ],
                 onSubmitted: (_) => _commit(),
                 onTapOutside: (_) => _focus.unfocus(),
               ),
@@ -376,34 +595,86 @@ class _SliderRowState extends State<SliderRow> {
               message: S.sliderEditHint,
               child: InkWell(
                 key: const ValueKey('slider-value'),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.sm),
                 onTap: _start,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-                  child: Text(_f(widget.value), textAlign: TextAlign.right, style: style),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+                  child: Text(
+                    _f(widget.value),
+                    textAlign: TextAlign.right,
+                    style: style,
+                  ),
                 ),
               ),
             ),
     );
+    // compact: a 24 dp label row over a 36 dp track, 64 dp in all, no empty gap
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (widget.icon != null) ...[IconChip(icon: widget.icon!), const SizedBox(width: 12)],
-              Expanded(
-                child: Text(widget.label, style: TextStyle(fontSize: 15, color: Palette.text)),
-              ),
-              value,
-            ],
-          ),
           SizedBox(
-            height: 34,
+            height: 24,
+            child: Row(
+              children: [
+                if (widget.icon != null) ...[
+                  IconChip(icon: widget.icon!),
+                  const SizedBox(width: AppSpace.md),
+                ],
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.bodyLarge,
+                      height: 1.2,
+                      color: Palette.text,
+                    ),
+                  ),
+                ),
+                value,
+                if (widget.defaultValue != null &&
+                    (widget.value - widget.defaultValue!).abs() > 1e-6)
+                  IconButton(
+                    key: ValueKey('slider-reset-${widget.label}'),
+                    tooltip: S.ripristina,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 24,
+                      height: 24,
+                    ),
+                    iconSize: 16,
+                    icon: Icon(Icons.restart_alt_rounded, color: Palette.text2),
+                    onPressed: () {
+                      final d = widget.defaultValue!;
+                      widget.onChanged(d);
+                      widget.onChangeEnd?.call(d);
+                    },
+                  ),
+              ],
+            ),
+          ),
+          if (widget.subtitle != null)
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpace.xs),
+              child: Text(
+                widget.subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: AppType.caption,
+                  height: 1.2,
+                  color: Palette.text2,
+                ),
+              ),
+            ),
+          SizedBox(
+            height: 36,
             child: Slider(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
               value: widget.value.clamp(widget.min, widget.max),
               min: widget.min,
               max: widget.max,
@@ -418,30 +689,30 @@ class _SliderRowState extends State<SliderRow> {
   }
 }
 
+/// Section heading used on every page. Replaces the private variants.
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.text, {super.key, this.trailing, this.top = 4, this.bottom});
+  const SectionTitle(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.top = AppSpace.xs,
+    this.bottom,
+  });
 
   final String text;
   final Widget? trailing;
 
-  /// Space above and below the title (the Pack tab uses 20 and 8).
+  /// Space above and below the title.
   final double top;
   final double? bottom;
 
+  /// The one section title: the NSectionHeader row (title style, 40 dp).
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: bottom ?? (nothingStyle ? 12 : 10), top: top),
+    padding: EdgeInsets.only(bottom: bottom ?? AppSpace.sm, top: top),
     child: Row(
       children: [
-        Expanded(
-          // a heading for screen readers: they can jump from section to section
-          child: Semantics(
-            header: true,
-            child: nothingStyle
-                ? Text(text, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w500, color: Palette.text))
-                : Text(text.toUpperCase(), style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 11, letterSpacing: 1.1)),
-          ),
-        ),
+        Expanded(child: NSectionHeader(text)),
         ?trailing,
       ],
     ),
@@ -472,13 +743,23 @@ class StatusDot extends StatelessWidget {
 /// (running) or close (finished). It sits in the layout, never over content,
 /// with the same frosted surface as the toasts and the bottom bar.
 class ProgressStrip extends StatefulWidget {
-  const ProgressStrip({super.key, required this.done, required this.total, required this.errors, required this.running, this.onCancel, this.label, this.note, this.onDismiss});
+  const ProgressStrip({
+    super.key,
+    required this.done,
+    required this.total,
+    required this.errors,
+    required this.running,
+    this.onCancel,
+    this.label,
+    this.note,
+    this.onDismiss,
+  });
 
   /// Strips on screen. The coach hint waits while one shows.
   static final ValueNotifier<int> live = ValueNotifier<int>(0);
 
   /// When finished, a tap on × or a swipe calls this. Without errors the strip
-  /// calls it by itself six seconds after the batch ends.
+  /// calls it by itself three seconds after the batch ends or is cancelled.
   final VoidCallback? onDismiss;
 
   final int done;
@@ -508,7 +789,10 @@ class _ProgressStripState extends State<ProgressStrip> {
   @override
   void didUpdateWidget(covariant ProgressStrip old) {
     super.didUpdateWidget(old);
-    if (old.running != widget.running || old.errors != widget.errors || old.total != widget.total) _armAutoHide();
+    if (old.running != widget.running ||
+        old.errors != widget.errors ||
+        old.total != widget.total)
+      _armAutoHide();
   }
 
   @override
@@ -519,14 +803,16 @@ class _ProgressStripState extends State<ProgressStrip> {
   }
 
   // counted after the frame: the strip is mounted inside a build pass
-  void _count(int d) => SchedulerBinding.instance.addPostFrameCallback((_) => ProgressStrip.live.value += d);
+  void _count(int d) => SchedulerBinding.instance.addPostFrameCallback(
+    (_) => ProgressStrip.live.value += d,
+  );
 
   void _armAutoHide() {
     _autoHide?.cancel();
     _autoHide = null;
     final w = widget;
     if (!w.running && w.total > 0 && w.errors == 0 && w.onDismiss != null) {
-      _autoHide = Timer(const Duration(seconds: 6), () {
+      _autoHide = Timer(const Duration(seconds: 3), () {
         if (mounted) w.onDismiss!();
       });
     }
@@ -538,13 +824,28 @@ class _ProgressStripState extends State<ProgressStrip> {
     final v = w.total == 0 ? 0.0 : w.done / w.total;
     final closable = !w.running && w.onDismiss != null;
     final stripBox = Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.md,
+        AppSpace.sm,
+        AppSpace.md,
+      ),
       decoration: BoxDecoration(
-        color: nothingStyle ? NothingColors.navPill : Color.alphaBlend(Palette.fg.withValues(alpha: 0.16), Palette.bg),
-        borderRadius: BorderRadius.circular(AppState.I.appearance.radius),
+        color: nothingStyle
+            ? NothingColors.navPill
+            : Color.alphaBlend(Palette.fg.withValues(alpha: 0.16), Palette.bg),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         // a hairline like the toasts; the bar stays neutral unless something failed
         border: Border.all(color: Palette.fg.withValues(alpha: 0.14)),
-        boxShadow: nothingStyle ? null : const [BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6))],
+        boxShadow: nothingStyle
+            ? null
+            : [
+                BoxShadow(
+                  color: AppTokens.dark.shadow,
+                  blurRadius: 18,
+                  offset: Offset(0, 6),
+                ),
+              ],
       ),
       child: Row(
         children: [
@@ -554,14 +855,29 @@ class _ProgressStripState extends State<ProgressStrip> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  S.completateRimanentiErrori(w.label ?? (w.running ? S.batchElaborazione : S.batchCompletato), w.done, w.total, w.total - w.done, w.errors),
+                  S.completateRimanentiErrori(
+                    w.label ??
+                        (w.running ? S.batchElaborazione : S.batchCompletato),
+                    w.done,
+                    w.total,
+                    w.total - w.done,
+                    w.errors,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: Palette.text),
+                  style: TextStyle(fontSize: AppType.body, color: Palette.text),
                 ),
                 if (w.note != null)
-                  Text(w.note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Palette.text2)),
-                const SizedBox(height: 6),
+                  Text(
+                    w.note!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.label,
+                      color: Palette.text2,
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.sm),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(2),
                   child: LinearProgressIndicator(
@@ -574,7 +890,14 @@ class _ProgressStripState extends State<ProgressStrip> {
               ],
             ),
           ),
-          if (w.running && w.onCancel != null) ...[const SizedBox(width: 12), OutlinedButton.icon(onPressed: w.onCancel, icon: const Icon(Icons.stop_rounded, size: 18), label: Text(S.annulla))],
+          if (w.running && w.onCancel != null) ...[
+            const SizedBox(width: AppSpace.md),
+            NSecondaryButton(
+              onPressed: w.onCancel,
+              icon: Icons.stop_rounded,
+              label: S.annulla,
+            ),
+          ],
           if (closable)
             IconButton(
               key: const ValueKey('progress-close'),
@@ -587,25 +910,189 @@ class _ProgressStripState extends State<ProgressStrip> {
     );
     // Nothing style: frosted like the bars (content blurred behind it)
     final strip = nothingStyle
-        ? ClipRRect(borderRadius: BorderRadius.circular(AppState.I.appearance.radius), child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32), child: stripBox))
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xl),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+              child: stripBox,
+            ),
+          )
         : stripBox;
     if (!closable) return strip;
     // finished: swipe left or right to remove it (like the notices)
-    return Dismissible(key: const ValueKey('progress-strip'), direction: DismissDirection.horizontal, onDismissed: (_) => w.onDismiss!(), child: strip);
+    return Dismissible(
+      key: const ValueKey('progress-strip'),
+      direction: DismissDirection.horizontal,
+      onDismissed: (_) => w.onDismiss!(),
+      child: strip,
+    );
   }
 }
 
-/// Notice at the top of the app (swipe sideways to remove it).
-void showMsg(BuildContext context, String msg, {bool error = false, bool warning = false, String? actionLabel, VoidCallback? onAction}) {
-  Toasts.show(msg, kind: error ? ToastKind.error : (warning ? ToastKind.warning : ToastKind.info), actionLabel: actionLabel, onAction: onAction);
+/// Page with the shared LargeHeader title (with back) over the body, no AppBar.
+Widget pageWithHeader(
+  BuildContext context,
+  String title,
+  Widget body, {
+  Widget? corner,
+  // false on a bottom tab: the tab has no back arrow
+  bool back = true,
+}) => Scaffold(
+  body: SafeArea(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            kPageGutter,
+            AppSpace.sm,
+            kPageGutter,
+            0,
+          ),
+          child: LargeHeader(
+            title,
+            onBack: back ? () => Navigator.of(context).maybePop() : null,
+            corner: corner,
+          ),
+        ),
+        Expanded(child: body),
+      ],
+    ),
+  ),
+);
+
+/// Bottom padding for a scrolling body (list, grid, scroll view): the last
+/// item ends above the nav pill (margin, pill, the jump-button column that
+/// floats over the list, 20 dp of air at the chosen bar size) plus the system
+/// inset. The full pill counts, not the compact scrolled one. A selection bar
+/// takes the pill's slot, so it needs no room of its own.
+/// Never less than the height the shell reports through [GlassInsets].
+EdgeInsets dockPadding(BuildContext context) {
+  final m = NavMetrics.current;
+  final bottom = MediaQuery.viewPaddingOf(context).bottom;
+  final dock = bottom + m.stackH + m.jumpColumn + 20;
+  final glass = GlassInsets.of(context);
+  return EdgeInsets.fromLTRB(16, 12, 16, dock > glass ? dock : glass);
 }
 
-Future<String?> askText(BuildContext context, String title, {String initial = '', String hint = ''}) async {
+/// The one dialog shape: radius [AppRadius.lg], padding [AppSpace.xl], title
+/// and body from [UiText]. Buttons go in [actions], safe choice first.
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    super.key,
+    this.title,
+    this.body,
+    this.content,
+    this.actions = const [],
+    this.insetPadding,
+  });
+
+  final String? title;
+  final String? body;
+
+  /// Replaces [body] when the dialog needs its own widgets (a text field).
+  final Widget? content;
+  final List<Widget> actions;
+
+  /// Only for the tall picker dialogs, which need more room on the sides.
+  final EdgeInsets? insetPadding;
+
+  @override
+  Widget build(BuildContext context) {
+    final bodyWidget =
+        content ??
+        (body == null ? null : Text(body!, style: UiText.dialogBody(context)));
+    return AlertDialog(
+      insetPadding: insetPadding,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+      ),
+      titlePadding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.xl,
+        AppSpace.xl,
+        AppSpace.md,
+      ),
+      contentPadding: EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        title == null ? AppSpace.xl : 0,
+        AppSpace.xl,
+        AppSpace.xl,
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        0,
+        AppSpace.xl,
+        AppSpace.xl,
+      ),
+      title: title == null
+          ? null
+          : Text(title!, style: UiText.dialogTitle(context)),
+      content: bodyWidget,
+      actions: actions,
+    );
+  }
+}
+
+/// Confirming button of an [AppDialog]: filled, in the danger colour when
+/// [destructive] (delete, remove, reset).
+Widget dialogConfirmButton(
+  BuildContext context, {
+  required String label,
+  required VoidCallback onPressed,
+  bool destructive = false,
+}) => NPrimaryButton(
+  label: label,
+  onPressed: onPressed,
+  expand: false,
+  destructive: destructive,
+);
+
+/// Notice above the bottom bar (swipe down to remove it). A plain result is a
+/// success (check glyph); [neutral] has no glyph; an error lasts 5 s and, with
+/// [detail], offers a "Details" dialog.
+void showMsg(
+  BuildContext context,
+  String msg, {
+  bool error = false,
+  bool warning = false,
+  bool neutral = false,
+  String? detail,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  if (error) Haptics.error();
+  Toasts.show(
+    msg,
+    kind: error
+        ? ToastKind.error
+        : warning
+        ? ToastKind.warning
+        : neutral
+        ? ToastKind.neutral
+        : ToastKind.success,
+    actionLabel: actionLabel,
+    onAction: onAction,
+    detail: detail,
+  );
+}
+
+/// A failed action: the short reason ([reason], default "Operation failed") and
+/// the exception behind "Details".
+void showErr(BuildContext context, Object e, [String? reason]) =>
+    showMsg(context, reason ?? S.erroreBreve, error: true, detail: '$e');
+
+Future<String?> askText(
+  BuildContext context,
+  String title, {
+  String initial = '',
+  String hint = '',
+}) async {
   final c = TextEditingController(text: initial);
   return showAppDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
+    builder: (ctx) => AppDialog(
+      title: title,
       content: TextField(
         controller: c,
         autofocus: true,
@@ -614,67 +1101,136 @@ Future<String?> askText(BuildContext context, String title, {String initial = ''
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.annulla)),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('OK')),
+        dialogConfirmButton(
+          ctx,
+          label: 'OK',
+          onPressed: () => Navigator.pop(ctx, c.text.trim()),
+        ),
       ],
     ),
   );
 }
 
-Future<bool> confirm(BuildContext context, String title, String body, {String? ok}) async {
+/// Yes/no question. [destructive] colours the confirming button in the danger
+/// colour; use it for every delete, remove, reset and clear.
+Future<bool> confirm(
+  BuildContext context,
+  String title,
+  String body, {
+  String? ok,
+  String? cancel,
+  bool destructive = false,
+}) async {
   final r = await showAppDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
-      content: Text(body),
+    builder: (ctx) => AppDialog(
+      title: title,
+      body: body,
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(S.annulla)),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ok ?? S.conferma)),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(cancel ?? S.annulla),
+        ),
+        dialogConfirmButton(
+          ctx,
+          label: ok ?? S.conferma,
+          destructive: destructive,
+          onPressed: () => Navigator.pop(ctx, true),
+        ),
       ],
     ),
   );
   return r ?? false;
 }
 
-/// Full-screen zoomable viewer for one icon.
-Future<void> showZoom(BuildContext context, {Uint8List? bytes, String? path, String? title}) {
+/// Full-screen zoomable viewer for one icon. With [beforeBytes] or [beforePath]
+/// a "Before" / "After" switch above the image shows the original too.
+Future<void> showZoom(
+  BuildContext context, {
+  Uint8List? bytes,
+  String? path,
+  String? title,
+  Uint8List? beforeBytes,
+  String? beforePath,
+}) {
+  final hasBefore = beforeBytes != null || beforePath != null;
+  var showBefore = false;
   return showAppDialog(
     context: context,
-    builder: (ctx) => Dialog(
-      insetPadding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(title ?? S.anteprima, style: Theme.of(ctx).textTheme.titleMedium, overflow: TextOverflow.ellipsis),
-                ),
-                IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close), tooltip: S.chiudi),
-              ],
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setZoom) => Dialog(
+        insetPadding: const EdgeInsets.all(AppSpace.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                AppSpace.md,
+                AppSpace.sm,
+                AppSpace.xs,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title ?? S.anteprima,
+                      style: UiText.dialogTitle(ctx),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close),
+                    tooltip: S.chiudi,
+                  ),
+                ],
+              ),
             ),
-          ),
-          Flexible(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Checkerboard(
-                  cell: 16,
-                  child: InteractiveViewer(
-                    maxScale: 12,
-                    child: IconImage(bytes: bytes, path: path),
+            if (hasBefore)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.lg,
+                  0,
+                  AppSpace.lg,
+                  AppSpace.sm,
+                ),
+                child: NSegmented<bool>(
+                  segments: [NSegment(true, S.prima), NSegment(false, S.dopo)],
+                  selected: showBefore,
+                  onChanged: (v) => setZoom(() => showBefore = v),
+                ),
+              ),
+            Flexible(
+              child: AspectRatio(
+                aspectRatio: 1,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Checkerboard(
+                    cell: 16,
+                    child: InteractiveViewer(
+                      maxScale: 12,
+                      child: IconImage(
+                        bytes: showBefore ? beforeBytes : bytes,
+                        path: showBefore ? beforePath : path,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Padding(
-            padding: EdgeInsets.all(10),
-            child: Text(S.rotellaPinchZoomTrascinaSpostare, style: TextStyle(fontSize: 11, color: Palette.text3)),
-          ),
-        ],
+            Padding(
+              padding: EdgeInsets.all(AppSpace.md),
+              child: Text(
+                S.rotellaPinchZoomTrascinaSpostare,
+                style: TextStyle(
+                  fontSize: AppType.caption,
+                  color: Palette.text3,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -692,20 +1248,29 @@ class SolidSurfaces extends InheritedWidget {
 
 /// Label size of every [ToolButton], the same in all languages: the texts are
 /// kept short enough to fit it (checked by test/btn_labels_test.dart).
-const double kToolButtonFontSize = 13.5;
+const double kToolButtonFontSize = AppType.body;
 
 /// Width budget of a [ToolButton] label: padding on both sides, icon, and the
 /// gap the button puts between icon and label.
-const double kToolButtonPadding = 14;
+const double kToolButtonPadding = AppSpace.md;
 const double kToolButtonIconSize = 20;
-const double kToolButtonIconGap = 8;
+const double kToolButtonIconGap = AppSpace.sm;
 
 class ToolButton extends StatelessWidget {
-  const ToolButton({super.key, required this.icon, required this.label, required this.onTap});
+  const ToolButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.height = kButtonHeight,
+  });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+
+  /// Minimum height of the pill (the Icons and Studio screens use 42).
+  final double height;
 
   /// Accent pill like Studio's "Import icons". Inside a card: half its
   /// width, two per row (the card's Wrap spaces them 8 apart); in a
@@ -719,20 +1284,41 @@ class ToolButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: kToolButtonPadding),
         backgroundColor: nothingStyle ? NothingColors.raised : Palette.raised,
         foregroundColor: Palette.fg,
-        iconColor: nothingStyle ? Palette.fg : Color.lerp(accent, Palette.fg, 0.35),
-        side: nothingStyle ? BorderSide.none : BorderSide(color: Palette.fg.withValues(alpha: 0.06)),
+        iconColor: nothingStyle
+            ? Palette.fg
+            : Color.lerp(accent, Palette.fg, 0.35),
+        side: nothingStyle
+            ? BorderSide.none
+            : BorderSide(color: Palette.fg.withValues(alpha: 0.06)),
       ),
       icon: Icon(icon, size: kToolButtonIconSize),
-      // one size for every label; the texts fit it, the ellipsis is only a guard
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: kToolButtonFontSize)),
+      // one size for every label; a long label at a large text scale wraps
+      // onto a second line instead of being cut (the height grows with it)
+      label: Text(
+        label,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: kToolButtonFontSize),
+      ),
     );
-    final fill = context.dependOnInheritedWidgetOfExactType<_FillButtons>() != null;
+    final fill =
+        context.dependOnInheritedWidgetOfExactType<_FillButtons>() != null;
+    final sized = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: height),
+      child: button,
+    );
     return LayoutBuilder(
       builder: (context, box) => box.hasBoundedWidth
-          ? SizedBox(width: fill ? double.infinity : ((box.maxWidth - 8) / 2).floorToDouble(), height: kButtonHeight, child: button)
+          ? SizedBox(
+              width: fill
+                  ? double.infinity
+                  : ((box.maxWidth - 8) / 2).floorToDouble(),
+              child: sized,
+            )
           : Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: SizedBox(height: kButtonHeight, child: button),
+              padding: const EdgeInsets.only(right: AppSpace.sm),
+              child: sized,
             ),
     );
   }
@@ -740,7 +1326,14 @@ class ToolButton extends StatelessWidget {
 
 /// Round liquid glass icon button.
 class GlassIconButton extends StatelessWidget {
-  const GlassIconButton({super.key, required this.icon, required this.onPressed, this.tooltip, this.size = kButtonHeight, this.label});
+  const GlassIconButton({
+    super.key,
+    required this.icon,
+    required this.onPressed,
+    this.tooltip,
+    this.size = kButtonHeight,
+    this.label,
+  });
 
   final IconData icon;
 
@@ -752,29 +1345,42 @@ class GlassIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The tap area is at least kTouchMin tall; the glass keeps its visual size.
+    final touch = size < kTouchMin ? kTouchMin : size;
     if (label != null) {
       return SizedBox(
-        height: size,
-        child: LiquidGlass(
-          radius: size / 2,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: onPressed,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, color: Palette.fg, size: 20),
-                    const SizedBox(width: 8),
-                    Text(
-                      label!,
-                      style: TextStyle(color: Palette.fg, fontWeight: FontWeight.w600, fontSize: 14),
+        height: touch,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onPressed,
+            child: Center(
+              child: SizedBox(
+                height: size,
+                child: LiquidGlass(
+                  radius: size / 2,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.lg,
                     ),
-                  ],
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(icon, color: Palette.fg, size: 20),
+                        const SizedBox(width: AppSpace.sm),
+                        Text(
+                          label!,
+                          style: TextStyle(
+                            color: Palette.fg,
+                            fontWeight: FontWeight.w600,
+                            fontSize: AppType.body,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -783,16 +1389,22 @@ class GlassIconButton extends StatelessWidget {
       );
     }
     final b = SizedBox(
-      width: size,
-      height: size,
-      child: LiquidGlass(
-        radius: size / 2,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onPressed,
-            child: Center(child: Icon(icon, color: Palette.fg)),
+      width: touch,
+      height: touch,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Center(
+            child: SizedBox(
+              width: size,
+              height: size,
+              child: LiquidGlass(
+                radius: size / 2,
+                child: Center(child: Icon(icon, color: Palette.fg)),
+              ),
+            ),
           ),
         ),
       ),
@@ -806,7 +1418,10 @@ class GlassIconButton extends StatelessWidget {
 // settings page uses these instead of ad-hoc containers.
 
 /// [accentForText] for the accent of the current theme.
-Color accentTextOf(BuildContext context) => accentForText(Theme.of(context).colorScheme.primary, dark: Theme.of(context).brightness == Brightness.dark);
+Color accentTextOf(BuildContext context) => accentForText(
+  Theme.of(context).colorScheme.primary,
+  dark: Theme.of(context).brightness == Brightness.dark,
+);
 
 /// Accent icon in a soft rounded tile (settings rows, cards, headers).
 class IconChip extends StatelessWidget {
@@ -824,7 +1439,10 @@ class IconChip extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(size * 0.3)),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(size * 0.3),
+      ),
       child: Icon(icon, size: size * 0.56, color: accent),
     );
   }
@@ -832,7 +1450,15 @@ class IconChip extends StatelessWidget {
 
 /// Large page title with an optional round glass back button.
 class LargeHeader extends StatelessWidget {
-  const LargeHeader(this.title, {super.key, this.onBack, this.trailing, this.subtitle, this.actions = const []});
+  const LargeHeader(
+    this.title, {
+    super.key,
+    this.onBack,
+    this.trailing,
+    this.corner,
+    this.subtitle,
+    this.actions = const [],
+  });
 
   final String title;
   final String? subtitle;
@@ -840,6 +1466,9 @@ class LargeHeader extends StatelessWidget {
 
   /// One control shown centred under the title (e.g. "Ripristina").
   final Widget? trailing;
+
+  /// One icon button at the top right of the header row (e.g. the AI key).
+  final Widget? corner;
 
   /// Header buttons: one row under the title, equal width, [kButtonHeight].
   final List<Widget> actions;
@@ -849,22 +1478,32 @@ class LargeHeader extends StatelessWidget {
     final titleBlock = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: nothingStyle
-              ? TextStyle(fontFamily: 'InstrumentSerif', fontSize: onBack == null ? 42 : 34, fontWeight: FontWeight.w400, letterSpacing: -0.3, color: Palette.text, height: 1.05)
-              : TextStyle(fontSize: 30, fontWeight: FontWeight.w800, letterSpacing: -0.9, color: Palette.text, height: 1.1),
+        // rebuilt when the dot-matrix option changes
+        ListenableBuilder(
+          listenable: AppState.I,
+          builder: (context, _) => Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: UiText.largeTitle(
+              nothing: nothingStyle,
+              dotMatrix: AppState.I.appearance.dotMatrix,
+              color: Palette.text,
+            ),
+          ),
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpace.xs),
           Text(
             subtitle!,
             key: const ValueKey('header-subtitle'),
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: Palette.text2, height: 1.3),
+            style: TextStyle(
+              fontSize: AppType.body,
+              color: Palette.text2,
+              height: 1.3,
+            ),
           ),
         ],
       ],
@@ -881,22 +1520,42 @@ class LargeHeader extends StatelessWidget {
               if (onBack != null) ...[
                 SizedBox(
                   width: kButtonHeight,
+                  height: kButtonHeight,
                   child: nothingStyle
-                      ? IconButton(key: const ValueKey('header-back'), icon: const Icon(Icons.arrow_back, size: 26), onPressed: onBack, tooltip: S.indietro)
-                      : GlassIconButton(key: const ValueKey('header-back'), icon: Icons.arrow_back_rounded, onPressed: onBack, size: kButtonHeight, tooltip: S.indietro),
+                      ? IconButton(
+                          key: const ValueKey('header-back'),
+                          icon: const Icon(Icons.arrow_back, size: 26),
+                          onPressed: onBack,
+                          tooltip: S.indietro,
+                        )
+                      : GlassIconButton(
+                          key: const ValueKey('header-back'),
+                          icon: Icons.arrow_back_rounded,
+                          onPressed: onBack,
+                          size: kButtonHeight,
+                          tooltip: S.indietro,
+                        ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
               ],
               Expanded(child: titleBlock),
-              if (onBack != null) const SizedBox(width: 8 + kButtonHeight),
+              if (corner != null) ...[
+                const SizedBox(width: AppSpace.sm),
+                SizedBox(
+                  width: kButtonHeight,
+                  height: kButtonHeight,
+                  child: corner,
+                ),
+              ] else if (onBack != null)
+                const SizedBox(width: 8 + kButtonHeight),
             ],
           ),
           if (actions.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.md),
             Row(
               children: [
                 for (var i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 10),
+                  if (i > 0) const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: SizedBox(height: kButtonHeight, child: actions[i]),
                   ),
@@ -904,7 +1563,10 @@ class LargeHeader extends StatelessWidget {
               ],
             ),
           ],
-          if (trailing != null) ...[const SizedBox(height: 10), Center(child: trailing!)],
+          if (trailing != null) ...[
+            const SizedBox(height: AppSpace.md),
+            Center(child: trailing!),
+          ],
         ],
       ),
     );
@@ -913,7 +1575,14 @@ class LargeHeader extends StatelessWidget {
 
 /// Dark card holding a group of settings rows, separated by thin dividers.
 class SettingsCard extends StatelessWidget {
-  const SettingsCard({super.key, required this.children, this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 6)});
+  const SettingsCard({
+    super.key,
+    required this.children,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: AppSpace.lg,
+      vertical: AppSpace.sm,
+    ),
+  });
 
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
@@ -921,32 +1590,62 @@ class SettingsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (nothingStyle) {
-      final big = Radius.circular(AppState.I.appearance.radius + 8);
-      const small = Radius.circular(6);
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: NothingColors.card,
-              borderRadius: BorderRadius.vertical(top: i == 0 ? big : small, bottom: i == children.length - 1 ? big : small),
+      final big = Radius.circular(AppRadius.card);
+      const small = Radius.circular(AppRadius.xs);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.xs),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg,
+                vertical: AppSpace.md,
+              ),
+              decoration: BoxDecoration(
+                color: NothingColors.card,
+                borderRadius: BorderRadius.vertical(
+                  top: i == 0 ? big : small,
+                  bottom: i == children.length - 1 ? big : small,
+                ),
+              ),
+              // its own Material: a ListTile inside the coloured card paints its ink here
+              child: Material(
+                type: MaterialType.transparency,
+                child: children[i],
+              ),
             ),
-            child: children[i],
-          ),
+          ],
         ],
-      ]);
+      );
     }
     final rows = <Widget>[];
     for (var i = 0; i < children.length; i++) {
-      if (i > 0) rows.add(Divider(height: 1, thickness: 1, color: Palette.fg.withValues(alpha: 0.06)));
-      rows.add(Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: children[i]));
+      if (i > 0)
+        rows.add(
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: Palette.fg.withValues(alpha: 0.06),
+          ),
+        );
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+          child: children[i],
+        ),
+      );
     }
     // glass card (static glass: no backdrop blur, cheap while scrolling)
     return Glass(
       padding: padding,
-      radius: AppState.I.appearance.radius + 6,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: rows),
+      radius: AppRadius.card,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: rows,
+      ),
     );
   }
 }
@@ -959,7 +1658,7 @@ List<Widget> sectioned(List<Widget> items) {
   void flush() {
     if (group.isNotEmpty) {
       out.add(SettingsCard(children: group));
-      out.add(const SizedBox(height: 22));
+      out.add(const SizedBox(height: AppSpace.xl));
     }
     group = <Widget>[];
   }
@@ -967,13 +1666,14 @@ List<Widget> sectioned(List<Widget> items) {
   for (final w in items) {
     if (w is SectionTitle) {
       flush();
-      out.add(Padding(padding: const EdgeInsets.only(left: 6), child: w));
+      // flush to the page gutter like the cards: no extra indent
+      out.add(w);
     } else if (w is SizedBox && w.child == null && w.width == null) {
       continue;
     } else if (w is SettingsCard || w is LargeHeader) {
       flush();
       out.add(w);
-      out.add(const SizedBox(height: 22));
+      out.add(const SizedBox(height: AppSpace.xl));
     } else {
       group.add(w);
     }
@@ -995,16 +1695,32 @@ class SettingsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bottom = 24 + GlassInsets.of(context);
-    final body = ListView(padding: EdgeInsets.fromLTRB(20, header == null ? 4 : 14, 20, bottom), children: sectioned(children));
+    final body = ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        header == null ? 4 : 14,
+        AppSpace.lg,
+        bottom,
+      ),
+      children: sectioned(children),
+    );
     if (header == null) return body;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 0), child: header!),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, 0),
+          child: header!,
+        ),
         Expanded(
           // content fades under the sticky preview instead of being covered
           child: ShaderMask(
-            shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black], stops: [0, 0.035]).createShader(r),
+            shaderCallback: (r) => LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.transparent, AppTokens.dark.maskOpaque],
+              stops: [0, 0.035],
+            ).createShader(r),
             blendMode: BlendMode.dstIn,
             child: body,
           ),
@@ -1016,7 +1732,14 @@ class SettingsList extends StatelessWidget {
 
 /// Toggle row: icon chip, title, optional subtitle, switch.
 class SettingSwitch extends StatelessWidget {
-  const SettingSwitch({super.key, required this.title, required this.value, required this.onChanged, this.icon, this.subtitle});
+  const SettingSwitch({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.icon,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;
@@ -1026,38 +1749,25 @@ class SettingSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      // one node for screen readers: "Title, on" instead of a bare switch
-      child: MergeSemantics(
-        child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            if (icon != null) ...[IconChip(icon: icon!), const SizedBox(width: 12)],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: TextStyle(fontSize: 15, color: Palette.text)),
-                  if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 12, color: Palette.text2)),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Switch(value: value, onChanged: onChanged),
-          ],
-        ),
-        ),
-      ),
+    // the shared switch row: the whole row toggles, one row height on every page
+    return NToggleTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      onChanged: onChanged,
     );
   }
 }
 
 /// Single-choice list (rows with a check mark on the selected one).
 class ChoiceRows<T> extends StatelessWidget {
-  const ChoiceRows({super.key, required this.options, required this.value, required this.onChanged});
+  const ChoiceRows({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
 
   final List<(T, String)> options;
   final T value;
@@ -1069,23 +1779,36 @@ class ChoiceRows<T> extends StatelessWidget {
     return Column(
       children: [
         for (var i = 0; i < options.length; i++) ...[
-          if (i > 0) Divider(height: 1, color: Palette.fg.withValues(alpha: 0.06)),
+          if (i > 0)
+            Divider(height: 1, color: Palette.fg.withValues(alpha: 0.06)),
           Semantics(
             selected: options[i].$1 == value,
-            child: InkWell(
-            onTap: () => onChanged(options[i].$1),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(options[i].$2, style: TextStyle(fontSize: 16, color: options[i].$1 == value ? Palette.text : Palette.text2)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kRowMinHeight),
+              child: InkWell(
+                onTap: () => onChanged(options[i].$1),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          options[i].$2,
+                          style: TextStyle(
+                            fontSize: AppType.bodyLarge,
+                            color: options[i].$1 == value
+                                ? Palette.text
+                                : Palette.text2,
+                          ),
+                        ),
+                      ),
+                      if (options[i].$1 == value)
+                        Icon(Icons.check_rounded, color: accent),
+                    ],
                   ),
-                  if (options[i].$1 == value) Icon(Icons.check_rounded, color: accent),
-                ],
+                ),
               ),
             ),
-          ),
           ),
         ],
       ],
@@ -1095,7 +1818,16 @@ class ChoiceRows<T> extends StatelessWidget {
 
 /// Numbered step of a guided flow (Pack: sources -> new icons -> apply).
 class StepCard extends StatelessWidget {
-  const StepCard({super.key, required this.step, required this.title, this.subtitle, this.children = const [], this.done = false, this.icon});
+  const StepCard({
+    super.key,
+    required this.step,
+    required this.title,
+    this.subtitle,
+    this.children = const [],
+    this.done = false,
+    this.icon,
+    this.badge,
+  });
 
   final int step;
   final String title;
@@ -1106,16 +1838,24 @@ class StepCard extends StatelessWidget {
   /// What the step is about, in the marker instead of its number.
   final IconData? icon;
 
+  /// A small pill beside the title (e.g. the coverage count).
+  final Widget? badge;
+
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
       // glass like the Studio card: static glass skips the backdrop blur, so
       // it scrolls as cheaply as a solid card
       child: Glass(
-        radius: AppState.I.appearance.radius + 6,
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        radius: AppRadius.card,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.lg,
+          AppSpace.md,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -1128,42 +1868,78 @@ class StepCard extends StatelessWidget {
                   width: 32,
                   height: 32,
                   alignment: Alignment.center,
-                  // Nothing style: monochrome, white disc when done
                   decoration: BoxDecoration(
-                    color: nothingStyle ? (done ? NothingColors.on : NothingColors.tertiary) : (done ? accent : accent.withValues(alpha: 0.16)),
-                    shape: BoxShape.circle,
+                    color: done
+                        ? context.tokens.accentRed
+                        : context.tokens.control,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    border: Border.all(
+                      color: done
+                          ? context.tokens.accentRed
+                          : context.tokens.fg.withValues(alpha: 0.08),
+                    ),
                   ),
                   child: icon != null
-                      ? Icon(icon, size: 18, color: done ? (nothingStyle ? NothingColors.onOn : Colors.white) : (nothingStyle ? Palette.fg : accent))
+                      ? Icon(
+                          icon,
+                          size: 18,
+                          color: done
+                              ? context.tokens.accentPaper
+                              : Palette.fg,
+                        )
                       : done
-                      ? Icon(Icons.check_rounded, size: 18, color: nothingStyle ? NothingColors.onOn : Colors.white)
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 18,
+                          color: context.tokens.accentPaper,
+                        )
                       : step == 0
-                      ? Icon(Icons.memory_rounded, size: 18, color: nothingStyle ? Palette.fg : accent)
+                      ? Icon(
+                          Icons.memory_rounded,
+                          size: 18,
+                          color: nothingStyle ? Palette.fg : accent,
+                        )
                       : Text(
                           '$step',
-                          style: TextStyle(color: nothingStyle ? Palette.fg : accentTextOf(context), fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            color: nothingStyle
+                                ? Palette.fg
+                                : accentTextOf(context),
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: AppSpace.md),
                 Flexible(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // two lines at large text scale, never cut
                       Text(
                         title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Palette.text),
+                        maxLines: 2,
+                        style: TextStyle(
+                          fontSize: AppType.bodyLarge,
+                          fontWeight: FontWeight.w600,
+                          color: Palette.text,
+                        ),
                       ),
                       // no subtitle under the section title: the buttons say it
                     ],
                   ),
                 ),
+                if (badge != null) ...[
+                  const SizedBox(width: AppSpace.sm),
+                  badge!,
+                ],
               ],
             ),
             // two to a row, equal; a lone or last button spans the whole row
-            if (children.isNotEmpty) ...[const SizedBox(height: 10), ButtonRows(children: children)],
+            if (children.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.md),
+              ButtonRows(children: children),
+            ],
           ],
         ),
       ),
@@ -1171,11 +1947,72 @@ class StepCard extends StatelessWidget {
   }
 }
 
-/// Stadium on/off choice, [kButtonHeight] high: filters ("System apps")
+/// Chip or pill surface: drawn [kChipHeight] high. With [onTap] it is a
+/// button whose touch area is at least [kTouchMin] tall (the visible pill
+/// stays [kChipHeight]); without it, it is a plain badge.
+class ChipSurface extends StatelessWidget {
+  const ChipSurface({
+    super.key,
+    required this.child,
+    this.color = Colors.transparent,
+    this.borderColor,
+    this.padding = const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+    this.onTap,
+  });
+
+  final Widget child;
+  final Color color;
+  final Color? borderColor;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final visual = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: color,
+        shape: StadiumBorder(
+          side: borderColor == null
+              ? BorderSide.none
+              : BorderSide(color: borderColor!),
+        ),
+      ),
+      child: SizedBox(
+        height: kChipHeight,
+        child: Padding(
+          padding: padding,
+          child: Center(widthFactor: 1, child: child),
+        ),
+      ),
+    );
+    if (onTap == null) return visual;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          height: kTouchMin,
+          child: Center(widthFactor: 1, child: visual),
+        ),
+      ),
+    );
+  }
+}
+
+/// Stadium on/off choice (chip height, 48 dp touch area): filters ("System apps")
 /// and tabs ("Tema AI online" / "AI locale"). Selected: accent tint and a
 /// check, or the [icon] when it has one.
 class ChoicePill extends StatelessWidget {
-  const ChoicePill({super.key, required this.label, required this.on, required this.onTap, this.icon, this.iconColor, this.iconSize = 18});
+  const ChoicePill({
+    super.key,
+    required this.label,
+    required this.on,
+    required this.onTap,
+    this.icon,
+    this.iconColor,
+    this.iconSize = 18,
+  });
 
   final String label;
   final bool on;
@@ -1190,51 +2027,66 @@ class ChoicePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = Palette.selection;
     final Widget lead = icon != null
-        ? Icon(icon, key: ValueKey(on), size: iconSize, color: iconColor ?? (on ? accent : Palette.text2))
-        : (on ? Icon(Icons.check_rounded, key: const ValueKey(1), size: 18, color: accent) : const SizedBox(key: ValueKey(0), width: 0));
-    return Material(
-      color: on ? accent.withValues(alpha: nothingStyle ? 0.14 : 0.18) : Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: on ? accent.withValues(alpha: 0.55) : Palette.fg.withValues(alpha: 0.14))),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          height: kButtonHeight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            // centred when stretched, own width inside a Wrap
-            child: Center(
-              widthFactor: 1,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(duration: const Duration(milliseconds: 150), child: lead),
-                  if (icon != null || on) const SizedBox(width: 6),
-                  // shrinks a little instead of cutting the word
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: on ? Palette.text : Palette.text2),
-                      ),
-                    ),
-                  ),
-                ],
+        ? Icon(
+            icon,
+            key: ValueKey(on),
+            size: iconSize,
+            color: iconColor ?? (on ? accent : Palette.text2),
+          )
+        : (on
+              ? Icon(
+                  Icons.check_rounded,
+                  key: const ValueKey(1),
+                  size: 18,
+                  color: accent,
+                )
+              : const SizedBox(key: ValueKey(0), width: 0));
+    return ChipSurface(
+      onTap: onTap,
+      color: on
+          ? accent.withValues(alpha: nothingStyle ? 0.14 : 0.18)
+          : Colors.transparent,
+      borderColor: on
+          ? accent.withValues(alpha: 0.55)
+          : Palette.fg.withValues(alpha: 0.14),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSwitcher(duration: AppMotion.fast, child: lead),
+          if (icon != null || on) const SizedBox(width: AppSpace.sm),
+          // shrinks a little instead of cutting the word
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: AppType.body,
+                  fontWeight: FontWeight.w600,
+                  color: on ? Palette.text : Palette.text2,
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-/// Compact filter: a single coloured icon in a [kButtonHeight] pill, with a
+/// Compact filter: a single coloured icon in a [kChipHeight] pill, with a
 /// tooltip and an accessible label (the visible name sits elsewhere).
 class IconFilterPill extends StatelessWidget {
-  const IconFilterPill({super.key, required this.icon, required this.color, required this.tooltip, required this.on, required this.onTap, this.count});
+  const IconFilterPill({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.on,
+    required this.onTap,
+    this.count,
+  });
 
   final IconData icon;
   final Color color;
@@ -1254,203 +2106,43 @@ class IconFilterPill extends StatelessWidget {
         selected: on,
         label: tooltip,
         excludeSemantics: true,
-        child: Material(
-          // Nothing style: monochrome, the active filter is a white pill
-          color: nothingStyle ? (on ? NothingColors.on : NothingColors.raised) : (on ? color.withValues(alpha: 0.20) : Colors.transparent),
-          shape: StadiumBorder(
-            side: BorderSide.none,
-          ),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              height: kButtonHeight,
-              child: Builder(builder: (context) {
-                final fg = nothingStyle ? (on ? NothingColors.onOn : Palette.text2) : color;
-                // a long count (222) shrinks a little instead of leaving the pill
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(icon, size: 20, color: fg),
-                        if (count != null) ...[
-                          const SizedBox(width: 5),
-                          Text('$count', maxLines: 1, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fg)),
-                        ],
-                      ]),
-                    ),
-                  ),
-                );
-              }),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A search field that stays at the top of a [CustomScrollView] while the
-/// content scrolls under it. A dark backing keeps it readable over the icons.
-class SliverPinnedSearch extends StatelessWidget {
-  /// [framed] false: the child draws its own frosted pill (AppSearchField), so
-  /// it is only pinned and padded here.
-  const SliverPinnedSearch({super.key, required this.child, this.padding = const EdgeInsets.fromLTRB(0, 6, 0, 6), this.framed = true});
-
-  final Widget child;
-  final EdgeInsets padding;
-  final bool framed;
-
-  @override
-  Widget build(BuildContext context) => SliverPersistentHeader(pinned: true, delegate: _PinnedSearchDelegate(child, padding, framed));
-}
-
-class _PinnedSearchDelegate extends SliverPersistentHeaderDelegate {
-  _PinnedSearchDelegate(this.child, this.padding, this.framed);
-  final Widget child;
-  final EdgeInsets padding;
-  final bool framed;
-
-  /// below the field: the fade of the backing
-  static const double _tail = 6;
-
-  @override
-  double get minExtent => kButtonHeight + padding.vertical + _tail;
-  @override
-  double get maxExtent => kButtonHeight + padding.vertical + _tail;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    if (!framed) return Padding(padding: padding.copyWith(bottom: padding.bottom + _tail), child: child);
-    // only the pill floats over the content: no backing band behind it. It is
-    // frosted like the bottom bar (blur + translucent grey), never a bare one
-    return Padding(
-      padding: padding.copyWith(bottom: padding.bottom + _tail),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(kButtonHeight / 2),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
-          child: ColoredBox(color: NothingColors.navPill, child: Material(type: MaterialType.transparency, child: child)),
-        ),
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _PinnedSearchDelegate old) => old.child != child || old.padding != padding || old.framed != framed;
-}
-
-/// Two small round glass buttons: jump to the top / to the bottom of a list.
-class ScrollJumpButtons extends StatefulWidget {
-  const ScrollJumpButtons({super.key, required this.controller});
-  final ScrollController controller;
-
-  @override
-  State<ScrollJumpButtons> createState() => _ScrollJumpButtonsState();
-}
-
-class _ScrollJumpButtonsState extends State<ScrollJumpButtons> {
-  bool canUp = false, canDown = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_sync);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_sync);
-    super.dispose();
-  }
-
-  void _sync() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final pos = widget.controller.position;
-    final up = pos.pixels > 200;
-    final down = pos.maxScrollExtent - pos.pixels > 200;
-    if (up != canUp || down != canDown) {
-      setState(() {
-        canUp = up;
-        canDown = down;
-      });
-    }
-  }
-
-  void _go(bool top) {
-    final c = widget.controller;
-    if (!c.hasClients) return;
-    final target = top ? c.position.minScrollExtent : c.position.maxScrollExtent;
-    // long lists: jump most of the way, animate the last screen
-    final far = (target - c.position.pixels).abs() > 3000;
-    if (far) c.jumpTo(top ? target + 1200 : target - 1200);
-    c.animateTo(target, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
-  }
-
-  Widget _btn(IconData icon, String tip, bool on, VoidCallback f) => AnimatedOpacity(
-        duration: const Duration(milliseconds: 160),
-        opacity: on ? 1 : 0.0,
-        child: IgnorePointer(
-          ignoring: !on,
-          child: Tooltip(
-            message: tip,
-            // floats over the list: live glass like the bars
-            child: LiquidGlass(
-              radius: 24,
-              live: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(customBorder: const CircleBorder(), onTap: f, child: SizedBox(width: 48, height: 48, child: Icon(icon, size: 22, color: Palette.text))),
+        child: Builder(
+          builder: (context) {
+            final fg = nothingStyle
+                ? (on ? NothingColors.onOn : Palette.text2)
+                : color;
+            // Nothing style: monochrome, the active filter is a white pill.
+            // A long count (222) shrinks a little instead of leaving the pill.
+            return ChipSurface(
+              onTap: onTap,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+              color: nothingStyle
+                  ? (on ? NothingColors.on : NothingColors.raised)
+                  : (on ? color.withValues(alpha: 0.20) : Colors.transparent),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 20, color: fg),
+                    if (count != null) ...[
+                      const SizedBox(width: AppSpace.xs),
+                      Text(
+                        '$count',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: AppType.bodyLarge,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ),
+            );
+          },
         ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    // a hidden button gives its space back: with only one left it sits at the
-    // bottom of the column (the Positioned parent anchors the bottom edge)
-    Widget slot(bool on, Widget child) => AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          width: 48,
-          height: on ? 48 : 0,
-          child: ClipRect(child: OverflowBox(maxHeight: 48, alignment: Alignment.bottomCenter, child: child)),
-        );
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      slot(canUp, _btn(Icons.keyboard_double_arrow_up_rounded, S.vaiInCima, canUp, () => _go(true))),
-      AnimatedContainer(duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic, height: canUp && canDown ? 8 : 0),
-      slot(canDown, _btn(Icons.keyboard_double_arrow_down_rounded, S.vaiInFondo, canDown, () => _go(false))),
-    ]);
-  }
-}
-
-/// The jump buttons as a floating slot: they stay above the bottom bars while
-/// those are open and slide down to the corner when the bars fold away.
-class JumpButtonsSlot extends StatelessWidget {
-  const JumpButtonsSlot({super.key, required this.controller, required this.openBottom, required this.foldedBottom, this.right = 18});
-
-  final ScrollController controller;
-  final double openBottom;
-  final double foldedBottom;
-  final double right;
-
-  @override
-  Widget build(BuildContext context) {
-    final fold = GlassInsets.foldOf(context);
-    // same timeline as the bars: they only move after the action bar has dropped
-    // (barfold_geometry.dart), so they never cross the tab bar
-    return AnimatedBuilder(
-      animation: fold,
-      child: ScrollJumpButtons(controller: controller),
-      builder: (context, child) => Positioned(
-        right: right,
-        bottom: BarFold.jumpBottom(fold.value, openBottom, foldedBottom),
-        child: child!,
       ),
     );
   }
@@ -1478,7 +2170,10 @@ class ButtonRows extends StatelessWidget {
         Row(
           children: [
             Expanded(child: children[i]),
-            if (i + 1 < children.length) ...[const SizedBox(width: 8), Expanded(child: children[i + 1])],
+            if (i + 1 < children.length) ...[
+              const SizedBox(width: AppSpace.sm),
+              Expanded(child: children[i + 1]),
+            ],
           ],
         ),
       );
@@ -1487,7 +2182,10 @@ class ButtonRows extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: 8), rows[i]],
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            rows[i],
+          ],
         ],
       ),
     );
@@ -1505,29 +2203,17 @@ class WideColumn extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: gap), children[i]],
+      for (var i = 0; i < children.length; i++) ...[
+        if (i > 0) SizedBox(height: gap),
+        children[i],
+      ],
     ],
   );
 }
 
-/// Search field shaped like the buttons: a [kButtonHeight] pill.
-InputDecoration pillSearchDecoration(BuildContext context, String hint) {
-  OutlineInputBorder b(Color c) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(kButtonHeight / 2),
-    borderSide: BorderSide(color: c),
-  );
-  return InputDecoration(
-    prefixIcon: const Icon(Icons.search),
-    hintText: hint,
-    isDense: false,
-    constraints: const BoxConstraints(minHeight: kButtonHeight, maxHeight: kButtonHeight),
-    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-    fillColor: Palette.fg.withValues(alpha: 0.05),
-    border: b(Palette.fg.withValues(alpha: 0.14)),
-    enabledBorder: b(Palette.fg.withValues(alpha: 0.14)),
-    focusedBorder: b(Palette.selection.withValues(alpha: 0.7)),
-  );
-}
+/// Search field: the look comes from the theme (inputDecorationTheme); only hint and icon here.
+InputDecoration searchFieldDecoration(String hint) =>
+    InputDecoration(prefixIcon: const Icon(Icons.search), hintText: hint);
 
 /// Version of each image file shown by [IconImage], so a file rewritten in
 /// place never shows stale cached pixels.
@@ -1557,5 +2243,6 @@ class ImageStamps {
   }
 
   /// [path] was just (re)written.
-  static void bump(String path) => _memo[path] = DateTime.now().microsecondsSinceEpoch;
+  static void bump(String path) =>
+      _memo[path] = DateTime.now().microsecondsSinceEpoch;
 }

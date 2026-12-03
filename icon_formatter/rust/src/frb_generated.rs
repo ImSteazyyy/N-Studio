@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -842453639;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2135239009;
 
 // Section: executor
 
@@ -677,6 +677,443 @@ fn wire__crate__api__engine__default_translucent_settings_impl(
         },
     )
 }
+fn wire__crate__api__engine__edit_auto_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_auto",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            let api_tolerance = <f32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_auto(api_id, api_tolerance)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_clear_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_clear",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_settings = <crate::api::engine::ProcessSettings>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_clear(api_path, api_settings)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_close_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_close",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::engine::edit_close(api_id);
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_commit_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_commit",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_commit(api_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_feather_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_feather",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            let api_feather = <f32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_feather(api_id, api_feather)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_flood_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_flood",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            let api_x = <f32>::sse_decode(&mut deserializer);
+            let api_y = <f32>::sse_decode(&mut deserializer);
+            let api_tolerance = <f32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::engine::edit_flood(api_id, api_x, api_y, api_tolerance)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_open_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_open",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_settings = <crate::api::engine::ProcessSettings>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_open(api_path, api_settings)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_redo_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_redo",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_redo(api_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_reset_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_reset",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_reset(api_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_saved_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_saved",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_settings = <crate::api::engine::ProcessSettings>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_saved(api_path, api_settings)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_stroke_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_stroke",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            let api_points = <Vec<f32>>::sse_decode(&mut deserializer);
+            let api_radius = <f32>::sse_decode(&mut deserializer);
+            let api_restore = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_stroke(
+                            api_id,
+                            api_points,
+                            api_radius,
+                            api_restore,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__edit_undo_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "edit_undo",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::engine::edit_undo(api_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__engine__finalize_pack_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -745,6 +1182,43 @@ fn wire__crate__api__engine__find_calendar_icons_impl(
                     (move || {
                         let output_ok =
                             crate::api::engine::find_calendar_icons(api_input, api_work_dir)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__engine__find_clock_report_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "find_clock_report",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input = <String>::sse_decode(&mut deserializer);
+            let api_work_dir = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::engine::find_clock_report(api_input, api_work_dir)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1524,11 +1998,13 @@ impl SseDecode for crate::api::engine::AiSettings {
         let mut var_model = <crate::api::engine::AiModelKind>::sse_decode(deserializer);
         let mut var_low = <f32>::sse_decode(deserializer);
         let mut var_high = <f32>::sse_decode(deserializer);
+        let mut var_auto = <bool>::sse_decode(deserializer);
         return crate::api::engine::AiSettings {
             model_path: var_modelPath,
             model: var_model,
             low: var_low,
             high: var_high,
+            auto: var_auto,
         };
     }
 }
@@ -1695,6 +2171,66 @@ impl SseDecode for crate::api::engine::CalibrationSample {
     }
 }
 
+impl SseDecode for crate::api::engine::ClockReportInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_dynamic_ = <u32>::sse_decode(deserializer);
+        let mut var_clockItems = <u32>::sse_decode(deserializer);
+        let mut var_components = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::engine::ClockReportInfo {
+            dynamic: var_dynamic_,
+            clock_items: var_clockItems,
+            components: var_components,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::EditFrame {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_png = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_bbox = <Vec<u32>>::sse_decode(deserializer);
+        let mut var_key = <String>::sse_decode(deserializer);
+        let mut var_edited = <bool>::sse_decode(deserializer);
+        let mut var_canUndo = <bool>::sse_decode(deserializer);
+        let mut var_canRedo = <bool>::sse_decode(deserializer);
+        return crate::api::engine::EditFrame {
+            png: var_png,
+            width: var_width,
+            height: var_height,
+            bbox: var_bbox,
+            key: var_key,
+            edited: var_edited,
+            can_undo: var_canUndo,
+            can_redo: var_canRedo,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::EditOpen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <u64>::sse_decode(deserializer);
+        let mut var_frame = <crate::api::engine::EditFrame>::sse_decode(deserializer);
+        let mut var_sourcePng = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_sourceWidth = <u32>::sse_decode(deserializer);
+        let mut var_sourceHeight = <u32>::sse_decode(deserializer);
+        let mut var_tolerance = <f32>::sse_decode(deserializer);
+        let mut var_feather = <f32>::sse_decode(deserializer);
+        return crate::api::engine::EditOpen {
+            id: var_id,
+            frame: var_frame,
+            source_png: var_sourcePng,
+            source_width: var_sourceWidth,
+            source_height: var_sourceHeight,
+            tolerance: var_tolerance,
+            feather: var_feather,
+        };
+    }
+}
+
 impl SseDecode for crate::api::engine::EffectSettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1737,12 +2273,20 @@ impl SseDecode for crate::api::engine::IconPackApp {
         let mut var_activity = <String>::sse_decode(deserializer);
         let mut var_png = <String>::sse_decode(deserializer);
         let mut var_calendarDay = <u32>::sse_decode(deserializer);
+        let mut var_clock = <bool>::sse_decode(deserializer);
+        let mut var_clockPlate = <u32>::sse_decode(deserializer);
+        let mut var_clockGlyph = <u32>::sse_decode(deserializer);
+        let mut var_nightPng = <String>::sse_decode(deserializer);
         return crate::api::engine::IconPackApp {
             label: var_label,
             package: var_package,
             activity: var_activity,
             png: var_png,
             calendar_day: var_calendarDay,
+            clock: var_clock,
+            clock_plate: var_clockPlate,
+            clock_glyph: var_clockGlyph,
+            night_png: var_nightPng,
         };
     }
 }
@@ -1945,7 +2489,11 @@ impl SseDecode for crate::api::engine::LucentSettings {
         let mut var_ink = <u32>::sse_decode(deserializer);
         let mut var_backdrop = <u32>::sse_decode(deserializer);
         let mut var_shape = <crate::api::engine::LucentShape>::sse_decode(deserializer);
+        let mut var_customShape =
+            <Option<crate::api::engine::PlateShapeSettings>>::sse_decode(deserializer);
         let mut var_monochrome = <bool>::sse_decode(deserializer);
+        let mut var_nothingTone = <bool>::sse_decode(deserializer);
+        let mut var_plateReplace = <bool>::sse_decode(deserializer);
         let mut var_keepComposition = <bool>::sse_decode(deserializer);
         let mut var_glyphScale = <f32>::sse_decode(deserializer);
         let mut var_rim = <f32>::sse_decode(deserializer);
@@ -1956,7 +2504,10 @@ impl SseDecode for crate::api::engine::LucentSettings {
             ink: var_ink,
             backdrop: var_backdrop,
             shape: var_shape,
+            custom_shape: var_customShape,
             monochrome: var_monochrome,
+            nothing_tone: var_nothingTone,
+            plate_replace: var_plateReplace,
             keep_composition: var_keepComposition,
             glyph_scale: var_glyphScale,
             rim: var_rim,
@@ -2122,6 +2673,19 @@ impl SseDecode for Option<crate::api::engine::PlacementSettings> {
     }
 }
 
+impl SseDecode for Option<crate::api::engine::PlateShapeSettings> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::engine::PlateShapeSettings>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::engine::SegmentSettings> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2163,10 +2727,14 @@ impl SseDecode for crate::api::engine::PackImage {
         let mut var_rel = <String>::sse_decode(deserializer);
         let mut var_abs = <String>::sse_decode(deserializer);
         let mut var_outputRel = <String>::sse_decode(deserializer);
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
         return crate::api::engine::PackImage {
             rel: var_rel,
             abs: var_abs,
             output_rel: var_outputRel,
+            width: var_width,
+            height: var_height,
         };
     }
 }
@@ -2222,6 +2790,22 @@ impl SseDecode for crate::api::engine::PlacementSettings {
     }
 }
 
+impl SseDecode for crate::api::engine::PlateKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::engine::PlateKind::Circle,
+            1 => crate::api::engine::PlateKind::Superellipse,
+            2 => crate::api::engine::PlateKind::Polygon,
+            3 => crate::api::engine::PlateKind::Flower,
+            4 => crate::api::engine::PlateKind::Star,
+            5 => crate::api::engine::PlateKind::Teardrop,
+            _ => unreachable!("Invalid variant for PlateKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::engine::PlateMatch {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2232,6 +2816,32 @@ impl SseDecode for crate::api::engine::PlateMatch {
             reference: var_reference,
             changed: var_changed,
             unchanged: var_unchanged,
+        };
+    }
+}
+
+impl SseDecode for crate::api::engine::PlateShapeSettings {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::engine::PlateKind>::sse_decode(deserializer);
+        let mut var_exponent = <f32>::sse_decode(deserializer);
+        let mut var_sides = <u32>::sse_decode(deserializer);
+        let mut var_corner = <f32>::sse_decode(deserializer);
+        let mut var_depth = <f32>::sse_decode(deserializer);
+        let mut var_inner = <f32>::sse_decode(deserializer);
+        let mut var_smoothing = <f32>::sse_decode(deserializer);
+        let mut var_rotation = <f32>::sse_decode(deserializer);
+        let mut var_sizeRatio = <f32>::sse_decode(deserializer);
+        return crate::api::engine::PlateShapeSettings {
+            kind: var_kind,
+            exponent: var_exponent,
+            sides: var_sides,
+            corner: var_corner,
+            depth: var_depth,
+            inner: var_inner,
+            smoothing: var_smoothing,
+            rotation: var_rotation,
+            size_ratio: var_sizeRatio,
         };
     }
 }
@@ -2398,30 +3008,43 @@ fn pde_ffi_dispatcher_primary_impl(
         11 => wire__crate__api__engine__cutout_cache_clear_impl(port, ptr, rust_vec_len, data_len),
         12 => wire__crate__api__engine__cutout_cache_prune_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__api__engine__cutout_cache_size_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__engine__finalize_pack_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__engine__find_calendar_icons_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__engine__image_dimensions_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__engine__import_as_png_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__engine__match_icons_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__engine__match_plate_alpha_impl(port, ptr, rust_vec_len, data_len),
-        26 => {
+        19 => wire__crate__api__engine__edit_auto_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__engine__edit_clear_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__engine__edit_close_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__engine__edit_commit_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__engine__edit_feather_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__engine__edit_flood_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__engine__edit_open_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__engine__edit_redo_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__engine__edit_reset_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__engine__edit_saved_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__engine__edit_stroke_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__engine__edit_undo_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__engine__finalize_pack_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__engine__find_calendar_icons_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__engine__find_clock_report_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__engine__image_dimensions_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__engine__import_as_png_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__engine__init_app_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__engine__match_icons_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__engine__match_plate_alpha_impl(port, ptr, rust_vec_len, data_len),
+        39 => {
             wire__crate__api__engine__match_plate_alpha_png_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__engine__open_pack_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__engine__preview_bytes_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__engine__preview_file_impl(port, ptr, rust_vec_len, data_len),
-        30 => {
+        40 => wire__crate__api__engine__open_pack_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__engine__preview_bytes_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__engine__preview_file_impl(port, ptr, rust_vec_len, data_len),
+        43 => {
             wire__crate__api__engine__render_background_png_impl(port, ptr, rust_vec_len, data_len)
         }
-        31 => wire__crate__api__engine__run_batch_impl(port, ptr, rust_vec_len, data_len),
-        33 => {
+        44 => wire__crate__api__engine__run_batch_impl(port, ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__engine__set_match_cache_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        35 => wire__crate__api__engine__thumbnail_png_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__engine__visual_similarity_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__engine__write_file_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__engine__zip_directory_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__engine__thumbnail_png_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__engine__visual_similarity_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__engine__write_file_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__engine__zip_directory_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2447,8 +3070,8 @@ fn pde_ffi_dispatcher_sync_impl(
         18 => {
             wire__crate__api__engine__default_translucent_settings_impl(ptr, rust_vec_len, data_len)
         }
-        32 => wire__crate__api__engine__sanitize_drawable_name_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__engine__set_worker_threads_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__engine__sanitize_drawable_name_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__engine__set_worker_threads_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2523,6 +3146,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::AiSettings {
             self.model.into_into_dart().into_dart(),
             self.low.into_into_dart().into_dart(),
             self.high.into_into_dart().into_dart(),
+            self.auto.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2719,6 +3343,75 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::CalibrationSample>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::ClockReportInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.dynamic.into_into_dart().into_dart(),
+            self.clock_items.into_into_dart().into_dart(),
+            self.components.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::ClockReportInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::ClockReportInfo>
+    for crate::api::engine::ClockReportInfo
+{
+    fn into_into_dart(self) -> crate::api::engine::ClockReportInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::EditFrame {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.png.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.bbox.into_into_dart().into_dart(),
+            self.key.into_into_dart().into_dart(),
+            self.edited.into_into_dart().into_dart(),
+            self.can_undo.into_into_dart().into_dart(),
+            self.can_redo.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::engine::EditFrame {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::EditFrame>
+    for crate::api::engine::EditFrame
+{
+    fn into_into_dart(self) -> crate::api::engine::EditFrame {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::EditOpen {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.frame.into_into_dart().into_dart(),
+            self.source_png.into_into_dart().into_dart(),
+            self.source_width.into_into_dart().into_dart(),
+            self.source_height.into_into_dart().into_dart(),
+            self.tolerance.into_into_dart().into_dart(),
+            self.feather.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::engine::EditOpen {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::EditOpen>
+    for crate::api::engine::EditOpen
+{
+    fn into_into_dart(self) -> crate::api::engine::EditOpen {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::engine::EffectSettings {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2752,6 +3445,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::IconPackApp {
             self.activity.into_into_dart().into_dart(),
             self.png.into_into_dart().into_dart(),
             self.calendar_day.into_into_dart().into_dart(),
+            self.clock.into_into_dart().into_dart(),
+            self.clock_plate.into_into_dart().into_dart(),
+            self.clock_glyph.into_into_dart().into_dart(),
+            self.night_png.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2825,7 +3522,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::LucentSettings {
             self.ink.into_into_dart().into_dart(),
             self.backdrop.into_into_dart().into_dart(),
             self.shape.into_into_dart().into_dart(),
+            self.custom_shape.into_into_dart().into_dart(),
             self.monochrome.into_into_dart().into_dart(),
+            self.nothing_tone.into_into_dart().into_dart(),
+            self.plate_replace.into_into_dart().into_dart(),
             self.keep_composition.into_into_dart().into_dart(),
             self.glyph_scale.into_into_dart().into_dart(),
             self.rim.into_into_dart().into_dart(),
@@ -2975,6 +3675,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::engine::PackImage {
             self.rel.into_into_dart().into_dart(),
             self.abs.into_into_dart().into_dart(),
             self.output_rel.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3040,6 +3742,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::PlacementSettings>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::PlateKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Circle => 0.into_dart(),
+            Self::Superellipse => 1.into_dart(),
+            Self::Polygon => 2.into_dart(),
+            Self::Flower => 3.into_dart(),
+            Self::Star => 4.into_dart(),
+            Self::Teardrop => 5.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::engine::PlateKind {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::PlateKind>
+    for crate::api::engine::PlateKind
+{
+    fn into_into_dart(self) -> crate::api::engine::PlateKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::engine::PlateMatch {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3058,6 +3782,34 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::PlateMatch>
     for crate::api::engine::PlateMatch
 {
     fn into_into_dart(self) -> crate::api::engine::PlateMatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::engine::PlateShapeSettings {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.exponent.into_into_dart().into_dart(),
+            self.sides.into_into_dart().into_dart(),
+            self.corner.into_into_dart().into_dart(),
+            self.depth.into_into_dart().into_dart(),
+            self.inner.into_into_dart().into_dart(),
+            self.smoothing.into_into_dart().into_dart(),
+            self.rotation.into_into_dart().into_dart(),
+            self.size_ratio.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::engine::PlateShapeSettings
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::engine::PlateShapeSettings>
+    for crate::api::engine::PlateShapeSettings
+{
+    fn into_into_dart(self) -> crate::api::engine::PlateShapeSettings {
         self
     }
 }
@@ -3268,6 +4020,7 @@ impl SseEncode for crate::api::engine::AiSettings {
         <crate::api::engine::AiModelKind>::sse_encode(self.model, serializer);
         <f32>::sse_encode(self.low, serializer);
         <f32>::sse_encode(self.high, serializer);
+        <bool>::sse_encode(self.auto, serializer);
     }
 }
 
@@ -3378,6 +4131,42 @@ impl SseEncode for crate::api::engine::CalibrationSample {
     }
 }
 
+impl SseEncode for crate::api::engine::ClockReportInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.dynamic, serializer);
+        <u32>::sse_encode(self.clock_items, serializer);
+        <Vec<String>>::sse_encode(self.components, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::EditFrame {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<u8>>::sse_encode(self.png, serializer);
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
+        <Vec<u32>>::sse_encode(self.bbox, serializer);
+        <String>::sse_encode(self.key, serializer);
+        <bool>::sse_encode(self.edited, serializer);
+        <bool>::sse_encode(self.can_undo, serializer);
+        <bool>::sse_encode(self.can_redo, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::EditOpen {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.id, serializer);
+        <crate::api::engine::EditFrame>::sse_encode(self.frame, serializer);
+        <Vec<u8>>::sse_encode(self.source_png, serializer);
+        <u32>::sse_encode(self.source_width, serializer);
+        <u32>::sse_encode(self.source_height, serializer);
+        <f32>::sse_encode(self.tolerance, serializer);
+        <f32>::sse_encode(self.feather, serializer);
+    }
+}
+
 impl SseEncode for crate::api::engine::EffectSettings {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3412,6 +4201,10 @@ impl SseEncode for crate::api::engine::IconPackApp {
         <String>::sse_encode(self.activity, serializer);
         <String>::sse_encode(self.png, serializer);
         <u32>::sse_encode(self.calendar_day, serializer);
+        <bool>::sse_encode(self.clock, serializer);
+        <u32>::sse_encode(self.clock_plate, serializer);
+        <u32>::sse_encode(self.clock_glyph, serializer);
+        <String>::sse_encode(self.night_png, serializer);
     }
 }
 
@@ -3566,7 +4359,10 @@ impl SseEncode for crate::api::engine::LucentSettings {
         <u32>::sse_encode(self.ink, serializer);
         <u32>::sse_encode(self.backdrop, serializer);
         <crate::api::engine::LucentShape>::sse_encode(self.shape, serializer);
+        <Option<crate::api::engine::PlateShapeSettings>>::sse_encode(self.custom_shape, serializer);
         <bool>::sse_encode(self.monochrome, serializer);
+        <bool>::sse_encode(self.nothing_tone, serializer);
+        <bool>::sse_encode(self.plate_replace, serializer);
         <bool>::sse_encode(self.keep_composition, serializer);
         <f32>::sse_encode(self.glyph_scale, serializer);
         <f32>::sse_encode(self.rim, serializer);
@@ -3716,6 +4512,16 @@ impl SseEncode for Option<crate::api::engine::PlacementSettings> {
     }
 }
 
+impl SseEncode for Option<crate::api::engine::PlateShapeSettings> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::engine::PlateShapeSettings>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::engine::SegmentSettings> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3752,6 +4558,8 @@ impl SseEncode for crate::api::engine::PackImage {
         <String>::sse_encode(self.rel, serializer);
         <String>::sse_encode(self.abs, serializer);
         <String>::sse_encode(self.output_rel, serializer);
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
     }
 }
 
@@ -3784,12 +4592,47 @@ impl SseEncode for crate::api::engine::PlacementSettings {
     }
 }
 
+impl SseEncode for crate::api::engine::PlateKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::engine::PlateKind::Circle => 0,
+                crate::api::engine::PlateKind::Superellipse => 1,
+                crate::api::engine::PlateKind::Polygon => 2,
+                crate::api::engine::PlateKind::Flower => 3,
+                crate::api::engine::PlateKind::Star => 4,
+                crate::api::engine::PlateKind::Teardrop => 5,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for crate::api::engine::PlateMatch {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <f32>::sse_encode(self.reference, serializer);
         <u32>::sse_encode(self.changed, serializer);
         <u32>::sse_encode(self.unchanged, serializer);
+    }
+}
+
+impl SseEncode for crate::api::engine::PlateShapeSettings {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::engine::PlateKind>::sse_encode(self.kind, serializer);
+        <f32>::sse_encode(self.exponent, serializer);
+        <u32>::sse_encode(self.sides, serializer);
+        <f32>::sse_encode(self.corner, serializer);
+        <f32>::sse_encode(self.depth, serializer);
+        <f32>::sse_encode(self.inner, serializer);
+        <f32>::sse_encode(self.smoothing, serializer);
+        <f32>::sse_encode(self.rotation, serializer);
+        <f32>::sse_encode(self.size_ratio, serializer);
     }
 }
 

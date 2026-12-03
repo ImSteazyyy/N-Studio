@@ -4,7 +4,6 @@ import 'package:icon_formatter/app/state.dart';
 import 'package:icon_formatter/app/theme.dart';
 import 'package:icon_formatter/widgets/app_search.dart';
 import 'package:icon_formatter/widgets/common.dart';
-import 'package:icon_formatter/widgets/liquid_glass.dart';
 
 // Runs on the host. Covers the polish pass: the progress strip sits in the
 // layout (never over the preview caption), auto-hides after a clean batch,
@@ -26,7 +25,9 @@ void main() {
   );
 
   for (final scale in const [1.0, 1.3]) {
-    testWidgets('strip does not cover the preview caption at $scale', (tester) async {
+    testWidgets('strip does not cover the preview caption at $scale', (
+      tester,
+    ) async {
       setUpView(tester);
       final caption = GlobalKey();
       await tester.pumpWidget(
@@ -39,7 +40,14 @@ void main() {
                   height: 120,
                   child: Text('512px · alpha · plate · 99%', key: caption),
                 ),
-                ProgressStrip(done: 4, total: 4, errors: 0, running: false, note: '1 re-composed from cache, 3 re-cut', onDismiss: () {}),
+                ProgressStrip(
+                  done: 4,
+                  total: 4,
+                  errors: 0,
+                  running: false,
+                  note: '1 re-composed from cache, 3 re-cut',
+                  onDismiss: () {},
+                ),
                 const Expanded(child: SizedBox()),
               ],
             ),
@@ -55,11 +63,24 @@ void main() {
     });
   }
 
-  testWidgets('clean finished batch leaves by itself after six seconds', (tester) async {
+  testWidgets('clean finished batch leaves by itself after three seconds', (
+    tester,
+  ) async {
     setUpView(tester);
     var dismissed = 0;
-    await tester.pumpWidget(app(ProgressStrip(done: 4, total: 4, errors: 0, running: false, onDismiss: () => dismissed++), 1.0));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpWidget(
+      app(
+        ProgressStrip(
+          done: 4,
+          total: 4,
+          errors: 0,
+          running: false,
+          onDismiss: () => dismissed++,
+        ),
+        1.0,
+      ),
+    );
+    await tester.pump(const Duration(seconds: 2));
     expect(dismissed, 0);
     await tester.pump(const Duration(seconds: 2));
     expect(dismissed, 1);
@@ -68,7 +89,18 @@ void main() {
   testWidgets('finished batch with errors stays', (tester) async {
     setUpView(tester);
     var dismissed = 0;
-    await tester.pumpWidget(app(ProgressStrip(done: 4, total: 4, errors: 2, running: false, onDismiss: () => dismissed++), 1.0));
+    await tester.pumpWidget(
+      app(
+        ProgressStrip(
+          done: 4,
+          total: 4,
+          errors: 2,
+          running: false,
+          onDismiss: () => dismissed++,
+        ),
+        1.0,
+      ),
+    );
     await tester.pump(const Duration(seconds: 10));
     expect(dismissed, 0);
     // finished with errors: the close button stays so the user can dismiss it
@@ -77,17 +109,40 @@ void main() {
 
   testWidgets('status dot carries a semantics label', (tester) async {
     setUpView(tester);
-    await tester.pumpWidget(app(const StatusDot(color: Palette.ok, label: 'Pronta'), 1.0));
+    await tester.pumpWidget(
+      app(StatusDot(color: Palette.ok, label: 'Pronta'), 1.0),
+    );
     expect(find.bySemanticsLabel('Pronta'), findsOneWidget);
   });
 
-  testWidgets('search field uses the nav pill surface', (tester) async {
+  testWidgets('search field is flat (theme fill, no blur pill)', (tester) async {
     setUpView(tester);
     final controller = TextEditingController();
-    await tester.pumpWidget(app(AppSearchField(controller: controller, hint: 'Cerca', onChanged: (_) {}), 1.0));
-    final inside = find.descendant(of: find.byType(AppSearchField), matching: find.byType(ColoredBox));
-    expect(tester.widget<ColoredBox>(inside.first).color, NothingColors.navPill);
-    expect(find.descendant(of: find.byType(AppSearchField), matching: find.byType(BackdropFilter)), findsOneWidget);
+    await tester.pumpWidget(
+      app(
+        AppSearchField(
+          controller: controller,
+          hint: 'Cerca',
+          onChanged: (_) {},
+        ),
+        1.0,
+      ),
+    );
+    // flat field: no frosted pill, no blur; the theme gives the fill
+    expect(
+      find.descendant(
+        of: find.byType(AppSearchField),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AppSearchField),
+        matching: find.byType(TextField),
+      ),
+      findsOneWidget,
+    );
   });
 
   test('selection is neutral: no hue in Palette.selection', () {

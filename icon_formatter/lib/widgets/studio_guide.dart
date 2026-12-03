@@ -10,7 +10,7 @@ import '../app/theme.dart';
 class StudioGuidePainter extends CustomPainter {
   const StudioGuidePainter();
 
-  static const _size = 0.93;
+  static const _size = 1.0;
   static const _exp = 4.25;
 
   @override

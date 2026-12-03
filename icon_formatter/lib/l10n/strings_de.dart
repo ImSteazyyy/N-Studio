@@ -91,8 +91,6 @@ class StringsDe extends Strings {
   @override
   String get ritagliSalva => 'Ausschnitte speichern';
   @override
-  String get ritagliSalvati => 'Gespeicherte Ausschnitte';
-  @override
   String get analizzaCalibra => 'Analysieren und kalibrieren';
   @override
   String get risultatiMedianaOutlierEsclusi => 'Ergebnisse (typischer Wert, Ausreißer ausgelassen)';
@@ -137,7 +135,7 @@ class StringsDe extends Strings {
   @override
   String appSenzaIconaLeggibileSono(Object? a) => '$a Apps übersprungen: Ihr Icon kann nicht gelesen werden';
   @override
-  String get nessunaIconaElaborataAvviaPrima => 'Keine Icons fertig: Tippe zuerst auf Verarbeiten';
+  String get nessunaIconaElaborataAvviaPrima => 'Keine Icons fertig: Tippe zuerst auf Bereinigen';
   @override
   String iconeAppfilterXmlGenerato(Object? a, Object? b) => '$a · $b Icons, mit der Zuordnungsdatei (appfilter.xml)';
   @override
@@ -155,7 +153,7 @@ class StringsDe extends Strings {
   @override
   String get cercaNomeOPackage => 'Apps suchen';
   @override
-  String get soloNonElaborate => 'Nur nicht verarbeitete';
+  String get soloNonElaborate => 'Nur nicht bereinigte';
   @override
   String get selezionaTutte => 'Alle auswählen';
   @override
@@ -203,7 +201,7 @@ class StringsDe extends Strings {
   @override
   String get pbApriPack => 'Pack öffnen';
   @override
-  String get pbCondividiApk => 'Teilen';
+  String get pbCondividiApk => 'APK teilen';
   @override
   String pbApkPronto(Object? v) => 'Pack-APK $v bereit zum Teilen';
   @override
@@ -213,9 +211,9 @@ class StringsDe extends Strings {
   @override
   String get pbPackDaFile => 'Aus einer APK- oder ZIP-Datei';
   @override
-  String get pbPackDaFileSub => 'Ein mit Icon Formatter erstelltes Pack, auch von einem anderen Telefon';
+  String get pbPackDaFileSub => 'Ein mit N-Studio erstelltes Pack, auch von einem anderen Telefon';
   @override
-  String pbPackAperto(Object? n) => '$n Pack-Icons geöffnet: Bearbeite sie und tippe auf Installieren und anwenden, um es zu aktualisieren';
+  String pbPackAperto(Object? n) => '$n Pack-Icons geöffnet: Bearbeite sie und tippe auf Anwenden, um es zu aktualisieren';
   @override
   String get pbPackVuoto => 'Die Datei enthält keine mit Apps verknüpften Icons';
   @override
@@ -225,9 +223,11 @@ class StringsDe extends Strings {
   @override
   String get dpSostituireTitolo => 'Installiertes Pack ersetzen?';
   @override
-  String get dpSostituireTesto => 'Das installierte Pack wurde auf einem anderen Telefon erstellt, daher lässt Android keine Aktualisierung zu. Icon Formatter deinstalliert es, installiert das neue mit denselben Icons und deinen Änderungen und wählt es im Launcher wieder aus. Kurz kann der Launcher die System-Icons zeigen.';
+  String get dpSostituireTesto => 'Das installierte Pack ist mit einem Schlüssel signiert, den es nicht mehr gibt (die App-Daten wurden gelöscht oder die App neu installiert), daher kann Android es nicht aktualisieren: Es muss zuerst deinstalliert werden, dann wird das neue Pack installiert.';
   @override
-  String get dpSostituisci => 'Ersetzen';
+  String get dpSostituisci => 'Altes Pack zuerst deinstallieren';
+  @override
+  String get ux3fDisinstallaConferma => 'Bestätige die Deinstallation im Systemfenster und tippe dann erneut auf Installieren.';
   @override
   String get leTueApp => 'Deine Apps';
   @override
@@ -240,6 +240,34 @@ class StringsDe extends Strings {
   String get ricaricaSub => 'Installierte Apps neu einlesen';
   @override
   String get altreAzioni => 'Weitere Aktionen';
+  @override
+  String get menuSelezionaTuttiSub => 'Alle Symbole der Liste';
+  @override
+  String get menuEscludiSub => 'Sie bleiben von der Bereinigung ausgeschlossen';
+  @override
+  String get menuIncludeAgain => 'Wieder einschließen';
+  @override
+  String get menuIncludeAgainSub => 'Ausgeschlossene Symbole wieder in die Bereinigung aufnehmen';
+  @override
+  String get menuApplicaSub => 'Die manuellen Korrekturen auf die gewählten Symbole übertragen';
+  @override
+  String get menuPickIcons => 'Wähle zuerst Symbole aus';
+  @override
+  String get menuSelectOne => 'Wähle nur ein Symbol aus';
+  @override
+  String get menuCleanFirst => 'Symbole zuerst bereinigen';
+  @override
+  String get menuNothingToUndo => 'Nichts zum Rückgängigmachen';
+  @override
+  String get menuNothingToRedo => 'Nichts zum Wiederholen';
+  @override
+  String get menuEditOne => 'Ein Symbol bearbeiten';
+  @override
+  String get menuEditOneSub => 'Form, Hintergrund und Freistellung eines Symbols';
+  @override
+  String get menuCambiaStile => 'Symbolstil ändern';
+  @override
+  String get stileIconeLabel => 'Symbolstil';
   @override
   String get mandaAlPackSub => 'Mit den Icons dein Icon-Pack erstellen';
   @override
@@ -259,13 +287,9 @@ class StringsDe extends Strings {
   @override
   String get importaIcone => 'Icons importieren';
   @override
-  String get usaAppDelTelefono => 'Apps des Telefons verwenden';
+  String get usaAppDelTelefono => 'Apps auf diesem Telefon verwenden';
   @override
-  String get usaAppDelTelefonoSub => 'Die Icons der installierten Apps';
-  @override
-  String get importaImmagini => 'Bilder oder Icon-Pack';
-  @override
-  String get importaImmaginiSub => 'PNG, JPG, WEBP oder SVG oder die ZIP- bzw. APK-Datei eines Icon-Packs';
+  String get usaAppDelTelefonoSub => 'Icons der installierten Apps';
   @override
   String get dimensione => 'Größe';
   @override
@@ -281,41 +305,39 @@ class StringsDe extends Strings {
   @override
   String get cercaIcone => 'Nach Name suchen';
   @override
-  String get importaCartella => 'Ordner';
+  String get importaCartella => 'Ordner importieren';
   @override
-  String get importaCartellaSub => 'Alle Bilder eines Ordners';
-  @override
-  String get importaPronti => 'Fertige Icons';
-  @override
-  String get importaProntiSub => 'Nur platziert und in der Größe angepasst';
+  String get importaCartellaSub => 'Jedes Bild in einem Ordner';
   @override
   String get aggiungi => 'Hinzufügen';
   @override
-  String get studioPasso1Breve => 'Icons importieren';
+  String get studioPasso1Breve => 'Import';
   @override
-  String get studioPasso2Breve => 'Stil anpassen und auf Alle verarbeiten tippen';
+  String get studioPasso2Breve => 'Stil';
   @override
-  String get studioPasso3Breve => 'An das Pack senden oder exportieren';
+  String get studioPasso3Breve => 'Export';
   @override
-  String get scontornoClassico => 'Standard: auf dem Telefon, schnell und kostenlos (empfohlen)';
+  String get scontornoIbridoSub => 'Flache Hintergründe mit schnellem Schnitt. Nur komplexe Icons nutzen die KI auf dem Gerät.';
   @override
-  String get scontornoAiLocale => 'KI auf dem Telefon: genauer bei schwierigen Icons (lädt ein 4,6-MB-Modell)';
+  String get scontornoAiSub => 'Die KI auf dem Gerät läuft bei jedem Icon: genauer, langsamer. Braucht das Modell.';
   @override
-  String get scontornoRemoveBg => 'remove.bg: online, braucht einen API-Schlüssel und verbraucht Guthaben';
+  String get scontornoClassico => 'Hybrid Smart (empfohlen)';
+  @override
+  String get scontornoAiLocale => 'Volle lokale KI';
   @override
   String get stileTitolo => 'Icon-Stil';
   @override
   String get stileSpiegazione => 'Wähle, wie die Icons umgewandelt werden. Jede Änderung siehst du sofort in der Vorschau: Ziehe die weiße Linie, um vorher und nachher zu vergleichen.';
   @override
-  String elaboraApp(Object? a) => '$a Apps verarbeiten';
+  String elaboraApp(Object? a) => '$a Apps bereinigen';
   @override
   String get iconPackZip => 'Icon-Pack (ZIP oder APK)';
   @override
-  String impossibileAprirePack(Object? a) => 'Pack kann nicht geöffnet werden: $a';
+  String get impossibileAprirePack => 'Pack konnte nicht geöffnet werden';
   @override
   String get nessunRisultatoVerificare => 'Nichts zu prüfen';
   @override
-  String esportazioneNonRiuscita(Object? a) => 'Export fehlgeschlagen: $a';
+  String get esportazioneNonRiuscita => 'Export fehlgeschlagen';
   @override
   String get drawableMancanti => 'Fehlende Bilder';
   @override
@@ -333,11 +355,11 @@ class StringsDe extends Strings {
   @override
   String get apriIconPackCartellaO => 'Öffne ein Icon-Pack (Ordner oder ZIP).\nDateinamen und Zuordnungen bleiben erhalten;\ndie Originale werden nicht verändert.';
   @override
-  String get elaborazione => 'Wird verarbeitet…';
+  String get elaborazione => 'Wird bereinigt…';
   @override
   String get uniformaPack => 'Pack vereinheitlichen';
   @override
-  String get rielaboraCorretteErrori => 'Zu korrigierende erneut verarbeiten';
+  String get rielaboraCorretteErrori => 'Zu korrigierende erneut bereinigen';
   @override
   String get esportaCartella => 'Ordner exportieren';
   @override
@@ -357,7 +379,7 @@ class StringsDe extends Strings {
   @override
   String get appearance => 'Darstellung';
   @override
-  String get processing => 'Verarbeitung';
+  String get processing => 'Bereinigung';
   @override
   String get export => 'Export';
   @override
@@ -367,13 +389,9 @@ class StringsDe extends Strings {
   @override
   String get animazioni => 'Animationen';
   @override
-  String get dimensioni => 'Größen';
-  @override
-  String get originalCompositionUsaDimensioneDel => 'Bei Originale Komposition haben die Icons die Größe des gewählten Basis-Icons. Bei Lucent und den Vorlagen verwenden sie:';
+  String get animazioniSub => 'Sanfte Übergänge zwischen Bildschirmen und Blättern. Aus: sofortige Wechsel.';
   @override
   String get scalaPosizionePredefinite => 'Standardgröße und -position';
-  @override
-  String get scala => 'Größe';
   @override
   String get posizioneX => 'Horizontale Position';
   @override
@@ -391,7 +409,7 @@ class StringsDe extends Strings {
   @override
   String get separaPixelBordoDalloSfondo => 'Trennt die Randpixel vom Hintergrund, um Säume zu vermeiden';
   @override
-  String get batch => 'Stapelverarbeitung';
+  String get batch => 'Stapelbereinigung';
   @override
   String get thread => 'Verwendete Prozessoren';
   @override
@@ -403,8 +421,6 @@ class StringsDe extends Strings {
   @override
   String get ripristina => 'Wiederherstellen';
   @override
-  String get salvaChiave => 'Schlüssel speichern';
-  @override
   String get rimuovi => 'Entfernen';
   @override
   String errore(Object? a) => 'Fehler: $a';
@@ -413,7 +429,11 @@ class StringsDe extends Strings {
   @override
   String get rimuoviSfondoRacchiuso => 'Eingeschlossenen Hintergrund entfernen';
   @override
+  String get rimuoviSfondoRacchiusoSub => 'Entfernt auch geschlossene Bereiche in der Form, etwa das Loch eines Buchstabens.';
+  @override
   String get rifinisciBordi => 'Kanten verfeinern';
+  @override
+  String get rifinisciBordiSub => 'Glättet die Kontur der Freistellung. Dauert länger.';
   @override
   String get stileDestinazione => 'Zielstil';
   @override
@@ -428,10 +448,6 @@ class StringsDe extends Strings {
   String get formato => 'Format';
   @override
   String get pngRgbaTrasparenzaReale8 => 'PNG mit echter Transparenz.';
-  @override
-  String get risoluzione => 'Auflösung';
-  @override
-  String get risoluzionePersonalizzata => 'Eigene Auflösung';
   @override
   String get nomiFile => 'Dateinamen';
   @override
@@ -449,17 +465,19 @@ class StringsDe extends Strings {
   @override
   String get sceltaOgniEsportazione => 'Wird bei jedem Export gewählt';
   @override
-  String get windowsDialogNativoAndroidStorage => 'Unter Windows wählst du den Ordner im Systemfenster, unter Android den Ordner oder das Teilen-Menü. Vorhandene Dateien werden nie überschrieben.';
+  String get androidDestinationHint => 'Unter Android wählst du den Ordner oder das Teilen-Menü. Vorhandene Dateien werden nie überschrieben.';
   @override
   String get preferisciZip => 'Als ZIP exportieren';
+  @override
+  String get preferisciZipSub => 'Exportiert eine ZIP-Datei statt eines Ordners mit PNG-Dateien.';
   @override
   String get cache => 'Temporäre Dateien';
   @override
   String get fileTemporaneiImportZipEstratti => 'Importierte Dateien und entpackte ZIPs';
   @override
-  String get risultatiDelleSessioni => 'In früheren Sitzungen verarbeitete Icons';
+  String get risultatiDelleSessioni => 'In früheren Sitzungen bereinigte Icons';
   @override
-  String get eliminareRisultatiInterni => 'In der App gespeicherte verarbeitete Icons löschen?';
+  String get eliminareRisultatiInterni => 'In der App gespeicherte bereinigte Icons löschen?';
   @override
   String get esportazioniGiaSalvateAltroveNon => 'Bereits anderswo exportierte Icons bleiben unberührt.';
   @override
@@ -479,23 +497,11 @@ class StringsDe extends Strings {
   @override
   String get versione => 'Version';
   @override
-  String iconFormatterCore(Object? a, Object? b) => 'Icon Formatter $a · Engine $b';
+  String iconFormatterCore(Object? a, Object? b) => 'N-Studio $a · Engine $b';
   @override
   String datiApp(Object? a) => 'App-Daten: $a';
   @override
   String get providerRimozioneSfondo => 'So wird der Hintergrund entfernt';
-  @override
-  String get ogniImmagineVieneInviataRemove => 'Jedes Bild wird an remove.bg gesendet; die App zentriert und setzt das Ergebnis dann auf dem Telefon zusammen.';
-  @override
-  String get chiaveSalvataInserisciSostituire => 'Schlüssel gespeichert · gib einen neuen ein, um ihn zu ersetzen';
-  @override
-  String get apiKeyRemoveBg => 'remove.bg-API-Schlüssel';
-  @override
-  String get apiKeyRemoveBgSalvata => 'remove.bg-API-Schlüssel gespeichert';
-  @override
-  String get testCrediti => 'Prüfen und Guthaben';
-  @override
-  String get listino => 'Preise';
   @override
   String get hex => 'Hex';
   @override
@@ -571,33 +577,19 @@ class StringsDe extends Strings {
   @override
   String iconeImportate(Object? a) => '$a Icons importiert';
   @override
-  String importazioneNonRiuscita(Object? a) => 'Import fehlgeschlagen: $a';
+  String get importazioneNonRiuscita => 'Import fehlgeschlagen';
   @override
-  String get nessunaIconaElaborataEsportare => 'Keine verarbeiteten Icons zum Exportieren';
+  String get nessunaIconaElaborataEsportare => 'Keine bereinigten Icons zum Exportieren';
   @override
   String get svuotareLista => 'Liste leeren?';
   @override
   String get fileOriginaliNonVengonoToccati => 'Deine Originaldateien bleiben unberührt.';
   @override
-  String get elaboraTutte => 'Alle verarbeiten';
+  String get elaboraTutte => 'Alle bereinigen';
   @override
   String get rilasciaImportare => 'Zum Importieren ablegen';
   @override
-  String get apiKeyMancante => 'API-Schlüssel fehlt';
-  @override
-  String erroreHttp(Object? a) => 'HTTP-Fehler $a';
-  @override
   String get localeRustOfflineGratuita => 'Standard (auf dem Telefon, kostenlos)';
-  @override
-  String get removeBgCloudCrediti => 'remove.bg (online, mit Guthaben)';
-  @override
-  String get removeBgConsuma1Credito => 'remove.bg verbraucht pro Bild ein Guthaben; neue Konten erhalten monatlich etwas kostenloses Guthaben. Die Preise stehen auf der Website von remove.bg.';
-  @override
-  String connessioneOkCreditiChiamateGratuite(Object? a, Object? b) => 'Verbunden · Guthaben: $a · verbleibende kostenlose Aufrufe: $b';
-  @override
-  String errore3(Object? a, Object? b, Object? c) => 'Fehler $a: $b$c';
-  @override
-  String get removeBgSelezionatoMaSenza => 'Du hast remove.bg gewählt, aber der API-Schlüssel fehlt: Füge ihn unter Einstellungen › Verarbeitung hinzu.';
   @override
   String get salvaZip => 'ZIP speichern';
   @override
@@ -626,23 +618,15 @@ class StringsDe extends Strings {
   String get dopo => 'Nachher';
   @override
   String completateRimanentiErrori(
-
-
     Object? a,
-
 
     Object? b,
 
-
     Object? c,
-
 
     Object? d,
 
-
     Object? e,
-
-
   ) => '$a · $b von $c fertig · $d übrig · $e Fehler';
   @override
   String get annulla => 'Abbrechen';
@@ -650,6 +634,12 @@ class StringsDe extends Strings {
   String get applica => 'Anwenden';
   @override
   String get coloreSceglitu => 'Beliebige Farbe wählen';
+  @override
+  String get pickSat => 'Sättigung';
+  @override
+  String get pickBright => 'Helligkeit';
+  @override
+  String get pickRecent => 'Letzte Farben';
   @override
   String get accentoTitolo => 'Akzentfarbe';
   @override
@@ -703,8 +693,6 @@ class StringsDe extends Strings {
   @override
   String dimensioneDelBasePx(Object? a) => 'Größe des Basis-Icons ($a px)';
   @override
-  String predefinita(Object? a) => 'Standard: $a';
-  @override
   String get frosting => 'Mattierung';
   @override
   String get trasparenzaSim => 'Transparenz';
@@ -723,7 +711,7 @@ class StringsDe extends Strings {
   @override
   String get dimensioneForma => 'Formgröße';
   @override
-  String get nonElaborata => 'Nicht verarbeitet';
+  String get nonElaborata => 'Nicht bereinigt';
   @override
   String get errore4 => 'Fehler';
   @override
@@ -735,7 +723,7 @@ class StringsDe extends Strings {
   @override
   String get escludi => 'Ausschließen';
   @override
-  String get rielaboraQuestaIcona => 'Dieses Icon erneut verarbeiten';
+  String get rielaboraQuestaIcona => 'Dieses Icon erneut bereinigen';
   @override
   String get rimuoviDallaLista => 'Aus der Liste entfernen';
   @override
@@ -751,7 +739,7 @@ class StringsDe extends Strings {
   @override
   String get lucentTitle => 'Lucent';
   @override
-  String get lucentInfo => 'Eine dunkle oder helle, durchscheinende Platte in der Form des Original-Icons. Das Symbol bleibt das ursprüngliche, mit seinen Farben.';
+  String get lucentInfo => 'Transluzente Fläche hinter dem Symbol';
   @override
   String get lucentScuro => 'Dunkel';
   @override
@@ -785,9 +773,11 @@ class StringsDe extends Strings {
   @override
   String get lucentCodificaLauncherSub => 'Gleicht das doppelte Zeichnen und die Schatten des Launchers aus. Nur für Packs, die mit Nothing Launcher genutzt werden.';
   @override
-  String get aiLocaleOffline => 'KI auf dem Telefon (offline, Modell zum Herunterladen)';
+  String get aiLocaleOffline => 'KI auf dem Telefon (offline, Modell in der App enthalten)';
   @override
-  String get aiModelU2netpNote => 'Leicht: etwa 1 Sekunde pro Icon am PC, ein paar Sekunden auf dem Telefon, ohne die App zu blockieren.';
+  String get aiModelU2netpNote => 'In der App enthalten, kein Download. Leicht: etwa 1 Sekunde pro Icon am PC, ein paar Sekunden auf dem Telefon, ohne die App zu blockieren.';
+  @override
+  String get aiInclusoNellApp => 'In der App enthalten: kein Download.';
   @override
   String get aiModelIsnetNote => 'Genauer bei feinen Kanten: etwa 7 Sekunden pro Icon am PC. Zu schwer für das Telefon.';
   @override
@@ -833,7 +823,7 @@ class StringsDe extends Strings {
   @override
   String get zipOApk => 'ZIP oder APK';
   @override
-  String get pbTitolo => 'Icon Pack Builder';
+  String get pbTitolo => 'Icons';
   @override
   String get pbOriginali => 'Originale';
   @override
@@ -857,7 +847,7 @@ class StringsDe extends Strings {
   @override
   String pbRisultatoAbbinamento(Object? a, Object? b) => '$a von $b Apps haben ihr Icon';
   @override
-  String get pbRielaborata => 'Vom Studio erneut verarbeitet';
+  String get pbRielaborata => 'Vom Studio erneut bereinigt';
   @override
   String get pbCorrezioneSalvata => 'Korrektur gespeichert';
   @override
@@ -870,8 +860,6 @@ class StringsDe extends Strings {
   String get pbNienteDaEsportare => 'Keine zugeordneten Icons zum Exportieren';
   @override
   String get pbSicura => 'Zugeordnet';
-  @override
-  String get pbVerificata => 'Geprüft';
   @override
   String get pbDubbia => 'Unsicher';
   @override
@@ -921,16 +909,6 @@ class StringsDe extends Strings {
   @override
   String get modoSenzaAloneDesc => 'Für Vollbild-Icons, die schon im Stil sind: Der dunkle Saum um die farbigen Streifen am Rand übernimmt die Farbe der Platte. Die Streifen bleiben.';
   @override
-  String get calendarioDaPack => 'Kalender aus einem Icon-Pack';
-  @override
-  String get calendarioDaPackSub => 'Nur die Kalender-Icons, die sich täglich ändern';
-  @override
-  String get calendarioNonInstallati => 'Keine der Kalender-Apps des Packs ist auf diesem Telefon installiert';
-  @override
-  String get calendarioNessuno => 'Dieses Icon-Pack hat keine wechselnden Kalender-Icons';
-  @override
-  String calendarioImportato(int n, int apps) => "$n Kalender-Icons importiert (${apps == 1 ? '1 App' : '$apps Apps'}): Verarbeite sie und sende sie an das Pack";
-  @override
   String calendarioNelPack(int apps) => "Kalender im Pack (${apps == 1 ? '1 App' : '$apps Apps'}): Der Launcher zeigt das heutige Datum";
   @override
   String get modoPagina => 'Ganze Seite';
@@ -941,7 +919,7 @@ class StringsDe extends Strings {
   @override
   String get stileSpiegazioneModifica => 'Dieselben Einstellungen wie im Studio: Sie gelten für dieses Icon und die nächsten im Pack erstellten.';
   @override
-  String get pbPasso1Catalogo => 'Installierte Apps';
+  String get pbPasso1Catalogo => 'Apps auf diesem Telefon';
   @override
   String pbCatalogo(Object? n, Object? v) => '$n Apps ($v von Android erkannt)';
   @override
@@ -1021,7 +999,7 @@ class StringsDe extends Strings {
   @override
   String get sfondoGiaUguale => 'Der Hintergrund hat bereits die Transparenz des Packs';
   @override
-  String sfondoUniformato(Object? n, Object? pct) => 'Hintergrund bei $n Icons angeglichen (Transparenz $pct%)';
+  String sfondoUniformato(Object? n) => 'Hintergrund angeglichen · $n Icons';
   @override
   String get calGiornaliero => 'Kalendertag';
   @override
@@ -1039,17 +1017,13 @@ class StringsDe extends Strings {
   @override
   String get calNessuno => 'Das installierte Pack hat keinen Kalender zum Aktualisieren';
   @override
-  String pbTutte(Object? n) => 'Alle $n';
-  @override
   String get pbVuoto => 'Füge die Apps hinzu, um zu beginnen.';
   @override
   String get pbPremiAbbina => 'Erstelle die Icons mit dem Studio oder importiere sie, dann tippe auf Zuordnen.';
   @override
   String get pbScegliIcona => 'Icon wählen';
   @override
-  String get pbRielabora => 'Erneut verarbeiten';
-  @override
-  String get pbSegnaVerificata => 'Als geprüft markieren';
+  String get pbRielabora => 'Erneut bereinigen';
   @override
   String get pbEscludi => 'Ausschließen';
   @override
@@ -1057,7 +1031,7 @@ class StringsDe extends Strings {
   @override
   String get pbCercaGenerate => 'In den neuen Icons suchen';
   @override
-  String get asSezione => 'Automatische Aktualisierung';
+  String get asSezione => 'Immer aktuell halten';
   @override
   String get asControlloAuto => 'Automatische Prüfung';
   @override
@@ -1091,7 +1065,7 @@ class StringsDe extends Strings {
   @override
   String get dpTitolo => 'Im Launcher anwenden';
   @override
-  String get dpApplica => 'Installieren und anwenden';
+  String get dpApplica => 'Anwenden';
   @override
   String get dpSoloInstalla => 'Installieren (mit Systembestätigung)';
   @override
@@ -1107,7 +1081,7 @@ class StringsDe extends Strings {
   @override
   String get dpShizukuFermo => 'Shizuku ist installiert, aber nicht aktiv: Öffne es und tippe auf Starten (dafür ist kabelloses Debugging nötig, kein PC). Nach jedem Neustart des Telefons muss es erneut gestartet werden.';
   @override
-  String get dpShizukuNegato => 'Icon Formatter hat noch keine Shizuku-Berechtigung.';
+  String get dpShizukuNegato => 'N-Studio hat noch keine Shizuku-Berechtigung.';
   @override
   String get dpShizukuVecchio => 'Shizuku ist zu alt: Aktualisiere es.';
   @override
@@ -1129,7 +1103,7 @@ class StringsDe extends Strings {
   @override
   String get dpApplicazione => 'Pack wird im Launcher ausgewählt…';
   @override
-  String dpFatto(int n, String v) => 'Pack $v angewendet: $n Icons.';
+  String dpFatto(int n) => 'Pack angewendet · $n Icons';
   @override
   String get dpNonVerificato => 'Pack installiert, aber der Launcher bestätigt die Auswahl nicht: Wähle es von Hand aus.';
   @override
@@ -1151,7 +1125,7 @@ class StringsDe extends Strings {
   @override
   String get setupShizuku => 'Shizuku (optional)';
   @override
-  String get elaborataBreve => 'verarbeitet';
+  String get elaborataBreve => 'bereinigt';
   @override
   String get baseSquircle => 'Squircle';
   @override
@@ -1227,9 +1201,9 @@ class StringsDe extends Strings {
   @override
   String pbOriginaliN(int n) => '$n Apps geladen';
   @override
-  String get pbDaFile => 'Aus Datei';
+  String get pbDaFile => 'Importieren';
   @override
-  String get pbPasso2 => 'Neue Icons';
+  String get pbPasso2 => 'Icons erstellen';
   @override
   String get pbEsporta => 'Exportieren';
   @override
@@ -1261,15 +1235,13 @@ class StringsDe extends Strings {
   @override
   String mandateAlPack(int n) => '$n Icons an das Pack gesendet';
   @override
-  String get autoMandaAlPack => 'Nach „Alle verarbeiten" die Icons an das Pack senden';
+  String get autoMandaAlPack => 'Nach „Alle bereinigen" die Icons an das Pack senden';
   @override
   String get autoMandaAlPackSub => 'Die Studio-Icons kommen von selbst ins Pack und werden zugeordnet';
   @override
   String get packPersonalizzato => 'Dein Pack';
   @override
   String get packNome => 'Name des Packs';
-  @override
-  String get packColore => 'Farbe des Packs';
   @override
   String get asOgni => 'Prüfen alle';
   @override
@@ -1285,7 +1257,7 @@ class StringsDe extends Strings {
   @override
   String get bkRipristina => 'Aus Backup wiederherstellen';
   @override
-  String get bkRipristinaSub => 'Ersetzt die aktuellen Einstellungen';
+  String get bkRipristinaSub => 'Datei wählen: ersetzt die aktuellen Einstellungen.';
   @override
   String get bkSalvato => 'Backup gespeichert';
   @override
@@ -1301,7 +1273,7 @@ class StringsDe extends Strings {
   @override
   String get applicaATutteOk => 'Anwenden';
   @override
-  String applicaATutteConferma(Object? n) => 'Zu aktualisierende Icons: $n. Die Korrekturen dieses Icons werden auf alle anderen kopiert und neu verarbeitet.';
+  String applicaATutteConferma(Object? n) => 'Zu aktualisierende Icons: $n. Die Korrekturen dieses Icons werden auf alle anderen kopiert und neu bereinigt.';
   @override
   String applicaATutteFatto(Object? n) => 'Korrekturen angewendet: $n';
   @override
@@ -1327,7 +1299,7 @@ class StringsDe extends Strings {
   @override
   String get presetCondividiSalvato => 'Preset gespeichert';
   @override
-  String get presetCondividiNonValido => 'Ungültige Datei: Sie enthält keine Icon-Formatter-Presets.';
+  String get presetCondividiNonValido => 'Ungültige Datei';
   @override
   String presetCondividiImportati(Object? n) => 'Presets importiert: $n';
   @override
@@ -1357,6 +1329,24 @@ class StringsDe extends Strings {
   @override
   String get comodoTemaScuro => 'Dunkel';
   @override
+  String get navDimensione => 'Größe der Navigationsleiste';
+  @override
+  String get navDimensioneSub => 'Gilt für alle Leisten unten.';
+  @override
+  String get navAnteprima => 'Vorschau';
+  @override
+  String get sensibilitaSub => 'Höher: entfernt auch Farben, die dem Hintergrund ähneln.';
+  @override
+  String get stileOriginale => 'Original';
+  @override
+  String get posizioneXSub => 'Verschiebt das Icon nach links oder rechts.';
+  @override
+  String get posizioneYSub => 'Verschiebt das Icon nach oben oder unten.';
+  @override
+  String get stileDestinazioneSub => 'Original lässt die Basis unverändert. Durchscheinend und Vorlage fügen den Stilhintergrund hinzu.';
+  @override
+  String get segModeSub => 'So wird der zu entfernende Hintergrund erkannt.';
+  @override
   String get comodoBkPromemoria => 'Du hast viele Einstellungen geändert: speichere eine Sicherung.';
   @override
   String get comodoBkFai => 'Sicherung erstellen';
@@ -1367,7 +1357,7 @@ class StringsDe extends Strings {
   @override
   String get comodoRisparmioSub => 'Weniger Effekte und Animationen, mehr Akkulaufzeit';
   @override
-  String get packQualita => 'Prüfung';
+  String get packQualita => 'Icons prüfen';
   @override
   String packQualitaScan(Object? a, Object? b) => 'Prüfung $a von $b';
   @override
@@ -1375,7 +1365,7 @@ class StringsDe extends Strings {
   @override
   String packQualitaN(Object? n) => '$n Icons zu prüfen';
   @override
-  String packQualitaRielabora(Object? n) => '$n erneut verarbeiten';
+  String packQualitaRielabora(Object? n) => '$n erneut bereinigen';
   @override
   String get packProbVuota => 'Fast leer';
   @override
@@ -1385,7 +1375,7 @@ class StringsDe extends Strings {
   @override
   String get packProbScura => 'Zu dunkel';
   @override
-  String packMancanti(Object? n) => 'Fehlt $n';
+  String packMancanti(Object? n) => 'Erstelle $n';
   @override
   String get packRegistro => 'Pack-Protokoll';
   @override
@@ -1393,15 +1383,20 @@ class StringsDe extends Strings {
   @override
   String get packRegistroCopia => 'Kopieren';
   @override
-  String get packRegistroCopiato => 'Protokoll in die Zwischenablage kopiert';
+  String get packRegistroCopiato => 'Protokoll kopiert';
   @override
   String packLogCreate(Object? n) => '$n Icons erstellt';
   @override
   String dbPackFallback(Object? r) => 'Pack-Archiv: JSON-Datei wird verwendet ($r)';
   @override
-  String packLogRielabora(Object? n) => '$n Icons erneut verarbeitet';
+  String packLogRielabora(Object? n) => '$n Icons erneut bereinigt';
   @override
-  String packLogEsportata(Object? n, Object? nuove, Object? cambiate, Object? rimosse) => '$n Icons exportiert: $nuove neu, $cambiate geändert, $rimosse entfernt';
+  String packLogEsportata(
+    Object? n,
+    Object? nuove,
+    Object? cambiate,
+    Object? rimosse,
+  ) => '$n Icons exportiert: $nuove neu, $cambiate geändert, $rimosse entfernt';
   @override
   String packLogEsportataPrima(Object? n) => '$n Icons exportiert (erster Export)';
   @override
@@ -1411,7 +1406,7 @@ class StringsDe extends Strings {
   @override
   String packLogProfilo(Object? name) => 'Gespeichertes Pack $name geladen';
   @override
-  String get packProfili => 'Profile';
+  String get packProfili => 'Korrekturen';
   @override
   String get packSalvaCome => 'Pack speichern als…';
   @override
@@ -1467,7 +1462,7 @@ class StringsDe extends Strings {
   @override
   String get tourSorgentiDesc => 'Nur nötig, um das Paket zu installieren. Das System fragt im richtigen Moment.';
   @override
-  String get tourShizukuDesc => 'Optional: Paket ohne Systemdialog installieren und anwenden.';
+  String get tourShizukuDesc => 'Optional: Paket ohne Systemdialog anwenden.';
   @override
   String get tourStatoConcesso => 'Erteilt';
   @override
@@ -1483,7 +1478,7 @@ class StringsDe extends Strings {
   @override
   String get tourFineSub => 'Drei nützliche Dinge.';
   @override
-  String get tourFine1 => 'Im Studio bearbeitest du Symbole und erstellst das Paket.';
+  String get tourFine1 => 'Im Studio bearbeitest du die Icons, unter Icons wendest du sie auf deine Apps an.';
   @override
   String get tourFine2 => 'In den Einstellungen findest du Stil, Sprache und Berechtigungen.';
   @override
@@ -1499,7 +1494,7 @@ class StringsDe extends Strings {
   @override
   String get studioOrdinaFiltra => 'Sortieren und filtern';
   @override
-  String get studioFiltroSub => 'Nur die Liste: Alle verarbeiten wirkt weiterhin auf alle aktiven Icons';
+  String get studioFiltroSub => 'Nur die Liste: Alle bereinigen wirkt weiterhin auf alle aktiven Icons';
   @override
   String get studioOrdineAggiunta => 'Importreihenfolge';
   @override
@@ -1516,6 +1511,12 @@ class StringsDe extends Strings {
   String get studioFiltroEscluse => 'Nur ausgeschlossene';
   @override
   String get studioNessunaIconaFiltrata => 'Kein Icon passt zu diesem Filter';
+  @override
+  String get studioStatoPulita => 'Bereinigt';
+  @override
+  String get studioStatoVerifica => 'Prüfen';
+  @override
+  String get studioStatoOriginale => 'Original behalten';
   @override
   String studioSelezionate(Object? n) => 'Ausgewählt: $n';
   @override
@@ -1535,11 +1536,11 @@ class StringsDe extends Strings {
   @override
   String get studioDeselezionaTutte => 'Auswahl aufheben';
   @override
-  String get studioIncollaAppunti => 'Aus der Zwischenablage einfügen';
+  String get studioIncollaAppunti => 'Zwischenablage';
   @override
-  String get studioIncollaAppuntiSub => 'Ein kopiertes Bild oder der Pfad einer kopierten Bilddatei';
+  String get studioIncollaAppuntiSub => 'Bild oder Dateipfad';
   @override
-  String get studioAppuntiVuoti => 'In der Zwischenablage liegt kein Bild oder keine Bilddatei.';
+  String get studioAppuntiVuoti => 'Die Zwischenablage enthält keine Bilder';
   @override
   String get studioAnnullaModifica => 'Änderung rückgängig';
   @override
@@ -1554,6 +1555,38 @@ class StringsDe extends Strings {
   String studioEscludiDuplicatiSub(Object? n) => 'Icons mit derselben Datei: $n';
   @override
   String studioDuplicatiEsclusi(Object? n) => 'Duplikate ausgeschlossen: $n';
+  @override
+  String get studioPulisciTutte => 'Alle bereinigen';
+  @override
+  String studioPuliziaProgresso(Object? done, Object? total) => 'Bereinigung $done / $total';
+  @override
+  String get studioAspettaPulizia => 'Warte, bis die Bereinigung fertig ist';
+  @override
+  String studioDaControllare(Object? n) => '$n prüfen';
+  @override
+  String studioStileRiga(Object? name) => 'Stil: $name';
+  @override
+  String get studioCambia => 'Ändern';
+  @override
+  String get studioGruppoSelezione => 'Auswahl';
+  @override
+  String get studioGruppoPulizia => 'Bereinigung';
+  @override
+  String get studioGruppoProgetto => 'Projekt';
+  @override
+  String get studioSelezionaTutte => 'Alle auswählen';
+  @override
+  String get studioEscludiSelezionate => 'Ausgewählte ausschließen';
+  @override
+  String get studioRielaboraSelezione => 'Ausgewählte neu bereinigen';
+  @override
+  String get studioRielaboraSelezioneSub => 'Bereinigt die gewählten Icons neu';
+  @override
+  String get studioRipristinaAutomatico => 'Automatik wiederherstellen';
+  @override
+  String get studioRipristinaAutomaticoSub => 'Entfernt die manuellen Korrekturen';
+  @override
+  String get studioRimuoviSelezionate => 'Ausgewählte entfernen';
   @override
   String get androidIgnorateTitolo => 'Von Aktualisierungen ausgenommene Apps';
   @override
@@ -1583,9 +1616,11 @@ class StringsDe extends Strings {
   @override
   String get extra2BkAutoCartella => 'Ordner der Sicherung';
   @override
-  String get extra2BkAutoNonScrivibile => 'In diesen Ordner kann nicht geschrieben werden. Wähle unter Android einen, in den die App speichern darf, zum Beispiel Downloads.';
+  String get erroreBreve => 'Vorgang fehlgeschlagen';
   @override
-  String get extra2BkAutoFallito => 'Die automatische Sicherung ist fehlgeschlagen. Sie wird nach weiteren Änderungen erneut versucht.';
+  String get extra2BkAutoNonScrivibile => 'Ordner nicht beschreibbar';
+  @override
+  String get extra2BkAutoFallito => 'Automatisches Backup fehlgeschlagen';
   @override
   String get extra2ScorTitolo => 'Tastenkürzel';
   @override
@@ -1603,7 +1638,7 @@ class StringsDe extends Strings {
   @override
   String get pack2Anteprima => 'Vorschau';
   @override
-  String get pack2AnteprimaVuota => 'Keine erzeugten Symbole zum Anzeigen.';
+  String get pack2AnteprimaVuota => 'Keine Icons zum Anzeigen';
   @override
   String pack2AnteprimaProgresso(Object? n, Object? m) => 'Vorschau: $n von $m Symbolen';
   @override
@@ -1621,7 +1656,7 @@ class StringsDe extends Strings {
   @override
   String get pack2RinominaTitolo => 'Name im Pack';
   @override
-  String pack2Copertura(Object? n, Object? m, Object? p) => '$n Symbole bei $m installierten Apps ($p%)';
+  String pack2Copertura(Object? n, Object? m, Object? p) => '$n von $m Apps haben ein Icon ($p%)';
   @override
   String get pack2Varianti => 'Varianten';
   @override
@@ -1687,7 +1722,7 @@ class StringsDe extends Strings {
   @override
   String get pack3AbbinamentiTitolo => 'Gefundene Zuordnungen';
   @override
-  String get pack3ImportaNessuno => 'Keine Zuordnung für Apps ohne Icon.';
+  String get pack3ImportaNessuno => 'Keine Übereinstimmung';
   @override
   String get pack3MatchComponente => 'Exakte Komponente';
   @override
@@ -1757,7 +1792,7 @@ class StringsDe extends Strings {
   @override
   String get wireRimuoviCartella => 'Ordner entfernen';
   @override
-  String get batchElaborazione => 'Verarbeitung';
+  String get batchElaborazione => 'Bereinigung';
   @override
   String get batchCompletato => 'Fertig';
   @override
@@ -1765,9 +1800,7 @@ class StringsDe extends Strings {
   @override
   String get btnScegliIcona => 'Icon wählen';
   @override
-  String get btnRielabora => 'Verarbeiten';
-  @override
-  String get btnSegnaVerificata => 'Geprüft';
+  String get btnRielabora => 'Bereinigen';
   @override
   String get btnEscludi => 'Ausnehmen';
   @override
@@ -1804,8 +1837,6 @@ class StringsDe extends Strings {
   String get ux1bSubReuse => 'Icon einer anderen App im Pack verwenden';
   @override
   String get ux1bSubRename => 'Im Pack verwendeten Namen ändern';
-  @override
-  String get ux1bSubVerify => 'Als von dir geprüft markieren';
   @override
   String get ux1bSubExclude => 'Diese Icon nicht ins Pack aufnehmen';
   @override
@@ -1859,27 +1890,7 @@ class StringsDe extends Strings {
   @override
   String get ux1a2AvanzateSub => 'Lokales Modell, Schwellenwerte und Prozessoren. Meist muss man nichts ändern.';
   @override
-  String get ux1a2Processori => 'Verwendete Prozessoren';
-  @override
-  String get ux1a2ProcAuto => 'Auto';
-  @override
-  String get ux1a2ProcPochi => 'Weniger';
-  @override
-  String get ux1a2ProcTutti => 'Alle';
-  @override
-  String get ux1a2ProcAutoSub => 'Das System wählt die Anzahl.';
-  @override
-  String get ux1a2ProcPochiSub => 'Verbraucht weniger Akku, ist aber langsamer.';
-  @override
-  String get ux1a2ProcTuttiSub => 'Am schnellsten, verbraucht aber mehr Akku.';
-  @override
-  String ux1a2ProcHint(Object? a, Object? b) => 'Aktiv: $a von $b Prozessoren';
-  @override
   String get ux1a2RitagliVuoto => 'Keine gespeicherten Freistellungen';
-  @override
-  String get ux1a2RitagliSub => 'Verwendet bereits erstellte Freistellungen wieder, ohne sie neu zu berechnen.';
-  @override
-  String get ux1a2ChiaveServe => 'Ein API-Schlüssel ist nötig: unten eingeben.';
   @override
   String get ux1a2Step1 => 'Icons im Studio hinzufügen';
   @override
@@ -1891,7 +1902,7 @@ class StringsDe extends Strings {
   @override
   String get ux1a2CoachStudio => 'Füge Bilder oder einen Ordner hinzu, um zu beginnen.';
   @override
-  String get ux1a2CoachPack => 'Vier Schritte: hinzufügen, verarbeiten, ans Pack senden, installieren.';
+  String get ux1a2CoachPack => 'Vier Schritte: hinzufügen, bereinigen, ans Pack senden, installieren.';
   @override
   String get ux1a2CoachApps => 'Jede installierte App hat ein eigenes Icon: Tippe auf eine, um es zu sehen oder zu ändern.';
   @override
@@ -1953,11 +1964,11 @@ class StringsDe extends Strings {
   @override
   String get ux1bHintAuto => 'Wählt die beste Option';
   @override
-  String get ux1bHintSymbol => 'Entfernt Hintergrund, behält Zeichnung';
+  String get ux1bHintSymbol => 'Hintergrund entfernt';
   @override
-  String get ux1bHintPlate => 'Symbol in der Hintergrundfarbe';
+  String get ux1bHintPlate => 'Symbol auf Fläche';
   @override
-  String get ux1bHintFull => 'Zeichnung reicht bis zum Rand';
+  String get ux1bHintFull => 'Bis zum Rand gefüllt';
   @override
   String get ux1bHintPlace => 'Ganzes Bild in der Form';
   @override
@@ -1981,17 +1992,21 @@ class StringsDe extends Strings {
   @override
   String get ux1bPlatePreview => 'Vorschau: aktuelle Icons, der neue Hintergrund erscheint nach Anwenden';
   @override
-  String get ux2bNoticeRemoveBgNoKey => 'Kein remove.bg-Schlüssel: stattdessen der klassische Ausschnitt.';
-  @override
   String get ux2bNoticeAiNoModel => 'KI-Modell nicht heruntergeladen: stattdessen der klassische Ausschnitt.';
   @override
-  String get ux2bChangeBgTitle => 'Hintergrund der verarbeiteten Icons ändern';
+  String get ux2bChangeBgTitle => 'Hintergrund der bereinigten Icons ändern';
   @override
   String get ux2bChangeBgSub => 'Hintergrund neu anwenden, ohne die Icons erneut auszuschneiden';
   @override
-  String get ux2bApplyProcessed => 'Auf verarbeitete Icons anwenden';
+  String get ux2bApplyProcessed => 'Auf bereinigte Icons anwenden';
   @override
-  String get ux2bNothingToRecompose => 'Keine verarbeiteten Icons zum Neuzusammensetzen';
+  String get ux3bDisclaimer => 'N-Studio ist ein unabhängiges, von der Community entwickeltes Open-Source-Projekt. Es steht in keiner Verbindung zu Nothing Technology Limited und wird von dem Unternehmen weder unterstützt noch gesponsert.';
+  @override
+  String get ux3bLicense => 'Lizenziert unter AGPL-3.0-only';
+  @override
+  String get ux3bSource => 'Quellcode auf GitHub';
+  @override
+  String get ux2bNothingToRecompose => 'Keine bereinigten Icons zum Neuzusammensetzen';
   @override
   String ux2bCacheSummary(Object? a, Object? b) => '$a aus dem Cache neu zusammengesetzt, $b neu ausgeschnitten';
   @override
@@ -2007,11 +2022,1065 @@ class StringsDe extends Strings {
   @override
   String get ux2cChooseStyleSub => 'Form, Farbe und Hintergrund für die importierten Icons';
   @override
-  String get ux2cProcessAll => 'Alle verarbeiten';
+  String get ux2cProcessAll => 'Alle bereinigen';
   @override
   String get ux2cSortBy => 'Sortieren nach';
   @override
   String get ux2cShowOnly => 'Anzeigen';
   @override
   String get ux2cMonoGlyph => 'Monochromes Symbol';
+  @override
+  String get ux3cSymbolCalib => 'Kalibrierung der Symbolgröße';
+  @override
+  String ux3cMatchedHead(int n) => 'Zugeordnete Icons ($n)';
+  @override
+  String ux3cMissingHead(int n) => 'Fehlende Icons ($n)';
+  @override
+  String get pbAnteprimaScura => 'Dunkel';
+  @override
+  String get pbAnteprimaChiara => 'Hell';
+  @override
+  String get ux3uIcons => 'Icons';
+  @override
+  String get ux3nExportCard => 'Dateien exportieren';
+  @override
+  String get ux3uCoachIcons => 'Alle Apps deines Telefons stehen hier. Tippe eine an, oder wähle Auswählen, um mehrere zu bearbeiten.';
+  @override
+  String get ux3uSelect => 'Auswählen';
+  @override
+  String get ux4RestoreTitle => 'Zum vorherigen Pack zurückkehren?';
+  @override
+  String get ux4RestoreBody => 'Das auf dem Telefon installierte Pack wird durch das vorherige ersetzt.';
+  @override
+  String get ux3uDone => 'Fertig';
+  @override
+  String get ux3uDoneSub => 'Auswahl beenden';
+  @override
+  String get ux3uSelectSection => 'Abschnitt auswählen';
+  @override
+  String ux3uSelCount(int n) => '$n ausgewählt';
+  @override
+  String ux3uGenerate(int n) => 'Bereinigen ($n)';
+  @override
+  String get ux3uGenerateNone => 'Bereinigen';
+  @override
+  String get ux3uCustomise => 'Pack-Stil';
+  @override
+  String get ux3uCustomiseSub => 'Der Stil gilt für das ganze Paket';
+  @override
+  String get ux3uExclude => 'Ausschließen';
+  @override
+  String get ux3uInclude => 'Einschließen';
+  @override
+  String get ux3uExcludeSub => 'Gewählte Apps aus dem Paket nehmen';
+  @override
+  String get ux3uPickFirst => 'Wähle mindestens eine App';
+  @override
+  String get ux3uSrcPack => 'Aus Paket';
+  @override
+  String get ux3uSrcGenerated => 'Erzeugt';
+  @override
+  String get ux3uSrcManual => 'Von Hand';
+  @override
+  String get ux3uSrcNone => 'Noch kein Symbol';
+  @override
+  String ux3cExcludedHead(int n) => 'Ausgeschlossen ($n)';
+  @override
+  String get ux3cCutoutTitle => 'Freistellungs-Cache';
+  @override
+  String get ux3cCutoutSub => 'Bleiben erhalten, damit beim Ändern von Hintergrund oder Farbe nicht erneut freigestellt wird. Leeren verlangsamt nur die nächste Änderung.';
+  @override
+  String get importFiles => 'Bilder importieren';
+  @override
+  String get importFilesSub => 'Bilder, ZIP oder Icon-Pack';
+  @override
+  String get pbApplicaUltime => 'Neueste Symbole anwenden';
+  @override
+  String get ux3iOnlyPlaceToggle => 'Die Icons haben schon die richtige Größe: nur platzieren';
+  @override
+  String get ux3iUnsupportedFile => 'Nicht unterstützte Datei';
+  @override
+  String get ux3iImportMode => 'Was importieren';
+  @override
+  String get ux3iModeAll => 'Alle Icons';
+  @override
+  String get ux3iModeCalendar => 'Nur Kalender';
+  @override
+  String get ux3iModeClock => 'Nur Uhr';
+  @override
+  String get ux3iIconsTabFilesSub => 'ZIP, APK oder Ordner';
+  @override
+  String get ux3iImportTitle => 'Symbole importieren';
+  @override
+  String get ux3iFolderPackSub => 'Ein Ordner mit Icons, auch ein Pack mit appfilter.xml';
+  @override
+  String get ux3iNothingFound => 'Keine Icons gefunden';
+  @override
+  String get ux3iReviewTitle => 'Vor dem Import prüfen';
+  @override
+  String ux3iFoundIcons(int n) => '$n Icons gefunden';
+  @override
+  String ux3iCalendarFound(int n) => 'Kalender-Icon gefunden: $n Tage';
+  @override
+  String ux3iCalendarSub(int apps) => 'Tage zugewiesen zu $apps Kalender-App(s)';
+  @override
+  String get ux3iInstalledOnly => 'Nur Apps, die auf diesem Telefon installiert sind';
+  @override
+  String ux3iInstalledCount(int n, int total) => '$n von $total Icons werden importiert';
+  @override
+  String ux3iInstalledNone(int n) => 'Kein Icon passt zu den hier installierten Apps: alle $n Icons werden importiert.';
+  @override
+  String get ux3iImportBtn => 'Importieren';
+  @override
+  String get cutModeAuto => 'Auto';
+  @override
+  String get cutModeErase => 'Löschen';
+  @override
+  String get cutModeRestore => 'Wiederherstellen';
+  @override
+  String get cutModeAutoTip => 'Führt den automatischen Freistellung mit der gewählten Toleranz erneut aus. Manuelle Änderungen gehen verloren.';
+  @override
+  String get cutModeEraseTip => 'Hintergrund löschen: Pinsel ziehen oder ähnliche Farbfläche antippen.';
+  @override
+  String get cutModeRestoreTip => 'Motiv wiederherstellen: Pinsel ziehen, um die Originalpixel zurückzuholen.';
+  @override
+  String get cutHintAuto => 'Neu freistellen, manuelle Änderungen gehen verloren.';
+  @override
+  String get cutHintErase => 'Ziehen oder tippen zum Löschen.';
+  @override
+  String get cutHintRestore => 'Ziehen, um Originalpixel zurückzuholen.';
+  @override
+  String get cutOriginal => 'Original';
+  @override
+  String get cutResult => 'Ergebnis';
+  @override
+  String get cutTolerance => 'Toleranz';
+  @override
+  String get cutBrush => 'Pinsel';
+  @override
+  String get cutFeather => 'Kantenweiche';
+  @override
+  String get cutUndo => 'Rückgängig';
+  @override
+  String get cutRedo => 'Wiederholen';
+  @override
+  String get cutReset => 'Automatisch wiederherstellen';
+  @override
+  String get pbModificaManuale => 'Manuelle Bearbeitung angewendet';
+  @override
+  String get pbTornaAutomatico => 'Zurück zu automatisch';
+  @override
+  String get cutCanvasLabel => 'Freistellung des Symbols, ziehen zum Bearbeiten';
+  @override
+  String get cutCopyStyle => 'Stil kopieren';
+  @override
+  String get cutPasteStyle => 'Stil einfügen';
+  @override
+  String get cutNoCache => 'Bearbeitung nicht verfügbar: der Freistellungs-Cache ist aus.';
+  @override
+  String get cutZoomIn => 'Vergrößern';
+  @override
+  String get cutZoomOut => 'Verkleinern';
+  @override
+  String get cutZoomReset => 'Einpassen';
+  @override
+  String get tourImportTitle => 'Icons importieren';
+  @override
+  String get tourImportSub => 'Wähle Bilder aus der Galerie oder aus Dateien, eines pro Icon.';
+  @override
+  String get tourMatchTitle => 'Passend machen';
+  @override
+  String get tourMatchSub => 'Freistellung, Farbe und Form folgen einem Stil: Die Icons wirken wie ein Set.';
+  @override
+  String get tourApplyTitle => 'Im Launcher anwenden';
+  @override
+  String get tourApplySub => 'Erstelle das Paket und wende es im Launcher an. Berechtigungen sind optional.';
+  @override
+  String get tourOptionalPerms => 'Optionale Berechtigungen';
+  @override
+  String get dotMatrixTitle => 'Punktmatrix-Titel';
+  @override
+  String get dotMatrixSub => 'Große Titel und Zahlen aus Punkten. Standardmäßig aus.';
+  @override
+  String get glyphGlowTitle => 'Glyphen-Leuchten';
+  @override
+  String get glyphGlowSub => 'Ein weiches Leuchten hinter dem Icon in der Vorschau und auf ausgewählten Kacheln.';
+  @override
+  String get devSection => 'Entwickler';
+  @override
+  String devTapsLeft(Object n) => 'Noch $n Mal tippen';
+  @override
+  String get devUnlocked => 'Entwickleroptionen aktiviert.';
+  @override
+  String get devFps => 'FPS-Anzeige einblenden';
+  @override
+  String get devFpsSub => 'Zeigt die Bilder pro Sekunde in einer Ecke des Bildschirms.';
+  @override
+  String get devCutoutNotes => 'Freistellungs-Notizen zeigen';
+  @override
+  String get devCutoutNotesSub => 'Schreibt die Schritte der Freistellung ins Protokoll, zur Diagnose.';
+  @override
+  String devCacheInfo(Object mb) => 'Freistellungs-Cache: $mb MB';
+  @override
+  String get devClearCache => 'Freistellungs-Cache leeren';
+  @override
+  String get devClearCacheSub => 'Löscht die gespeicherten Freistellungen. Die Originaldateien bleiben unberührt.';
+  @override
+  String get devCacheCleared => 'Freistellungs-Cache geleert.';
+  @override
+  String get devResetOnboarding => 'Einführung zurücksetzen';
+  @override
+  String get devResetOnboardingSub => 'Zeigt beim nächsten Start wieder die Willkommensanleitung.';
+  @override
+  String get devOnboardingReset => 'Einführung zurückgesetzt.';
+  @override
+  String get devExport => 'Diagnose exportieren (Text)';
+  @override
+  String get devExportSub => 'Kopiert die technischen Details in die Zwischenablage, für einen Fehlerbericht.';
+  @override
+  String get devHide => 'Entwickleroptionen ausblenden';
+  @override
+  String get devHideSub => 'Blendet diesen Bereich aus. Entwickleroptionen lassen sich wieder einschalten.';
+  @override
+  String get xtExtras => 'Extras';
+  @override
+  String get xtExtrasSub => 'Optionale Werkzeuge: Dock, Prüfer, Vorschläge, QR, Hintergrund';
+  @override
+  String get xtQuickStart => 'Schnellstart';
+  @override
+  String get xtQuickStartSub => 'Wendet die Standardvorgabe auf alle Apps an und bereinigt sie';
+  @override
+  String get xtDockTitle => 'Intelligentes Dock';
+  @override
+  String get xtDockSub => 'Bis zu 6 Apps fürs Dock wählen und die Platte nur auf sie anwenden';
+  @override
+  String get xtDockSlots => 'Dock-Plätze';
+  @override
+  String get xtDockPick => 'Apps auswählen';
+  @override
+  String get xtDockOrder => 'Dock-Reihenfolge (ziehen)';
+  @override
+  String get xtDockNone => 'Keine App gewählt';
+  @override
+  String get xtDockApply => 'Platte auf diese Symbole anwenden';
+  @override
+  String get xtNoApps => 'Keine Apps gefunden';
+  @override
+  String get xtInspTitle => 'Paket-Prüfer';
+  @override
+  String get xtInspSub => 'Liest ein Icon-Paket, ohne es zu ändern';
+  @override
+  String get xtInspPick => 'Paket wählen (.zip oder .apk)';
+  @override
+  String get xtInspHint => 'Das Paket wird nicht geändert: Hier wird nur der Inhalt gelesen.';
+  @override
+  String get xtInspErr => 'Paket nicht lesbar';
+  @override
+  String get xtInspName => 'Name';
+  @override
+  String get xtInspIcons => 'Symbole';
+  @override
+  String get xtInspEntries => 'appfilter-Einträge';
+  @override
+  String get xtInspPackages => 'Abgedeckte Apps';
+  @override
+  String get xtInspCalendar => 'Kalender-Einträge';
+  @override
+  String get xtInspClock => 'Uhr-Symbole';
+  @override
+  String get xtInspClockNo => 'Nicht erkannt';
+  @override
+  String get xtInspMissing => 'Fehlende Drawables';
+  @override
+  String get xtInspDensity => 'Dichte-Abdeckung';
+  @override
+  String xtInspUnmatched(Object? n) => 'Ohne installierte App: $n';
+  @override
+  String get xtInspSearch => 'Nach Name suchen';
+  @override
+  String get xtInspNoResult => 'Keine Treffer';
+  @override
+  String xtInspMore(Object? n) => '$n weitere Einträge: Suche nutzen';
+  @override
+  String get xtInspNone => 'Keine';
+  @override
+  String get xtSugTitle => 'Symbolvorschläge';
+  @override
+  String get xtSugSub => 'Apps ohne Symbol: Vorschlag nach Name, Paket und Farbe wählen';
+  @override
+  String get xtSugAccept => 'Dieses Symbol übernehmen';
+  @override
+  String get xtSugNone => 'Kein Vorschlag';
+  @override
+  String get xtSugEmpty => 'Keine App ohne Symbol';
+  @override
+  String get xtSugReason => 'Symbol aus Vorschlägen gewählt';
+  @override
+  String get xtSugDone => 'Symbol zugewiesen';
+  @override
+  String get xtQrTitle => 'Per QR-Code teilen';
+  @override
+  String get xtQrSub => 'Die Vorgabe wird zum QR-Code, den ein anderes Telefon liest, oder den Code einfügen';
+  @override
+  String get xtQrPreset => 'Vorgabe';
+  @override
+  String get xtQrTooBig => 'Vorgabe zu groß für einen QR-Code';
+  @override
+  String get xtQrCopy => 'Code kopieren';
+  @override
+  String get xtQrCopied => 'Code kopiert';
+  @override
+  String get xtQrPaste => 'Einen erhaltenen Code einfügen';
+  @override
+  String get xtQrImport => 'Vorgabe importieren';
+  @override
+  String xtQrImported(Object? n) => '$n Vorgabe(n) importiert';
+  @override
+  String get xtQrBad => 'Ungültiger Code';
+  @override
+  String get xtWallTitle => 'Hintergrund-Generator';
+  @override
+  String get xtWallSub => 'Verläufe, Leuchten, Glas und Punktraster in deinen Farben, ohne Netz';
+  @override
+  String get xtWallDark => 'Dunkel';
+  @override
+  String get xtWallLight => 'Hell';
+  @override
+  String get xtWallSolid => 'Einfarbig';
+  @override
+  String get xtWallGradient => 'Verlauf';
+  @override
+  String get xtWallSave => 'Als PNG speichern';
+  @override
+  String get xtGroupCreate => 'Erstellen';
+  @override
+  String get xtGroupTools => 'Werkzeuge';
+  @override
+  String get xtGroupShare => 'Teilen';
+  @override
+  String get xtOpen => 'Öffnen';
+  @override
+  String get xtGemLocked => 'Braucht deinen Gemini-Schlüssel und deine Zustimmung: richte beides im KI-Generator ein';
+  @override
+  String get hapticsTitle => 'Haptisches Feedback';
+  @override
+  String get hapticsSub => 'Leichte Vibration bei Auswahl, Ende und Fehlern. Folgt der Telefoneinstellung.';
+  @override
+  String get hapticsOffPowerSaving => 'Aus bei Energiesparmodus';
+  @override
+  String get nipSaveTitle => 'Projekt speichern (.nip)';
+  @override
+  String get nipSaveSub => 'Presets, Einstellungen und deine gewählten Bilder in einer Datei';
+  @override
+  String get nipOpenTitle => 'Projekt öffnen';
+  @override
+  String get nipOpenSub => 'Eine gespeicherte .nip-Datei importieren';
+  @override
+  String get nipSaved => 'Projekt gespeichert';
+  @override
+  String get nipImportTitle => 'Projekt importieren';
+  @override
+  String get nipImportBody => 'Projekt mit deinen aktuellen Daten zusammenführen oder deine Daten durch das Projekt ersetzen?';
+  @override
+  String get nipMerge => 'Zusammenführen';
+  @override
+  String get nipReplace => 'Ersetzen';
+  @override
+  String get nipReplaceWarn => 'Ersetzen löscht deine aktuellen Presets und Einstellungen. Das lässt sich nicht rückgängig machen.';
+  @override
+  String get nipImported => 'Projekt importiert';
+  @override
+  String get nipErrTooLarge => 'Das Projekt überschreitet das Limit von 200 MB';
+  @override
+  String get nipErrNotProject => 'Diese Datei ist kein N-Studio-Projekt';
+  @override
+  String get nipErrVersion => 'Das Projekt braucht eine neuere Version der App';
+  @override
+  String get nipErrCorrupt => 'Die Datei ist beschädigt oder unvollständig';
+  @override
+  String get nipErrUnsafe => 'Die Datei enthält unsichere Pfade und wird nicht geöffnet';
+  @override
+  String get nipErrIo => 'Die Datei kann nicht gelesen werden';
+  @override
+  String get nipFailed => 'Vorgang fehlgeschlagen';
+  @override
+  String get wsTitle => 'Widget Studio';
+  @override
+  String get wsSub => 'Startbildschirm-Widgets mit deinen Pack-Symbolen';
+  @override
+  String get wsIntro => 'Zwei Widgets, die das System nicht hat: der Pack-Status und deine Schnellzugriffe, mit den Symbolen des Packs gezeichnet. Ein Tipp öffnet N-Studio.';
+  @override
+  String get wsStatusTitle => 'Pack-Status';
+  @override
+  String get wsStatusSub => 'Zugeordnete Symbole, zu prüfende Änderungen und letzte Prüfung';
+  @override
+  String get wsQuickTitle => 'Schnellzugriff';
+  @override
+  String get wsQuickSub => 'Bis zu 6 Apps mit den Symbolen des Packs';
+  @override
+  String get wsPickTitle => 'Apps auswählen';
+  @override
+  String get wsPickHint => 'Bis zu 6 Apps. Antippen zum Hinzufügen oder Entfernen, dann für das Widget speichern';
+  @override
+  String get wsNoApps => 'Keine Apps geladen: Öffne den Tab Symbole, um sie zu laden';
+  @override
+  String get wsSave => 'Für das Widget speichern';
+  @override
+  String get wsSaved => 'Widget aktualisiert';
+  @override
+  String get wsAddHome => 'Zum Startbildschirm hinzufügen';
+  @override
+  String get wsHowTo => 'Der Launcher fügt das Widget von hier aus nicht hinzu. Halte eine freie Stelle des Startbildschirms gedrückt, wähle Widgets, suche N-Studio und ziehe das Widget auf den Startbildschirm.';
+  @override
+  String get wsPreviewRefresh => 'Aktualisieren';
+  @override
+  String get wsPreviewEmpty => 'Bis zu 6 Apps wählen';
+  @override
+  String wsPreviewCount(int matched, int total) => '$matched von $total Apps mit Symbol';
+  @override
+  String wsPreviewPending(int n) => n == 0 ? 'Keine Änderungen zu prüfen' : '$n zu prüfen';
+  @override
+  String wsPicked(int n, int max) => '$n von $max gewählt';
+  @override
+  String get xtGemTitle => 'KI-Generator';
+  @override
+  String get xtGemSub => 'Optional: Icons aus einer Beschreibung mit deinem eigenen Gemini-Schlüssel erstellen';
+  @override
+  String get gemKeySaved => 'Schlüssel auf diesem Gerät gespeichert';
+  @override
+  String get gemKeyAdd => 'Schlüssel hinzufügen';
+  @override
+  String get gemKeyReplace => 'Schlüssel ersetzen';
+  @override
+  String get gemKeyRemove => 'Schlüssel entfernen';
+  @override
+  String get gemKeyHint => 'Füge hier deinen Gemini-Schlüssel ein';
+  @override
+  String get gemKeyShow => 'Anzeigen';
+  @override
+  String get gemKeyHide => 'Ausblenden';
+  @override
+  String get gemKeySaveBtn => 'Speichern';
+  @override
+  String get gemKeySavedMsg => 'Schlüssel gespeichert';
+  @override
+  String get gemKeyFailed => 'Schlüssel nicht gespeichert';
+  @override
+  String get gemKeyRemoved => 'Schlüssel entfernt';
+  @override
+  String get gemKeyRemoveConfirm => 'Gespeicherten Schlüssel entfernen? Du kannst ihn jederzeit erneut eingeben.';
+  @override
+  String get gemConsentTitle => 'Übertragung an Google';
+  @override
+  String get gemConsentBody => 'Der Text, den du schreibst, und optional das Referenzbild werden mit deinem Schlüssel an die Server von Google gesendet, gemäß den Google-Nutzungsbedingungen. Sonst wird nichts gesendet, und keine Anfrage startet von selbst. Du kannst die Einwilligung jederzeit widerrufen.';
+  @override
+  String get gemConsentAccept => 'Ich stimme zu';
+  @override
+  String get gemConsentDecline => 'Nicht jetzt';
+  @override
+  String get gemConsentAllow => 'Senden erlauben';
+  @override
+  String get gemConsentRevoke => 'Einwilligung widerrufen';
+  @override
+  String get gemConsentRevoked => 'Einwilligung widerrufen';
+  @override
+  String get gemConsentGiven => 'Einwilligung erteilt: Dein Text wird beim Erstellen an Google gesendet.';
+  @override
+  String get gemPromptHint => 'Beschreibe das Icon, zum Beispiel: flacher einfarbiger Glyph für den Taschenrechner';
+  @override
+  String get gemPresetGlyph => 'Flacher Glyph';
+  @override
+  String get gemPresetGlyphText => 'Flacher einfarbiger Glyph für die App, einheitlicher Hintergrund';
+  @override
+  String get gemPresetBadge => 'Verlaufs-Badge';
+  @override
+  String get gemPresetBadgeText => 'Abgerundetes Icon mit Verlauf und klarem Symbol für die App';
+  @override
+  String get gemPresetOutline => 'Umriss';
+  @override
+  String get gemPresetOutlineText => 'Dünnes Umriss-Icon für die App auf neutralem Hintergrund';
+  @override
+  String get gemReferencePick => 'Referenzicon wählen';
+  @override
+  String get gemReferenceClear => 'Referenz entfernen';
+  @override
+  String get gemReferenceTooBig => 'Bild zu groß (maximal 4 MB)';
+  @override
+  String get gemReferenceBad => 'Format nicht unterstützt';
+  @override
+  String get gemCount => 'Vorschläge';
+  @override
+  String get gemGenerate => 'Erstellen';
+  @override
+  String get gemCancel => 'Abbrechen';
+  @override
+  String get gemWorking => 'Wird erstellt';
+  @override
+  String get gemResults => 'Ergebnisse';
+  @override
+  String get gemResultHint => 'Tippe auf einen Vorschlag, um ihn zu verwenden';
+  @override
+  String get gemSendStudio => 'An Studio senden';
+  @override
+  String get gemSendPack => 'Als Pack-Icon verwenden';
+  @override
+  String get gemPickRow => 'App im Pack wählen';
+  @override
+  String get gemPickRowEmpty => 'Keine Apps im Pack';
+  @override
+  String get gemSentStudio => 'An Studio gesendet';
+  @override
+  String get gemSentPack => 'Im Pack gesetzt';
+  @override
+  String get gemNeedKey => 'Füge zuerst deinen API-Schlüssel hinzu';
+  @override
+  String get gemNeedPrompt => 'Schreibe eine Beschreibung';
+  @override
+  String get gemErrBadKey => 'Der Schlüssel ist ungültig oder hat keinen Zugriff auf dieses Modell. Prüfe ihn und versuche es erneut.';
+  @override
+  String get gemErrQuota => 'Kontingent aufgebraucht oder zu viele Anfragen. Versuche es später erneut.';
+  @override
+  String get gemErrModel => 'Dieses Modell ist mit deinem Schlüssel nicht verfügbar. Du kannst es im Bereich Entwickler ändern.';
+  @override
+  String get gemErrBlocked => 'Google hat für diesen Inhalt kein Bild erstellt. Ändere die Beschreibung.';
+  @override
+  String get gemErrNetwork => 'Keine Verbindung oder Netzwerk nicht erreichbar.';
+  @override
+  String get gemErrTimeout => 'Keine Antwort rechtzeitig. Versuche es erneut.';
+  @override
+  String get gemErrTooLarge => 'Die Antwort ist zu groß: Anfrage abgebrochen.';
+  @override
+  String get gemErrServer => 'Der Google-Dienst hat ein Problem. Versuche es später erneut.';
+  @override
+  String get gemErrBadResponse => 'Unbekannte Antwort: kein PNG-Bild.';
+  @override
+  String get gemErrUnknown => 'Unerwarteter Fehler.';
+  @override
+  String get gemErrCancelled => 'Erstellung abgebrochen.';
+  @override
+  String get gemErrNoKey => 'Kein Schlüssel gespeichert.';
+  @override
+  String get gemDisclaimer => 'Mit KI erstellte Bilder: prüfe vor einer öffentlichen Verwendung, ob sie Logos oder Marken Dritter enthalten.';
+  @override
+  String get gemModelSection => 'Entwickler: Modell';
+  @override
+  String get gemModelHint => 'Modell-ID, z. B. gemini-3.1-flash-image';
+  @override
+  String get gemModelReset => 'Standardmodell verwenden';
+  @override
+  String get gemModelSaved => 'Modell gespeichert';
+  @override
+  String get gemSetupTitle => 'In 2 Schritten einrichten';
+  @override
+  String get gemStepKey => 'Gemini-Schlüssel hinzufügen';
+  @override
+  String get gemStepKeyHelp => 'Nur auf diesem Telefon gespeichert. Einen kostenlosen erstellst du in Google AI Studio.';
+  @override
+  String get gemStepSend => 'Senden deines Textes an Google erlauben';
+  @override
+  String get gemStepSendHelp => 'Nichts wird gesendet, bevor du auf Generieren tippst.';
+  @override
+  String gemKeyDone(String mask) => 'Schlüssel gespeichert: $mask';
+  @override
+  String get gemReady => 'Bereit';
+  @override
+  String gemReadyStatus(String mask) => 'Bereit · Schlüssel $mask';
+  @override
+  String get gemManage => 'Verwalten';
+  @override
+  String get gemFinishSetup => 'Schließe beide Schritte ab, um zu generieren.';
+  @override
+  String get gemPromptLabel => 'Welches Icon möchtest du?';
+  @override
+  String get gemPresetRound => '3D abgerundet';
+  @override
+  String get gemPresetRoundText => 'Abgerundetes 3D-Icon für die App, sanftes Licht und ein klares Symbol';
+  @override
+  String get gemRetry => 'Erneut versuchen';
+  @override
+  String get gemEmptyHint => 'Deine Icons erscheinen hier.';
+  @override
+  String get gemPaste => 'Einfügen';
+  @override
+  String get ldTitle => 'Helle und dunkle Icons';
+  @override
+  String get ldOff => 'Ein Icon für Tag und Nacht. Aktiv: heller Hintergrund am Tag, dunkler in der Nacht.';
+  @override
+  String get ldOn => 'Heller Hintergrund am Tag, dunkler in der Nacht: der Export erstellt beide Versionen.';
+  @override
+  String get ldUnsupported => 'Der Hintergrund hat in beiden Modi dieselbe Farbe: nötig ist ein Nothing- oder Mono-Stil.';
+  @override
+  String ldExtra(Object? a) => 'Zusätzliche dunkle Icons: $a MB';
+  @override
+  String get ldFollowTitle => 'Dem Telefon-Design folgen';
+  @override
+  String get ldFollowSub => 'Nur, wenn der Launcher nächtliche Icons ignoriert. Das Pack tauscht die Icons bei einem Designwechsel, bei der regelmäßigen Prüfung. Braucht Shizuku. Nutzt der Launcher nächtliche Icons, werden sie invertiert: nicht einschalten.';
+  @override
+  String get ldFollowOff => 'Zuerst "Helle und dunkle Icons" aktivieren.';
+  @override
+  String get clockTitle => 'Uhr-Icon';
+  @override
+  String get clockSub => 'Eine dynamische Uhr für jede Uhr-App auf dem Telefon; 10:10, wo der Launcher sie ignoriert';
+  @override
+  String ux3iClockFound(int n) => 'Uhr-Icon gefunden: $n App(s)';
+  @override
+  String get ux3iClockSub => 'Zeigt die Uhrzeit auf Launchern mit dynamischen Uhren';
+  @override
+  String get ux2cPresetNothing => 'Nothing';
+  @override
+  String get ux2cPresetNothingRound => 'Nothing rund';
+  @override
+  String get shpEdit => 'Form bearbeiten';
+  @override
+  String get shpTitle => 'Shape Studio';
+  @override
+  String get shpSub => 'Parametrische Plattenformen mit Vorschau';
+  @override
+  String get shpSampleLabel => 'Vorschau';
+  @override
+  String get shpGridLabel => 'Startbildschirm 4x5';
+  @override
+  String get shpKind => 'Typ';
+  @override
+  String get shpKCircle => 'Kreis';
+  @override
+  String get shpKSuper => 'Superellipse';
+  @override
+  String get shpKPolygon => 'Polygon';
+  @override
+  String get shpKFlower => 'Blüte';
+  @override
+  String get shpKStar => 'Stern';
+  @override
+  String get shpKTeardrop => 'Tropfen';
+  @override
+  String get shpPresets => 'Vorlagen';
+  @override
+  String get shpPSquircle => 'Squircle';
+  @override
+  String get shpPRotated => 'Gedrehtes Squircle';
+  @override
+  String get shpPHexagon => 'Sechseck';
+  @override
+  String get shpExponent => 'Eckigkeit';
+  @override
+  String get shpSides => 'Seiten';
+  @override
+  String get shpLobes => 'Blütenblätter';
+  @override
+  String get shpPoints => 'Spitzen';
+  @override
+  String get shpCorner => 'Eckenweichheit';
+  @override
+  String get shpDepth => 'Blütentiefe';
+  @override
+  String get shpInner => 'Spitzentiefe';
+  @override
+  String get shpSmooth => 'Eckenglättung';
+  @override
+  String get shpRotation => 'Drehung';
+  @override
+  String get shpSize => 'Größe auf der Platte';
+  @override
+  String get shpSaveNamed => 'Als Form speichern';
+  @override
+  String get shpNameTitle => 'Formname';
+  @override
+  String get shpDefaultName => 'Form';
+  @override
+  String get shpSaved => 'Form gespeichert';
+  @override
+  String get shpApply => 'Auf diesen Look anwenden';
+  @override
+  String get shpApplied => 'Form angewendet';
+  @override
+  String get shpCustomActive => 'Benutzerdefinierte Form aktiv';
+  @override
+  String get shpFitsEvery => 'Passt in jedes Icon';
+  @override
+  String get shpLimited => 'Begrenzt, damit Icons nicht abgeschnitten werden';
+  @override
+  String get shpViewIcon => 'Icon';
+  @override
+  String get shpViewHome => 'Home';
+  @override
+  String get shpSecShape => 'Form';
+  @override
+  String get shpSecAdjust => 'Anpassen';
+  @override
+  String get shpFineTuning => 'Feineinstellung';
+  @override
+  String get shpReset => 'Zurücksetzen';
+  @override
+  String get shpSaveAs => 'Speichern als…';
+  @override
+  String get shpShare => 'Teilen';
+  @override
+  String get shpDiscardTitle => 'Änderungen verwerfen?';
+  @override
+  String get shpDiscardBody => 'Die Änderungen wurden noch nicht übernommen.';
+  @override
+  String get shpDiscard => 'Verwerfen';
+  @override
+  String get shpUnitSides => 'Seiten';
+  @override
+  String get shpUnitPetals => 'Blütenblätter';
+  @override
+  String get shpUnitPoints => 'Spitzen';
+  @override
+  String get shpHSides => 'Anzahl gerader Seiten';
+  @override
+  String get shpHPetals => 'Anzahl der Blütenblätter';
+  @override
+  String get shpHPoints => 'Anzahl der Spitzen';
+  @override
+  String get shpHCorner => 'Wie rund die Ecken sind';
+  @override
+  String get shpHPetalDepth => 'Wie tief die Blütenblätter gehen';
+  @override
+  String get shpHPointDepth => 'Tiefe zwischen den Spitzen';
+  @override
+  String get shpHRotation => 'Dreht die Form';
+  @override
+  String get shpHSize => 'Wie groß die Form auf der Platte ist';
+  @override
+  String get shpHSquareness => 'Höher = eckiger';
+  @override
+  String get shpHSmooth => 'Glättet die Übergänge zwischen Seiten';
+  @override
+  String shpAppliesTo(Object? a) => 'Gilt für: $a';
+  @override
+  String get ldNothingHint => 'Dunkle Platte für dunkle Startbildschirme, helle für helle. Nutze Helle und dunkle Icons unter Export, um beide auszuliefern.';
+  @override
+  String get studioUsaMieApp => 'Meine Apps verwenden';
+  @override
+  String get gemReferenceStyle => 'Referenzstil';
+  @override
+  String get gemReferenceRemove => 'Referenz entfernen';
+  @override
+  String get wallSolid => 'Einfarbig';
+  @override
+  String get wallLinear => 'Linearer Verlauf';
+  @override
+  String get wallRadial => 'Radiales Leuchten';
+  @override
+  String get wallDots => 'Punktmatrix-Raster';
+  @override
+  String get wallPrimary => 'Hauptfarbe';
+  @override
+  String get wallSecondary => 'Zweitfarbe';
+  @override
+  String get wallAngle => 'Winkel';
+  @override
+  String get wallStyle => 'Stil';
+  @override
+  String get wallSetWallpaper => 'Als Hintergrund setzen';
+  @override
+  String get wallSavePng => 'PNG speichern';
+  @override
+  String get wallTargetHome => 'Home';
+  @override
+  String get wallTargetLock => 'Sperre';
+  @override
+  String get wallTargetBoth => 'Beide';
+  @override
+  String get wallSetDone => 'Hintergrund gesetzt';
+  @override
+  String get wallSetFailed => 'Hintergrund konnte nicht gesetzt werden';
+  @override
+  String get wallSaved => 'PNG gespeichert';
+  @override
+  String get wallPreviewHint => 'Vorschau im Telefonformat. Die Datei wird in Bildschirmauflösung erstellt.';
+  @override
+  String get wallApplyTo => 'Anwenden auf';
+  @override
+  String get wallAurora => 'Aurora';
+  @override
+  String get wallGlass => 'Glas';
+  @override
+  String get wallMesh => 'Mesh';
+  @override
+  String get wallTopo => 'Topografie';
+  @override
+  String get wallFluted => 'Riffelglas';
+  @override
+  String get wallMatrix => 'Matrix';
+  @override
+  String get wallBauhaus => 'Geometrie';
+  @override
+  String get wallOrbital => 'Orbital';
+  @override
+  String get wallThird => 'Dritte Farbe';
+  @override
+  String get wallThirdSub => 'Fügt dem Hintergrund eine dritte Farbe hinzu.';
+  @override
+  String get wallThirdColour => 'Dritte Farbe';
+  @override
+  String get wallBlur => 'Weichzeichnung';
+  @override
+  String get wallOpacity => 'Deckkraft';
+  @override
+  String get wallScale => 'Skalierung';
+  @override
+  String get wallGrain => 'Körnung';
+  @override
+  String get wallShuffle => 'Neue Variante';
+  @override
+  String get wallGenerateUnique => 'Einzigartig erzeugen';
+  @override
+  String get wallShowIcons => 'Vorschau mit Symbolen';
+  @override
+  String get wallMatchPack => 'An Paket anpassen';
+  @override
+  String get wallMatchedPack => 'Palette an dein Paket angepasst';
+  @override
+  String get wallStarting => 'Startstile';
+  @override
+  String get wallMine => 'Meine Stile';
+  @override
+  String get wallNoSaved => "Noch keine Stile gespeichert. Speichere das aktuelle Aussehen, um es wiederzuverwenden.";
+  @override
+  String get wallSaveStyle => 'Als Stil speichern';
+  @override
+  String get wallStyleSaved => 'Stil gespeichert';
+  @override
+  String get wallStoreFailed => 'Die Stildatei konnte nicht gespeichert werden';
+  @override
+  String get wallRename => 'Umbenennen';
+  @override
+  String get wallDelete => 'Löschen';
+  @override
+  String get wallNameTitle => 'Dem Stil einen Namen geben';
+  @override
+  String get wallNameHint => 'Name';
+  @override
+  String get wallBiNothing => 'Rot und Schwarz';
+  @override
+  String get wallBiFrost => 'Frost';
+  @override
+  String get wallBiAurora => 'Aurora';
+  @override
+  String get wallBiMono => 'Monochrome Körnung';
+  @override
+  String get wallBiDots => 'Punktraster';
+  @override
+  String get wallBiBlend => 'Mischung';
+  @override
+  String get wallBiTopo => 'Topografie';
+  @override
+  String get wallBiFluted => 'Riffelglas';
+  @override
+  String get wallBiMatrix => 'Matrix';
+  @override
+  String get wallBiMesh => 'Mesh';
+  @override
+  String get cwTab => 'Widget';
+  @override
+  String get cwIntro => 'Erstelle Widgets für den Startbildschirm aus Text, Formen, Bildern, Pack-Icons und Akku.';
+  @override
+  String get cwMine => 'Meine Widgets';
+  @override
+  String get cwNew => 'Neues Widget';
+  @override
+  String get cwBuiltIn => 'Integrierte Widgets';
+  @override
+  String get cwBuiltInSub => 'Pack-Status und Schnellzugriff, sofort einsatzbereit.';
+  @override
+  String get cwOpen => 'Öffnen';
+  @override
+  String get cwEmptyTitle => 'Noch keine Widgets';
+  @override
+  String get cwEmptyBody => 'Starte mit einer Vorlage oder einer leeren Fläche und füge Ebenen hinzu.';
+  @override
+  String get cwEmptyStep1 => 'Vorlage wählen';
+  @override
+  String get cwEmptyStep2 => 'Text oder Formen hinzufügen';
+  @override
+  String get cwEmptyStep3 => 'Speichern und zum Startbildschirm';
+  @override
+  String get cwTemplates => 'Vorlagen';
+  @override
+  String get cwTplClock => 'Uhr';
+  @override
+  String get cwTplDate => 'Datum und Akku';
+  @override
+  String get cwTplDock => 'Formen-Dock';
+  @override
+  String get cwTplBlank => 'Leer';
+  @override
+  String get cwNameLabel => 'Name';
+  @override
+  String get cwRename => 'Umbenennen';
+  @override
+  String get cwSizeLabel => 'Größe';
+  @override
+  String get cwBackground => 'Hintergrund';
+  @override
+  String get cwTransparent => 'Transparent';
+  @override
+  String get cwCorner => 'Ecke';
+  @override
+  String get cwSave => 'Speichern';
+  @override
+  String get cwSaved => 'Widget gespeichert';
+  @override
+  String get cwAddHome => 'Zum Startbildschirm hinzufügen';
+  @override
+  String get cwAddHomeHow => 'Der Launcher nimmt es von hier nicht an: Startbildschirm lange drücken, Widgets wählen und N-Studio suchen.';
+  @override
+  String get cwAddText => 'Text';
+  @override
+  String get cwAddShape => 'Form';
+  @override
+  String get cwAddImage => 'Bild';
+  @override
+  String get cwAddIcon => 'Symbol';
+  @override
+  String get cwAddBattery => 'Akku';
+  @override
+  String get cwLayers => 'Ebenen';
+  @override
+  String get cwNoLayers => 'Keine Ebenen: füge eine hinzu.';
+  @override
+  String get cwMoveUp => 'Nach oben';
+  @override
+  String get cwMoveDown => 'Nach unten';
+  @override
+  String get cwDuplicate => 'Duplizieren';
+  @override
+  String get cwDeleteLayer => 'Ebene löschen';
+  @override
+  String get cwProps => 'Eigenschaften';
+  @override
+  String get cwTextHint => 'Text eingeben oder ein Feld einfügen';
+  @override
+  String get cwInsertTime => 'Zeit';
+  @override
+  String get cwInsertDate => 'Datum';
+  @override
+  String get cwInsertDay => 'Tag';
+  @override
+  String get cwFont => 'Schrift';
+  @override
+  String get cwFontSans => 'Sans';
+  @override
+  String get cwFontSerif => 'Serif';
+  @override
+  String get cwFontMono => 'Mono';
+  @override
+  String get cwAlign => 'Ausrichtung';
+  @override
+  String get cwAlignStart => 'Links';
+  @override
+  String get cwAlignCenter => 'Mitte';
+  @override
+  String get cwAlignEnd => 'Rechts';
+  @override
+  String get cwShapeRect => 'Rechteck';
+  @override
+  String get cwShapeRounded => 'Abgerundet';
+  @override
+  String get cwShapeCircle => 'Kreis';
+  @override
+  String get cwFill => 'Füllung';
+  @override
+  String get cwStroke => 'Rahmen';
+  @override
+  String get cwStrokeWidth => 'Rahmenstärke';
+  @override
+  String get cwColor => 'Farbe';
+  @override
+  String get cwOpacity => 'Deckkraft';
+  @override
+  String get cwRotation => 'Drehung';
+  @override
+  String get cwChooseImage => 'Bild wählen';
+  @override
+  String get cwImageBad => 'Bild nicht lesbar';
+  @override
+  String get cwChooseApp => 'App wählen';
+  @override
+  String get cwNoPackIcons => 'Keine Icons im Pack: wende zuerst das Pack an.';
+  @override
+  String get cwProgType => 'Typ';
+  @override
+  String get cwProgArc => 'Bogen';
+  @override
+  String get cwProgBar => 'Balken';
+  @override
+  String get cwDeleteTitle => 'Dieses Widget löschen?';
+  @override
+  String get cwDeleteBody => 'Das Widget und seine Bilder werden vom Telefon entfernt. Auf dem Startbildschirm bleibt ein Platzhalter.';
+  @override
+  String get cwDiscard => 'Nicht gespeicherte Änderungen: trotzdem verlassen?';
+  @override
+  String get cwDelete => 'Löschen';
+  @override
+  String get cwNamesNote => 'Tag- und Monatsnamen bleiben auf Englisch.';
+  @override
+  String get cwLimit => 'Zu viele Ebenen: höchstens 24.';
+  @override
+  String get cwDeleteDone => 'Widget gelöscht';
+  @override
+  String get cwLeave => 'Verlassen';
+  @override
+  String get cwDiscardBody => 'Nicht gespeicherte Änderungen gehen verloren.';
+  @override
+  String get cwUndo => 'Rückgängig';
+  @override
+  String get cwRedo => 'Wiederholen';
+  @override
+  String get proTitle => 'N-Studio Pro';
+  @override
+  String get proBadge => 'PRO';
+  @override
+  String get proActive => 'Aktiv';
+  @override
+  String get proSubtitle => 'Schalte alle erweiterten Werkzeuge frei, um Nothing OS grenzenlos anzupassen.';
+  @override
+  String get proSettingsSub => 'Pro-Wallpaper-Stile, Shape Studio, .nip, Smart Dock und mehr';
+  @override
+  String get proSettingsSubActive => 'Lizenz auf diesem Gerät aktiv';
+  @override
+  String get proUnlockBtn => 'N-Studio Pro freischalten';
+  @override
+  String get proRestoreBtn => 'Käufe wiederherstellen';
+  @override
+  String get proPlayPending => 'Play Store-Kauf nach Veröffentlichung verfügbar.';
+  @override
+  String get proRestoreNone => 'Kein früherer Kauf gefunden.';
+  @override
+  String get proUnlockedMsg => 'N-Studio Pro freigeschaltet!';
+  @override
+  String get proDevUnlock => 'Pro freischalten (Entwicklermodus)';
+  @override
+  String get proDevLock => 'Pro deaktivieren (Test)';
+  @override
+  String get proFreeHeader => 'Immer kostenlos';
+  @override
+  String get proFreeList => 'Icon Studio, Pack Builder, Shizuku, Pack-Inspektor, Vorschlags-Tool, lokale Hintergrundentfernung, Kalender-Sync und 6 Wallpaper-Stile.';
+  @override
+  String get proProHeader => 'In Pro enthalten';
+  @override
+  String get proFeatWall => '6 Pro-Wallpaper-Stile, Einzigartig generieren & An Pack anpassen';
+  @override
+  String get proFeatShape => 'Shape Studio und unbegrenzte eigene Presets';
+  @override
+  String get proFeatNip => '.nip-Projekte (komplette Pakete speichern & importieren)';
+  @override
+  String get proFeatDock => 'Smart Dock, QR-Freigabe und Basis-Kalibrierung';
+  @override
+  String get proFeatWidget => 'Benutzerdefiniertes Widget Studio';
+  @override
+  String get pbResetPack => 'Pack löschen & zurücksetzen';
+  @override
+  String get pbResetPackSub => 'Entfernt alle generierten, importierten und bearbeiteten Icons für einen Neustart';
+  @override
+  String get pbResetPackTitle => 'Pack zurücksetzen?';
+  @override
+  String get pbResetPackBody => 'Alle generierten und importierten Icons sowie Korrekturen werden gelöscht. Installierte Apps bleiben erhalten.';
+  @override
+  String get pbResetPackDone => 'Pack auf Anfangszustand zurückgesetzt';
+  @override
+  String get cutManualBtn => 'Manueller Zuschnitt (Radierer)';
 }

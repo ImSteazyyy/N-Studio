@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cw_label">Widget personnalisé</string>
+    <string name="cw_description">Un widget conçu dans N-Studio</string>
+    <string name="cw_unbound">Configurer dans N-Studio</string>
+</resources>

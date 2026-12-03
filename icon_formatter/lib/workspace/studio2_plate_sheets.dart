@@ -6,8 +6,10 @@ import '../l10n/strings.dart';
 import '../src/rust/api/engine.dart';
 import '../widgets/color_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/n_components.dart';
 import '../widgets/liquid_glass.dart';
 import 'workspace_controller.dart';
+import '../app/design_tokens.dart';
 
 /// Per-icon plate shape (Lightnt only). Picking one processes the icon again.
 Future<void> studio2PlateShapeSheet(
@@ -24,19 +26,19 @@ Future<void> studio2PlateShapeSheet(
   final r = await showAppSheet<({LucentShape? shape})>(
     context: context,
     builder: (ctx) => SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final (v, t) in options)
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+              minTileHeight: kRowMinHeight,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.xl,
+              ),
               title: Text(t),
               trailing: v == it.shapeOverride
-                  ? Icon(
-                      Icons.check_rounded,
-                      color: Palette.selection,
-                    )
+                  ? Icon(Icons.check_rounded, color: Palette.selection)
                   : null,
               onTap: () => Navigator.pop(ctx, (shape: v)),
             ),
@@ -59,16 +61,19 @@ Future<void> studio2PlateColorSheet(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xl,
+          0,
+          AppSpace.xl,
+          AppSpace.md,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              S.studio2ColorePiattoTitolo,
-              style: Theme.of(ctx).textTheme.titleMedium,
-            ),
+            Text(S.studio2ColorePiattoTitolo, style: UiText.sheetTitle(ctx)),
             ListTile(
+              minTileHeight: kRowMinHeight,
               contentPadding: EdgeInsets.zero,
               leading: Container(
                 width: 26,
@@ -94,7 +99,7 @@ Future<void> studio2PlateColorSheet(
                 () => argb = (((v * 255).round()) << 24) | (argb & 0xFFFFFF),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpace.sm),
             Row(
               children: [
                 TextButton(
@@ -102,9 +107,10 @@ Future<void> studio2PlateColorSheet(
                   child: Text(S.studio2PredefinitoColore),
                 ),
                 const Spacer(),
-                FilledButton(
+                NPrimaryButton(
+                  expand: false,
                   onPressed: () => Navigator.pop(ctx, (value: argb)),
-                  child: Text(S.studio2Applica),
+                  label: S.studio2Applica,
                 ),
               ],
             ),

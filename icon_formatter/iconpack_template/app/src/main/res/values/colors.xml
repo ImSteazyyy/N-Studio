@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-Studio tokens (lib/app/design_tokens.dart), light theme. Keep in step with values-night. -->
+<resources>
+    <color name="pack_page">#FFF2F2F2</color>
+    <color name="pack_card">#FFFCFCFC</color>
+    <color name="pack_raised">#FFE9E9E9</color>
+    <color name="pack_control">#FFE3E3E3</color>
+    <color name="pack_overlay">#FFF7F7F9</color>
+    <color name="pack_text">#FF1C1C1C</color>
+    <color name="pack_text2">#FF484848</color>
+    <color name="pack_text3">#FF6E6E6E</color>
+    <color name="pack_on">#FF1C1C1C</color>
+    <color name="pack_on_on">#FFFFFFFF</color>
+    <color name="pack_ripple">#1F000000</color>
+</resources>

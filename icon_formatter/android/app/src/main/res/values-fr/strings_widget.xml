@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widgets de l\'écran d\'accueil (Widget Studio) -->
+<resources>
+    <string name="widget_status_label">État du pack</string>
+    <string name="widget_status_desc">Apps avec icône, modifications à vérifier et dernière vérification du pack N-Studio</string>
+    <string name="widget_status_title">Pack N-Studio</string>
+    <string name="widget_status_count">%1$d apps sur %2$d avec icône</string>
+    <string name="widget_status_pending">%1$d à vérifier</string>
+    <string name="widget_status_no_changes">Aucune modification à vérifier</string>
+    <string name="widget_status_last">Vérifié %1$s</string>
+    <string name="widget_status_never">Jamais vérifié</string>
+    <string name="widget_status_refresh">Actualiser</string>
+    <string name="widget_quick_label">Apps rapides</string>
+    <string name="widget_quick_desc">Jusqu\'à six apps dessinées avec les icônes du pack. Touchez une app pour l\'ouvrir</string>
+    <string name="widget_quick_title">Apps rapides</string>
+    <string name="widget_quick_empty">Choisissez jusqu\'à 6 apps dans N-Studio</string>
+</resources>

@@ -1,12 +1,13 @@
-import 'dart:io' show Platform;
-
 import 'package:flutter/material.dart';
+
+import '../widgets/n_components.dart';
 
 import '../app/state.dart';
 import '../app/theme.dart';
 import '../l10n/strings.dart';
 import '../widgets/onboarding_pages.dart';
 import '../widgets/tour2_visibility.dart';
+import '../app/design_tokens.dart';
 
 /// First-run tour, also reopened from Settings. Shown once: [AppState.setupDone]
 /// decides. Pages are built lazily by the PageView.
@@ -32,12 +33,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   late final _controller = PageController(initialPage: _lastIndex);
   late int _index = _lastIndex;
 
-  // the permissions page only exists on Android
-  List<OnboardingPage> get _pages => [
-    if (Platform.isAndroid) OnboardingPage.permissions,
-    OnboardingPage.language,
-    OnboardingPage.done,
-  ];
+  // exactly three slides; the language stays in Settings
+  List<OnboardingPage> get _pages => OnboardingPage.values;
 
   @override
   void initState() {
@@ -55,7 +52,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   void _go(int i) => _controller.animateToPage(
     i,
-    duration: const Duration(milliseconds: 380),
+    duration: AppMotion.slow,
     curve: Curves.easeOutCubic,
   );
 
@@ -66,16 +63,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (widget.replay && mounted) Navigator.of(context).pop();
   }
 
-  /// A first step of the last page: finish the tour, then open its section.
-  void _finishTo(String tab) {
-    _finish();
-    requestedTab.value = tab;
-  }
-
   @override
   Widget build(BuildContext context) {
     final pages = _pages;
     final last = _index == pages.length - 1;
+    // "Salta" is offered on every slide, the last one included
     // rebuilt on every change so a new theme shows at once
     return ListenableBuilder(
       listenable: AppState.I,
@@ -87,15 +79,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 height: 48,
                 child: Align(
                   alignment: Alignment.centerRight,
-                  child: last
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: TextButton(
-                            onPressed: _finish,
-                            child: Text(S.tourSalta),
-                          ),
-                        ),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: AppSpace.md),
+                    child: TextButton(
+                      key: const ValueKey('tour-skip'),
+                      onPressed: _finish,
+                      child: Text(S.tourSalta),
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -106,7 +97,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   // gentle slide and fade: each page follows the swipe position
                   itemBuilder: (_, i) => AnimatedBuilder(
                     animation: _controller,
-                    child: OnboardingPageBody(page: pages[i], onStep: _finishTo),
+                    child: OnboardingPageBody(page: pages[i]),
                     builder: (context, child) {
                       final p = _controller.hasClients
                           ? (_controller.page ?? _index.toDouble())
@@ -124,7 +115,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  AppSpace.sm,
+                  AppSpace.xl,
+                  AppSpace.xl,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -154,17 +150,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpace.sm),
                     SizedBox(
                       width: double.infinity,
                       height: 56,
-                      child: FilledButton(
+                      child: NPrimaryButton(
                         key: const ValueKey('tour-next'),
                         onPressed: last ? _finish : () => _go(_index + 1),
-                        child: Text(
-                          last ? S.tourInizia : S.tourAvanti,
-                          style: const TextStyle(fontSize: 16),
-                        ),
+                        label: last ? S.tourInizia : S.tourAvanti,
                       ),
                     ),
                   ],
@@ -191,11 +184,11 @@ class _Dots extends StatelessWidget {
     children: [
       for (var i = 0; i < count; i++)
         AnimatedContainer(
-          duration: const Duration(milliseconds: 250),
+          duration: AppMotion.medium,
           curve: Curves.easeOutCubic,
           width: i == index ? 22 : 8,
           height: 8,
-          margin: const EdgeInsets.symmetric(horizontal: 3),
+          margin: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(4),
             color: i == index

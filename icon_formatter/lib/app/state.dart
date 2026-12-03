@@ -3,17 +3,21 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
+import 'package:flutter/widgets.dart'
+    show WidgetsBinding, WidgetsBindingObserver;
 import 'package:path/path.dart' as p;
+import '../services/foreground_store.dart';
 
 import '../l10n/strings.dart';
 import '../services/app_lists.dart';
 import '../services/bg_removal_service.dart';
 import '../services/extra2_auto_backup.dart';
+import '../services/haptics.dart';
 import '../services/packdb_db.dart';
 import '../services/packdb_store.dart';
 import '../services/preset_share.dart';
 import '../services/update_check.dart';
+import '../workspace/workspace_controller.dart';
 import '../src/rust/api/engine.dart';
 import 'models.dart';
 import 'storage.dart';
@@ -53,12 +57,14 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   double offsetX = 0;
   double offsetY = 0;
   bool useBaseCalibrationForTranslucent = false;
-  int translucentSize = 512;
+
+  /// Internal: the working size of the translucent and calibrated pipelines (no longer a setting).
+  int get translucentSize => 512;
   int threads = 0;
 
-  /// Keep the isolated glyphs, so that a change of plate, opacity or colour
-  /// does not cut every icon out again.
-  bool keepCutouts = true;
+  /// Cut-outs are always kept, so that a change of plate, opacity or colour
+  /// does not cut every icon out again (the setting is gone; the JSON key is still written).
+  bool get keepCutouts => true;
 
   /// Size limit of the saved cutouts in MB; the oldest are removed above it.
   int cutoutLimitMb = 500;
@@ -124,10 +130,46 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Looks for a newer release once per start (Settings > System).
   bool checkUpdates = true;
+
   /// Frame monitor overlay (Settings > System). Not part of the backup file.
   bool showFps = false;
+
   /// Set by the frame monitor while the app keeps missing the frame budget.
   final ValueNotifier<bool> fpsStruggling = ValueNotifier(false);
+
+  /// Developer options: unlocked by taps on the version in Settings, off by
+  /// default and hidden from normal users. Not part of the backup file.
+  bool developerMode = false;
+  bool devCutoutNotes = false;
+  static const int kDevTapsToUnlock = 7;
+  int _devTaps = 0;
+
+  /// Taps still needed to unlock developer options (0 once unlocked).
+  int get devTapsLeft => developerMode ? 0 : kDevTapsToUnlock - _devTaps;
+
+  /// The FPS counter is a developer tool: a stored 'on' value does nothing outside developer mode.
+  bool get fpsOverlayVisible => showFps && developerMode;
+
+  /// One tap on the version. Returns true only on the tap that unlocks.
+  bool tapVersionForDeveloper() {
+    if (developerMode) return false;
+    _devTaps++;
+    if (_devTaps < kDevTapsToUnlock) {
+      notifyListeners();
+      return false;
+    }
+    _devTaps = 0;
+    update(() => developerMode = true);
+    return true;
+  }
+
+  /// Hides the developer group again; the taps start over.
+  void hideDeveloperOptions() => update(() {
+    developerMode = false;
+    devCutoutNotes = false;
+    showFps = false;
+    _devTaps = 0;
+  });
 
   /// Folder whose new images are imported while the Studio is shown (null = off).
   /// Not part of the backup file.
@@ -157,7 +199,13 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     }
     // Pack builder maps: from pack.db when it is in use, else as read above
     final pk = await packStoreBoot(
-      PackContent.maps(corrections: packCorrections, log: packLog, profiles: packProfiles, exportSnapshot: packExportSnapshot, fingerprints: packFingerprints),
+      PackContent.maps(
+        corrections: packCorrections,
+        log: packLog,
+        profiles: packProfiles,
+        exportSnapshot: packExportSnapshot,
+        fingerprints: packFingerprints,
+      ),
       root: AppPaths.I.root.path,
       stateFile: AppPaths.I.stateFile,
       exists: (f) => File(f).existsSync(),
@@ -169,35 +217,66 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     packFingerprints = pk.fingerprints;
     PackStore.onFallback.add(update);
     if (PackStore.fallbackReason != null) {
-      packLog.insert(0, {'date': DateTime.now().toIso8601String(), 'text': S.dbPackFallback(PackStore.fallbackReason!)});
+      packLog.insert(0, {
+        'date': DateTime.now().toIso8601String(),
+        'text': S.dbPackFallback(PackStore.fallbackReason!),
+      });
     }
     await _ensureReferenceBase();
     _loaded = true;
     notifyListeners();
     // the cache check runs later, after the first frames
-    Future<void>.delayed(const Duration(seconds: 4)).then((_) => pruneCutouts());
+    Future<void>.delayed(const Duration(seconds: 4))
+        .then((_) => pruneCutouts());
   }
 
   Future<void>? _pending;
 
+  /// Items of the Studio's workspace, set by the Studio while it is open. Not part of the
+  /// backup file; the project file is built from them with nipSourcesOf.
+  List<WorkItem> Function()? projectItems;
+
+  /// Keys of the Pack's originals (their masters are kept). Set by the Pack builder.
+  List<String> Function()? packForegroundKeys;
+
+  /// Images of an opened project, waiting for the Studio to add them. Not part of the backup file.
+  final List<String> pendingProjectImages = [];
+
+  List<String> takePendingProjectImages() {
+    final v = List<String>.of(pendingProjectImages);
+    pendingProjectImages.clear();
+    return v;
+  }
+
+  /// PNG files made by the Gemini generator, waiting for the Studio to import them.
+  /// Not part of the backup file.
+  final List<String> pendingGeneratedImages = [];
+
+  List<String> takePendingGeneratedImages() {
+    final v = List<String>.of(pendingGeneratedImages);
+    pendingGeneratedImages.clear();
+    return v;
+  }
+
   /// Phone light / dark switched: only the "Follow the phone" choice changes.
   @override
   void didChangePlatformBrightness() {
-    if (appearance.themeChoice == ThemeChoice.system && appearance.syncLight()) notifyListeners();
+    if (appearance.themeChoice == ThemeChoice.system && appearance.syncLight())
+      notifyListeners();
   }
 
   /// Power saving: no animations; the user's value is put back when it goes off.
   void setPowerSaving(bool on) => update(() {
-        final a = appearance;
-        if (on == a.powerSaving) return;
-        if (on) {
-          a.savedAnimations = a.animations;
-          a.animations = false;
-        } else {
-          if (!a.animations) a.animations = a.savedAnimations;
-        }
-        a.powerSaving = on;
-      });
+    final a = appearance;
+    if (on == a.powerSaving) return;
+    if (on) {
+      a.savedAnimations = a.animations;
+      a.animations = false;
+    } else {
+      if (!a.animations) a.animations = a.savedAnimations;
+    }
+    a.powerSaving = on;
+  });
 
   /// Counts a change for the backup reminder; a burst (slider drag) counts once.
   void _countChange() {
@@ -211,6 +290,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   void update([VoidCallback? fn]) {
     _countChange();
     fn?.call();
+    Haptics.enabled = appearance.hapticsOn;
     notifyListeners();
     if (!_loaded) return;
     _pending ??= Future.delayed(const Duration(milliseconds: 400), () async {
@@ -223,7 +303,8 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Restores a backup made by [backupJson]; throws FormatException if it is not one.
   Future<void> restoreBackup(String text) async {
     final j = jsonDecode(text);
-    if (j is! Map<String, dynamic> || j['appearance'] is! Map) throw const FormatException('backup');
+    if (j is! Map<String, dynamic> || j['appearance'] is! Map)
+      throw const FormatException('backup');
     final ai = localAi.toJson();
     _fromJson(j);
     localAi.load(ai);
@@ -236,11 +317,25 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     final tmp = File('${f.path}.tmp');
     // the pack maps go to pack.db (one row per change) when it is in use
     if (PackStore.I.ownsMaps) {
-      await PackStore.I.writeMaps(PackContent.maps(corrections: packCorrections, log: packLog, profiles: packProfiles, exportSnapshot: packExportSnapshot, fingerprints: packFingerprints));
+      await PackStore.I.writeMaps(
+        PackContent.maps(
+          corrections: packCorrections,
+          log: packLog,
+          profiles: packProfiles,
+          exportSnapshot: packExportSnapshot,
+          fingerprints: packFingerprints,
+        ),
+      );
     }
     final j = toJson();
     if (PackStore.I.ownsMaps) {
-      for (final k in const ['packCorrections', 'packLog', 'packProfiles', 'packExportSnapshot', 'packFingerprints']) {
+      for (final k in const [
+        'packCorrections',
+        'packLog',
+        'packProfiles',
+        'packExportSnapshot',
+        'packFingerprints',
+      ]) {
         j.remove(k);
       }
     }
@@ -265,9 +360,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     offsetX = 0;
     offsetY = 0;
     useBaseCalibrationForTranslucent = false;
-    translucentSize = 512;
     threads = 0;
-    keepCutouts = true;
     cutoutLimitMb = 500;
     bgProvider = BgProvider.local;
     autoSendToPack = false;
@@ -282,5 +375,4 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   // ------------------------------------------------------------ bases
 
   // ------------------------------------------------------------ settings builders
-
 }

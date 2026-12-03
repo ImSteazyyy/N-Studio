@@ -7,7 +7,8 @@ fn u16le(b: &[u8], o: usize) -> Option<u16> {
     b.get(o..o + 2).map(|s| u16::from_le_bytes([s[0], s[1]]))
 }
 fn u32le(b: &[u8], o: usize) -> Option<u32> {
-    b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+    b.get(o..o + 4)
+        .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 fn string_pool(b: &[u8], start: usize) -> Option<Vec<String>> {
@@ -61,6 +62,17 @@ pub fn calendar_entries(b: &[u8]) -> Option<Vec<AppfilterEntry>> {
     elements(b, "calendar", "prefix")
 }
 
+/// Clock entries of a binary appfilter.xml: the number of `<dynamic-clock>`
+/// elements, and the `<item>`s whose component names a clock app.
+pub fn clock_report(b: &[u8]) -> Option<(u32, Vec<AppfilterEntry>)> {
+    let dynamic = elements(b, "dynamic-clock", "drawable")?.len() as u32;
+    let items = appfilter_entries(b)?
+        .into_iter()
+        .filter(|e| e.component.to_ascii_lowercase().contains("clock"))
+        .collect();
+    Some((dynamic, items))
+}
+
 /// Elements `tag` with a `component` and a `value_attr` attribute; the value
 /// goes in `drawable`.
 fn elements(b: &[u8], tag: &str, value_attr: &str) -> Option<Vec<AppfilterEntry>> {
@@ -107,7 +119,10 @@ fn elements(b: &[u8], tag: &str, value_attr: &str) -> Option<Vec<AppfilterEntry>
                         }
                     }
                     if let (Some(c), Some(d)) = (comp, draw) {
-                        out.push(AppfilterEntry { component: c, drawable: d });
+                        out.push(AppfilterEntry {
+                            component: c,
+                            drawable: d,
+                        });
                     }
                 }
             }
@@ -124,7 +139,13 @@ mod tests {
 
     /// Builds a tiny AXML document with one `<item component drawable/>`.
     fn sample() -> Vec<u8> {
-        let strs = ["item", "component", "drawable", "ComponentInfo{com.a/com.a.Main}", "a_icon"];
+        let strs = [
+            "item",
+            "component",
+            "drawable",
+            "ComponentInfo{com.a/com.a.Main}",
+            "a_icon",
+        ];
         // UTF-8 string pool
         let mut data = Vec::new();
         let mut offs = Vec::new();

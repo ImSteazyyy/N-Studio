@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../app/state.dart';
+import '../../app/design_tokens.dart';
 import '../../app/theme.dart';
 import '../../l10n/strings.dart';
 import '../../widgets/common.dart';
@@ -25,9 +25,12 @@ class TreatmentOption {
   final bool recommended;
 }
 
-/// Choice of the edit page: a two-column grid of tiles, each with an icon and
+/// Height of one radio card. All cards share it, so a row always lines up.
+const double _kCardHeight = 104;
+
+/// Choice of the edit page: a 2x2 grid of single-choice radio cards, each with
 /// a live thumbnail of the icon under that treatment. The rarer options sit
-/// behind "Altre opzioni", so the first view shows four choices.
+/// behind the "Advanced" fold, collapsed unless the icon already uses one.
 class TreatmentPicker extends StatefulWidget {
   const TreatmentPicker({
     super.key,
@@ -43,7 +46,7 @@ class TreatmentPicker extends StatefulWidget {
   /// Thumbnail of one treatment; null while there is no image to show.
   final Future<Uint8List> Function(EditTreatment treatment)? thumbnail;
 
-  /// False until an image is picked: the tiles stay visible but dimmed.
+  /// False until an image is picked: the cards stay visible but dimmed.
   final bool enabled;
 
   @override
@@ -99,134 +102,178 @@ class _TreatmentPickerState extends State<TreatmentPicker> {
 
   @override
   Widget build(BuildContext context) {
+    // the cards wait for an image; the fold only shows or hides them, so it always works
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Opacity(
-          opacity: widget.enabled ? 1 : 0.45,
-          child: IgnorePointer(
-            ignoring: !widget.enabled,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _grid(_mainOptions),
-                Semantics(
-                  expanded: _more,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const ValueKey('edit-more'),
-              style: TextButton.styleFrom(foregroundColor: Palette.text2),
-                      icon: Icon(
-                        _more
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        size: 20,
-                      ),
-                      label: Text(S.pbEditAltre),
-                      onPressed: () => setState(() => _more = !_more),
-                    ),
-                  ),
-                ),
-                if (_more) _grid(_moreOptions),
-              ],
-            ),
-          ),
-        ),
+        _dimmed(_grid(_mainOptions)),
+        const SizedBox(height: AppSpace.xs),
+        _advancedFold(),
+        if (_more) ...[
+          const SizedBox(height: AppSpace.xs),
+          _dimmed(_grid(_moreOptions)),
+        ],
       ],
     );
   }
 
+  Widget _dimmed(Widget child) => Opacity(
+    opacity: widget.enabled ? 1 : 0.45,
+    child: IgnorePointer(ignoring: !widget.enabled, child: child),
+  );
+
+  /// Two cards per row, equal heights, 12 dp between columns and 8 between rows.
   Widget _grid(List<TreatmentOption> items) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (var i = 0; i < items.length; i += 2) ...[
-        if (i > 0) const SizedBox(height: 8),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: _tile(items[i])),
-              const SizedBox(width: 8),
-              Expanded(
-                child: i + 1 < items.length
-                    ? _tile(items[i + 1])
-                    : const SizedBox(),
-              ),
-            ],
-          ),
+        if (i > 0) const SizedBox(height: AppSpace.xs),
+        Row(
+          children: [
+            Expanded(child: _tile(items[i])),
+            const SizedBox(width: AppSpace.md),
+            Expanded(
+              child: i + 1 < items.length
+                  ? _tile(items[i + 1])
+                  : const SizedBox(),
+            ),
+          ],
         ),
       ],
     ],
   );
 
+  /// The "Advanced" fold: one 48 dp row, collapsed by default.
+  Widget _advancedFold() {
+    return Semantics(
+      key: const ValueKey('edit-more'),
+      button: true,
+      expanded: _more,
+      label: S.ux1bAdvanced,
+      excludeSemantics: true,
+      onTap: () => setState(() => _more = !_more),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () => setState(() => _more = !_more),
+        child: SizedBox(
+          height: kTouchMin,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  S.ux1bAdvanced,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                    color: Palette.text2,
+                  ),
+                ),
+              ),
+              Icon(
+                _more ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                size: 22,
+                color: Palette.text2,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _tile(TreatmentOption o) {
     final selected = o.value == widget.value;
-    final accent = Palette.selection;
-    final radius = BorderRadius.circular(AppState.I.appearance.radius);
+    final radius = BorderRadius.circular(AppRadius.md);
     return Semantics(
       key: ValueKey('treatment-${o.value.name}'),
       button: true,
       selected: selected,
-      label: '${o.title}. ${o.hint}',
+      label: o.recommended
+          ? '${o.title}. ${S.pbEditConsigliato}'
+          : '${o.title}. ${o.hint}',
       excludeSemantics: true,
       onTap: () => widget.onChanged(o.value),
       child: InkWell(
         borderRadius: radius,
         onTap: () => widget.onChanged(o.value),
-        child: Container(
-          // the outline is drawn over the tile, so the tile keeps its own fill
-          foregroundDecoration: selected && widget.enabled
-              ? BoxDecoration(
-                  borderRadius: radius,
-                  border: Border.all(color: accent, width: 2),
-                )
-              : null,
-          child: Tile(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    IconChip(
-                      icon: o.icon,
-                      size: 28,
-                      color: selected ? accent : Palette.text2,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        o.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Palette.text,
+        child: SizedBox(
+          height: _kCardHeight,
+          child: Container(
+            // the ring is drawn over the card, so the card keeps its own fill
+            foregroundDecoration: selected && widget.enabled
+                ? BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(color: Palette.selection, width: 2),
+                  )
+                : null,
+            child: Tile(
+              radius: AppRadius.md,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.sm,
+                vertical: AppSpace.xs,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  _thumb(o.value, selected: selected),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  o.title,
+                                  maxLines: 1,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: AppType.body,
+                                    fontWeight: FontWeight.w600,
+                                    color: Palette.text,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (selected && widget.enabled) ...[
+                              const SizedBox(width: AppSpace.xxs),
+                              Icon(
+                                Icons.check_circle_rounded,
+                                size: 14,
+                                color: Palette.selection,
+                              ),
+                            ],
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: AppSpace.xxs),
+                        if (o.recommended)
+                          _recommendedChip()
+                        else
+                          Flexible(
+                            child: Text(
+                              o.hint,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: AppType.caption,
+                                height: 1.15,
+                                color: Palette.text2,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Center(child: _thumb(o.value)),
-                const SizedBox(height: 4),
-                // no line cap: the hint wraps at any text scale, never cut off
-                Text(
-                  o.hint,
-                  style: TextStyle(fontSize: 12, color: Palette.text2),
-                ),
-                if (o.recommended) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(color: Palette.fg.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(999)),
-                    child: Text(S.pbEditConsigliato, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Palette.text2)),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -234,48 +281,72 @@ class _TreatmentPickerState extends State<TreatmentPicker> {
     );
   }
 
-  Widget _thumb(EditTreatment t) {
+  Widget _recommendedChip() => Container(
+    height: 20,
+    alignment: Alignment.center,
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+    decoration: BoxDecoration(
+      color: Palette.fg.withValues(alpha: 0.08),
+      // on the token scale; Flutter clamps it to a pill at the chip's 20 dp height
+      borderRadius: BorderRadius.circular(AppRadius.xl),
+    ),
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        S.pbEditConsigliato,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: AppType.caption,
+          fontWeight: FontWeight.w700,
+          color: Palette.text2,
+        ),
+      ),
+    ),
+  );
+
+  /// The 60 dp thumbnail without overlapping badge.
+  Widget _thumb(EditTreatment t, {required bool selected}) {
     final future = widget.thumbnail?.call(t);
-    return SizedBox(
-      width: 40,
-      height: 40,
-      child: Checkerboard(
-        cell: 6,
-        child: future == null
-            ? Center(
-                child: Icon(
-                  Icons.image_outlined,
-                  size: 26,
-                  color: Palette.text3,
-                ),
-              )
-            : FutureBuilder<Uint8List>(
-                future: future,
-                builder: (context, snap) {
-                  if (snap.hasData) {
-                    return Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: IconImage(bytes: snap.data),
-                    );
-                  }
-                  if (snap.hasError) {
-                    return Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        size: 24,
-                        color: Palette.text3,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: SizedBox(
+        width: 60,
+        height: 60,
+        child: Checkerboard(
+          cell: 5,
+          child: future == null
+              ? Center(
+                  child: Icon(
+                    Icons.image_outlined,
+                    size: 24,
+                    color: Palette.text3,
+                  ),
+                )
+              : FutureBuilder<Uint8List>(
+                  future: future,
+                  builder: (context, snap) {
+                    if (snap.hasData) {
+                      return IconImage(bytes: snap.data);
+                    }
+                    if (snap.hasError) {
+                      return Center(
+                        child: Icon(
+                          Icons.broken_image_outlined,
+                          size: 22,
+                          color: Palette.text3,
+                        ),
+                      );
+                    }
+                    return const Center(
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     );
-                  }
-                  return const Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  );
-                },
-              ),
+                  },
+                ),
+        ),
       ),
     );
   }

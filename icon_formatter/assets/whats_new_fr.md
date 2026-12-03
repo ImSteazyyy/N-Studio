@@ -1,17 +1,22 @@
-# Nouveautés
-
-- Studio : importe des images, des dossiers, des packs d’icônes ou les applications du téléphone et donne-leur le même style.
-- Réglages pour chaque icône, suppression de l’arrière-plan, et forme et couleur de la plaque pour chaque icône.
-- Annule et rétablis les modifications, sélectionne plusieurs icônes, recherche-les, trie-les et filtre-les.
-- Préréglages de style à partager ou à importer depuis un fichier, avec une couleur d’accent pour le style Verre.
-- Pack : associe les nouvelles icônes aux applications installées, vérifie chaque association et crée le pack d’icônes.
-- Contrôle qualité et conflits avant de créer le pack, avec alias et variantes pour d’autres applications.
-- Calendrier dynamique : l’icône affiche toujours le jour d’aujourd’hui. Aperçu de l’écran d’accueil.
-- Arrière-plan comme le pack : la transparence de l’arrière-plan correspond à celle des autres icônes.
-- Sur Android, tu l’installes et tu l’appliques directement, ou tu l’exportes et tu l’installes à la main.
-- Mise à jour automatique : quand tu installes une nouvelle application, le pack se met à jour tout seul.
-- Tes applications : traite les icônes des applications installées et les envoie au pack.
-- Partager avec Icon Formatter et dossier surveillé : les images arrivent dans le Studio.
-- Sauvegarde automatique et vérification des mises à jour, désactivables dans les Réglages.
-- Visite de bienvenue, à revoir quand tu veux depuis les Réglages.
-- Deux styles, Nothing et Verre, en mode clair ou sombre. Langues : italien, anglais, espagnol, français, allemand et portugais.
+# Nouveautés dans 1.1.0
+- Menus et style : en-têtes et lignes de menu plus clairs, et la comparaison avant/après montre chaque image seulement de son côté.
+- Pack : aperçu sombre ou clair des icônes. Envoyer au Pack transmet désormais la source d'origine, habillée une seule fois.
+- Import : avec un pack d'icônes, vous pouvez n'importer que les icônes des apps installées sur ce téléphone.
+- Style : un nouveau système de design avec un noir réel (AMOLED) en mode sombre et des couleurs plus cohérentes dans toute l'app.
+- Bienvenue : un guide au premier lancement présente le Studio, le Pack et les réglages principaux.
+- Police à matrice de points facultative (Doto) pour les titres, et une lueur des glyphes si vous la voulez. Les deux sont dans les Réglages.
+- Mode développeur : à activer dans les Réglages pour afficher les options avancées.
+- Extras : Dock intelligent, inspecteur du pack, suggestions d'icônes, partage par QR code, générateur de fonds et Widget Studio.
+- Extras est désormais un onglet en bas, il n'est plus dans les Réglages. Deux boutons mènent en haut et en bas d'une liste.
+- Générateur IA : créez des icônes avec votre propre clé Gemini, qui reste sur l'appareil.
+- Projets .nip : enregistrez votre travail dans un seul fichier et rouvrez-le quand vous voulez.
+- Éditeur de l'Icon Studio : plus de contrôle sur chaque icône, avec un aperçu immédiat.
+- Décontamination des couleurs : les bords d'une icône perdent la teinte de l'ancien fond.
+- Notifications et vibrations : des avis discrets sur le travail en cours, désactivables un par un.
+- Widgets pour l'écran d'accueil qui montrent l'état de votre pack d'un coup d'œil.
+- Onglet Widget : créez vos propres widgets pour l'écran d'accueil avec du texte, des formes, des images, des icônes du pack et la batterie.
+- Générateur de fonds : six styles (dégradés, halos, verre, grille de points), couleurs par code HEX et styles enregistrés.
+- Pack : l'écran propre au pack adopte aussi le nouveau style, avec noir réel en mode sombre, thème clair, recherche et filtres refaits.
+- Studio : un bouton clair en haut (Tout nettoyer, puis Envoyer au Pack), le style sur une ligne et le menu « ... » par groupes.
+- Apparence : la barre de navigation du bas peut être rendue plus petite ou plus grande, avec un aperçu.
+- Menus : une seule feuille de menu dans toute l'application, avec des groupes clairs ; le style du Studio est maintenant un bouton.

@@ -1,3 +1,5 @@
+import '../app/design_tokens.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -12,7 +14,11 @@ import '../widgets/liquid_glass.dart';
 import 'workspace_controller.dart';
 
 /// Opens two style presets side by side on one sample icon.
-Future<void> showCompareStyles(BuildContext context, WorkspaceController c, String currentPresetId) {
+Future<void> showCompareStyles(
+  BuildContext context,
+  WorkspaceController c,
+  String currentPresetId,
+) {
   return showAppSheet<void>(
     context: context,
     builder: (_) => _CompareStyles(c: c, presetA: currentPresetId),
@@ -53,7 +59,10 @@ class _CompareStylesState extends State<_CompareStyles> {
 
   /// The built-in preset before [id] (the last one when [id] is first).
   String _previousBuiltIn(String id) {
-    final ids = [for (final p in AppState.I.presets) if (p.builtIn) p.id];
+    final ids = [
+      for (final p in AppState.I.presets)
+        if (p.builtIn) p.id,
+    ];
     if (ids.isEmpty) return id;
     final i = ids.indexOf(id);
     return ids[i <= 0 ? ids.length - 1 : i - 1];
@@ -65,7 +74,9 @@ class _CompareStylesState extends State<_CompareStyles> {
     try {
       final it = widget.c.active.firstOrNull;
       if (it == null) {
-        _reference ??= (await rootBundle.load('assets/bases/reference_translucent.png')).buffer.asUint8List();
+        _reference ??= (await rootBundle.load(
+          'assets/bases/reference_translucent.png',
+        )).buffer.asUint8List();
       }
       final a = await _renderOne(it, _a);
       final b = await _renderOne(it, _b);
@@ -86,7 +97,11 @@ class _CompareStylesState extends State<_CompareStyles> {
   }
 
   Future<Uint8List> _renderOne(WorkItem? it, String presetId) async {
-    final s = AppState.I.settingsFor(StudioMode.preset, presetId: presetId, seg: widget.c.globalSegment);
+    final s = AppState.I.settingsFor(
+      StudioMode.preset,
+      presetId: presetId,
+      seg: widget.c.globalSegment,
+    );
     final PreviewResult r;
     if (it == null) {
       r = await previewBytes(bytes: _reference!, settings: s);
@@ -109,22 +124,45 @@ class _CompareStylesState extends State<_CompareStyles> {
   Widget build(BuildContext context) {
     final presets = AppState.I.presets;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        0,
+        AppSpace.xl,
+        AppSpace.md,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(S.extraConfrontaStili, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: Palette.text)),
-          const SizedBox(height: 16),
-          if (_noSample) Text(S.extraNessunCampione, style: TextStyle(color: Palette.text2)),
-          if (_error != null) Text(_error!, style: TextStyle(color: Palette.text2)),
+          Text(S.extraConfrontaStili, style: UiText.sheetTitle(context)),
+          const SizedBox(height: AppSpace.lg),
+          if (_noSample)
+            Text(S.extraNessunCampione, style: TextStyle(color: Palette.text2)),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: Palette.text2)),
           if (!_noSample)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _column(S.extraStileA, _a, _pngA, presets, (v) => _pick(true, v))),
-                const SizedBox(width: 12),
-                Expanded(child: _column(S.extraStileB, _b, _pngB, presets, (v) => _pick(false, v))),
+                Expanded(
+                  child: _column(
+                    S.extraStileA,
+                    _a,
+                    _pngA,
+                    presets,
+                    (v) => _pick(true, v),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.md),
+                Expanded(
+                  child: _column(
+                    S.extraStileB,
+                    _b,
+                    _pngB,
+                    presets,
+                    (v) => _pick(false, v),
+                  ),
+                ),
               ],
             ),
         ],
@@ -132,32 +170,55 @@ class _CompareStylesState extends State<_CompareStyles> {
     );
   }
 
-  Widget _column(String label, String value, Uint8List? png, List<StylePreset> presets, ValueChanged<String> onChanged) {
+  Widget _column(
+    String label,
+    String value,
+    Uint8List? png,
+    List<StylePreset> presets,
+    ValueChanged<String> onChanged,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: Palette.text2)),
-        const SizedBox(height: 6),
+        Text(
+          label,
+          style: TextStyle(fontSize: AppType.body, color: Palette.text2),
+        ),
+        const SizedBox(height: AppSpace.sm),
         DropdownButtonFormField<String>(
           key: ValueKey('$label$value'),
           initialValue: value,
           isExpanded: true,
-          items: [for (final x in presets) DropdownMenuItem(value: x.id, child: Text(x.name, overflow: TextOverflow.ellipsis))],
+          items: [
+            for (final x in presets)
+              DropdownMenuItem(
+                value: x.id,
+                child: Text(x.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
           onChanged: (v) {
             if (v != null) onChanged(v);
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.md),
         AspectRatio(
           aspectRatio: 1,
           child: DecoratedBox(
-            decoration: BoxDecoration(color: const Color(0xFF1A1A1E), borderRadius: BorderRadius.circular(20)),
+            decoration: BoxDecoration(
+              color: context.tokens.raised,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+            ),
             child: png == null
                 ? const SizedBox.shrink()
                 // decoded at 256 px: the preview PNG is larger than the card
                 : ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: Image.memory(png, fit: BoxFit.contain, cacheWidth: 256, gaplessPlayback: true),
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    child: Image.memory(
+                      png,
+                      fit: BoxFit.contain,
+                      cacheWidth: 256,
+                      gaplessPlayback: true,
+                    ),
                   ),
           ),
         ),

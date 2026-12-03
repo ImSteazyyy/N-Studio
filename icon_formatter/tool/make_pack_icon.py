@@ -1,4 +1,4 @@
-"""Launcher icon of the icon packs created by Icon Formatter (template APK).
+"""Launcher icon of the icon packs created by N-Studio (template APK).
 
 Source: assets/branding/pack_icon_source.png, the round white icon with the
 black and red stacked layers. The legacy icon and the in-app picture use it

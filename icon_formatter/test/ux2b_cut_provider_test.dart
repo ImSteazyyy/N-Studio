@@ -13,17 +13,36 @@ void main() {
     expect(b.cancelRequested, isFalse);
   });
 
-  test('a cancel during the remove.bg pre-pass still stops the batch after it', () {
-    final b = BatchController();
-    b.external(phase: 'remove.bg', done: 0, total: 3, errors: 0, running: true);
-    b.cancel();
-    expect(b.cancelRequested, isTrue);
-    b.external(phase: 'remove.bg', done: 3, total: 3, errors: 0, running: false);
-    expect(b.cancelRequested, isTrue, reason: 'the batch after the pre-pass must not start');
-    // the next processing re-arms the flag
-    b.clearCancel();
-    expect(b.cancelRequested, isFalse);
-  });
+  test(
+    'a cancel during the external pre-pass still stops the batch after it',
+    () {
+      final b = BatchController();
+      b.external(
+        phase: 'pre-pass',
+        done: 0,
+        total: 3,
+        errors: 0,
+        running: true,
+      );
+      b.cancel();
+      expect(b.cancelRequested, isTrue);
+      b.external(
+        phase: 'pre-pass',
+        done: 3,
+        total: 3,
+        errors: 0,
+        running: false,
+      );
+      expect(
+        b.cancelRequested,
+        isTrue,
+        reason: 'the batch after the pre-pass must not start',
+      );
+      // the next processing re-arms the flag
+      b.clearCancel();
+      expect(b.cancelRequested, isFalse);
+    },
+  );
 
   test('notice is kept until the strip is dismissed', () {
     final b = BatchController();

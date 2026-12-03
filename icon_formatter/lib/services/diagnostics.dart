@@ -54,7 +54,7 @@ String _scrub(String value, List<String> redact) {
 String buildDiagnostics(DiagnosticsInput d) {
   final keys = d.counts.keys.toList()..sort();
   final lines = [
-    'Icon Formatter ${_scrub(d.appVersion, d.redact)}',
+    'N-Studio ${_scrub(d.appVersion, d.redact)}',
     'OS: ${_scrub(d.os, d.redact)}',
     'Locale: ${_scrub(d.locale, d.redact)}',
     'Style: ${_scrub(d.style, d.redact)}',

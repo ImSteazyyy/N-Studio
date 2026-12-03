@@ -10,6 +10,8 @@ String presetDisplayName(StylePreset p) {
     'sqMono' => S.ux2cPresetSqMono,
     'ciColour' => S.ux2cPresetCiColour,
     'ciMono' => S.ux2cPresetCiMono,
+    'nothingSq' => S.ux2cPresetNothing,
+    'nothingCi' => S.ux2cPresetNothingRound,
     _ => p.name,
   };
 }

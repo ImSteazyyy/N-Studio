@@ -80,24 +80,27 @@ fn squircle_and_circle_plates_differ_at_the_corner() {
 
 #[test]
 fn plate_alpha_matches_the_widget_value() {
-    // mean alpha of the plate (glyph pixels excluded) inside 0.6 of the radius
+    // mean alpha of the plate outside the glyph box: the glyph box fills 75% of
+    // the plate, so the band beyond 0.39 of the canvas (and inside the plate
+    // radius) is plate only
     let size = 256;
     let src = synthetic_icon();
     let img = render_preset(&src, true, false, size);
     let c = size as f32 / 2.0;
-    let r = 0.6 * 0.93 * size as f32 / 2.0;
+    let r = 0.44 * size as f32;
     let (mut sum, mut n) = (0f64, 0u32);
     for y in 0..size {
         for x in 0..size {
-            let d = ((x as f32 + 0.5 - c).powi(2) + (y as f32 + 0.5 - c).powi(2)).sqrt();
+            let (dx, dy) = (x as f32 + 0.5 - c, y as f32 + 0.5 - c);
+            let d = (dx * dx + dy * dy).sqrt();
             let a = img.get_pixel(x, y)[3];
-            if d < r && a < 200 {
+            if d < r && (dx.abs() > 0.39 * size as f32 || dy.abs() > 0.39 * size as f32) && a < 200 {
                 sum += a as f64;
                 n += 1;
             }
         }
     }
-    assert!(n > 1000, "plate pixels {n}");
+    assert!(n > 200, "plate pixels {n}");
     let mean = (sum / n as f64) / 255.0;
     assert!((mean - 0x66 as f64 / 255.0).abs() < 0.02, "mean plate alpha {mean:.3}, expected ~0.40");
 }

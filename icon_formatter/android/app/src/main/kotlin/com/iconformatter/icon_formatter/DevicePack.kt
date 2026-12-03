@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -51,7 +52,8 @@ object DevicePack {
     /** Application context, for texts in the app language (set by MainActivity). */
     lateinit var appCtx: Context
 
-    const val PACKAGE = "com.iconformatter.pack.device"
+    const val PACKAGE = "com.nstudio.pack.device"
+    const val LEGACY_PACKAGE = "com.iconformatter.pack.device"
     const val LAUNCHER_PKG = "com.nothing.launcher"
     private const val SELECTOR = "nothing_icon_pack"
     private const val TEMPORARY_PACK = "THEMED_ICONS_NOTHING"
@@ -59,6 +61,10 @@ object DevicePack {
     private const val PREFS = "device_pack"
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val REQ_SHIZUKU = 4713
+    private const val BASE = "iconpack_base.apk"
+    private const val NIGHT_BASE = "iconpack_base_night.apk"
+    /** assets/pack.json: the look ("light" or "dark") the day slots of the installed pack show. */
+    private const val DAY_LOOK = "dayLook"
 
     // ---------------------------------------------------------------- Shizuku
 
@@ -117,32 +123,49 @@ object DevicePack {
 
     /**
      * Fills the base APK with the pack in [packDir] (output of build_icon_pack:
-     * PNGs in res/drawable-nodpi, res/xml/appfilter.xml, res/xml/drawable.xml,
+     * PNGs in res/drawable-{mdpi..xxxhdpi} (same names), res/xml/appfilter.xml, res/xml/drawable.xml,
      * mapping.json). Returns the signed APK and the number of icons.
      */
     class Built(val apk: File, val count: Int, val versionName: String)
 
-    fun build(context: Context, packDir: String, name: String, accent: String, extra: Map<String, Any?> = emptyMap()): Built {
+    /// Drops the `<dynamic-clock>` lines of appfilter.xml: the layer-list they
+    /// name is not packed, so the clock app keeps its static 10:10 `<item>`.
+    private fun withoutDynamicClock(xml: String): String = xml.replace(Regex("<dynamic-clock[^>]*/>\\s*"), "")
+
+    fun build(context: Context, packDir: String, name: String, accent: String, extra: Map<String, Any?> = emptyMap(), lightDark: Boolean = false): Built {
         val (vCode, vName) = nextVersion(context)
         val dir = File(packDir)
-        val pngs = File(dir, "res/drawable-nodpi").listFiles { f -> f.name.endsWith(".png") }?.sortedBy { it.name } ?: emptyList()
+        // one name per icon: the xxxhdpi folder lists them, every density has the same set
+        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        // the clock's hand layers and layer-list are not packed (no XML drawable
+        // slot in the base APK): only its static 10:10 icon goes in, see withoutDynamicClock
+        val pngs = File(dir, "res/drawable-xxxhdpi").listFiles { f -> f.name.endsWith(".png") && (!f.name.startsWith("ic_clock_") || f.name == "ic_clock_static.png") }?.sortedBy { it.name } ?: emptyList()
         val work = File(context.cacheDir, "devicepack").apply { deleteRecursively(); mkdirs() }
         val base = File(work, "base.apk")
-        val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/iconpack_base.apk")
+        val loader = FlutterInjector.instance().flutterLoader()
+        // the night base is bundled once tool/make_base_apk.py --night has made it; until then a one-look pack
+        val nightKey = loader.getLookupKeyForAsset("assets/$NIGHT_BASE")
+        val useNight = lightDark && assetExists(context, nightKey)
+        val key = if (useNight) nightKey else loader.getLookupKeyForAsset("assets/$BASE")
         context.assets.open(key).use { inp -> base.outputStream().use { inp.copyTo(it) } }
 
         ZipFile(base).use { zip ->
-            val slotEntries = zip.entries().asSequence().map { it.name }
-                .filter { it.startsWith("res/") && it.substringAfterLast('/').startsWith("slot_") && it.endsWith(".png") }
-                .associateBy { it.substringAfterLast('/').removeSuffix(".png") }
+            // slot name -> (density -> zip entry), e.g. res/drawable-xhdpi-v4/slot_0000.png
+            // the day folders (drawable-<density>-v4) or the night folders (drawable-night-<density>-v8)
+            fun densityEntries(night: Boolean = false, pred: (String) -> Boolean): Map<String, Map<String, String>> = zip.entries().asSequence().map { it.name }
+                .filter { it.startsWith("res/drawable") && it.split('/')[1].contains("-night-") == night && pred(it.substringAfterLast('/').removeSuffix(".png")) && it.endsWith(".png") }
+                .groupBy { it.substringAfterLast('/').removeSuffix(".png") }
+                .mapValues { (_, es) -> es.mapNotNull { e -> e.split('/')[1].split('-').firstOrNull { it in densities }?.let { d -> d to e } }.toMap() }
+            val slotEntries = densityEntries { it.startsWith("slot_") }
+            // night slots (base with light and dark icons): the same names in the night folders
+            val nightSlots = densityEntries(night = true) { it.startsWith("slot_") }
             // dynamic calendar icons (<calendar prefix>): drawables named
             // prefix + day go into the calNN_1..calNN_31 slots of the base APK,
             // the prefix becomes calNN_ (the launcher picks today's day)
             val calRegex = Regex("^(calendar_.+_)([0-9]{1,2})$")
             val (calPngs, plainPngs) = pngs.partition { calRegex.matches(it.name.removeSuffix(".png")) }
-            val calEntries = zip.entries().asSequence().map { it.name }
-                .filter { it.startsWith("res/") && it.substringAfterLast('/').startsWith("cal") && it.endsWith(".png") }
-                .associateBy { it.substringAfterLast('/').removeSuffix(".png") }
+            val calEntries = densityEntries { it.startsWith("cal") }
+            val nightCalEntries = densityEntries(night = true) { it.startsWith("cal") }
             check(plainPngs.size <= slotEntries.size) {
                 AppText.get(context, R.string.err_pack_too_big, plainPngs.size, slotEntries.size)
             }
@@ -152,7 +175,18 @@ object DevicePack {
             plainPngs.forEachIndexed { i, f ->
                 val slot = "slot_%04d".format(i)
                 rename[f.name.removeSuffix(".png")] = slot
-                fileFor[slotEntries[slot] ?: error("slot $slot mancante")] = f
+                val byDensity = slotEntries[slot] ?: error("slot $slot mancante")
+                for (d in densities) {
+                    val entry = byDensity[d] ?: error("slot $slot: density $d missing in the base APK (rebuild assets/iconpack_base.apk)")
+                    fileFor[entry] = File(dir, "res/drawable-$d/${f.name}")
+                }
+                // the dark-plate PNG in the night slot; the day PNG when the icon has none
+                val nightByDensity = nightSlots[slot] ?: return@forEachIndexed
+                for (d in densities) {
+                    val entry = nightByDensity[d] ?: continue
+                    val night = File(dir, "res/drawable-night-$d/${f.name}")
+                    fileFor[entry] = if (night.exists()) night else File(dir, "res/drawable-$d/${f.name}")
+                }
             }
             val groups = LinkedHashMap<String, String>()
             for (f in calPngs) {
@@ -162,14 +196,23 @@ object DevicePack {
                 val group = groups.getOrPut(prefix) { "cal%02d_".format(groups.size) }
                 val slot = "$group$day"
                 // base APK without calendar slots, or too many calendars: skip
-                val entry = calEntries[slot] ?: continue
+                val byDensity = calEntries[slot] ?: continue
                 rename[prefix] = group
                 rename[f.name.removeSuffix(".png")] = slot
-                fileFor[entry] = f
+                for (d in densities) {
+                    val entry = byDensity[d] ?: error("calendar slot $slot: density $d missing in the base APK (rebuild assets/iconpack_base.apk)")
+                    fileFor[entry] = File(dir, "res/drawable-$d/${f.name}")
+                }
+                val nightCalByDensity = nightCalEntries[slot] ?: continue
+                for (d in densities) {
+                    val entry = nightCalByDensity[d] ?: continue
+                    val night = File(dir, "res/drawable-night-$d/${f.name}")
+                    fileFor[entry] = if (night.exists()) night else File(dir, "res/drawable-$d/${f.name}")
+                }
             }
-            val appfilter = File(dir, "res/xml/appfilter.xml").takeIf { it.exists() }?.let { compileXml(it.readText(), rename) }
+            val appfilter = File(dir, "res/xml/appfilter.xml").takeIf { it.exists() }?.let { compileXml(withoutDynamicClock(it.readText()), rename) }
             val drawableXml = File(dir, "res/xml/drawable.xml").takeIf { it.exists() }?.let { compileXml(it.readText(), rename) }
-            val appfilterText = File(dir, "res/xml/appfilter.xml").takeIf { it.exists() }?.readText()?.let { renameText(it, rename) }
+            val appfilterText = File(dir, "res/xml/appfilter.xml").takeIf { it.exists() }?.readText()?.let { renameText(withoutDynamicClock(it), rename) }
             val mapping = File(dir, "mapping.json").takeIf { it.exists() }?.readText()?.let { txt ->
                 val arr = JSONArray(txt)
                 for (k in 0 until arr.length()) {
@@ -179,7 +222,11 @@ object DevicePack {
                 }
                 arr.toString()
             } ?: "[]"
-            val meta = JSONObject().put("name", name).put("accent", accent).apply { extra.forEach { (k, v) -> put(k, v) } }.toString()
+            val meta = JSONObject().put("name", name).put("accent", accent).apply {
+                extra.forEach { (k, v) -> put(k, v) }
+                // the day slots show the light look; "Follow the phone theme" swaps them (refreshTheme)
+                if (useNight) put(DAY_LOOK, "light")
+            }.toString()
 
             val unsigned = File(work, "unsigned.apk")
             ZipOutputStream(unsigned.outputStream().buffered()).use { out ->
@@ -213,7 +260,7 @@ object DevicePack {
                 if (appfilterText != null) put("assets/appfilter.xml", appfilterText.toByteArray(), true)
                 put("assets/pack.json", meta.toByteArray(), true)
             }
-            val signed = File(work, "IconFormatterPack.apk")
+            val signed = File(work, "NStudioPack.apk")
             sign(unsigned, signed)
             unsigned.delete()
             base.delete()
@@ -367,8 +414,32 @@ object DevicePack {
      */
     fun uninstallShizuku(context: Context) {
         installedVersionCode(context)?.let { rememberVersion(context, it) }
+        if (!canShell()) {
+            // no Shizuku: with REQUEST_DELETE_PACKAGES the system asks the user to confirm the uninstall
+            context.startActivity(
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:$PACKAGE"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        }
         val (code, out) = shell("pm uninstall $PACKAGE")
         check(code == 0 && out.contains("Success")) { "pm uninstall: $out" }
+    }
+
+    /**
+     * True when the installed pack is signed with a key other than the current
+     * pack key. The key lives in the Keystore: clearing the app data or
+     * reinstalling N-Studio makes a new one, and Android then refuses the update.
+     */
+    fun signerMismatch(context: Context): Boolean {
+        @Suppress("DEPRECATION")
+        val sigs = try {
+            context.packageManager.getPackageInfo(PACKAGE, PackageManager.GET_SIGNATURES).signatures
+        } catch (_: PackageManager.NameNotFoundException) {
+            return false
+        } ?: return false
+        val current = java.security.MessageDigest.getInstance("SHA-256").digest(signingKey().second.encoded)
+        return sigs.none { java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).contentEquals(current) }
     }
 
     fun versionName(code: Int): String = "${1 + (code - 1) / 10}.${(code - 1) % 10}"
@@ -487,7 +558,7 @@ object DevicePack {
                     .setKeySize(2048)
                     .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_SHA512)
                     .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
-                    .setCertificateSubject(javax.security.auth.x500.X500Principal("CN=Icon Formatter Pack"))
+                    .setCertificateSubject(javax.security.auth.x500.X500Principal("CN=N-Studio Pack"))
                     .setCertificateNotAfter(java.util.Date(System.currentTimeMillis() + 30L * 365 * 24 * 3600 * 1000))
                     .build(),
             )
@@ -702,7 +773,7 @@ object DevicePack {
                         out.closeEntry()
                     }
                 }
-                val signed = File(work, "IconFormatterPack.apk")
+                val signed = File(work, "NStudioPack.apk")
                 sign(unsigned, signed)
                 unsigned.delete()
                 installShizuku(context, signed)
@@ -713,6 +784,91 @@ object DevicePack {
         } catch (e: Exception) {
             return mapOf("state" to "error", "message" to (e.message ?: e.toString()))
         }
+    }
+
+    /**
+     * "Follow the phone theme" (only for a pack with light and dark icons, and
+     * only when the launcher ignores night resources): the installed pack swaps
+     * its day and night slots so the day slots show the look of [dark].
+     * Returns state: current, updated, no_night, no_shizuku, not_installed, error.
+     */
+    fun refreshTheme(context: Context, dark: Boolean): Map<String, Any?> {
+        val src = installedSource(context) ?: return mapOf("state" to "not_installed")
+        val want = if (dark) "dark" else "light"
+        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+        try {
+            ZipFile(src).use { zip ->
+                val names = zip.entries().asSequence().map { it.name }.toList()
+                if (names.none { it.contains("/drawable-night-") && it.endsWith("/slot_0000.png") }) return mapOf("state" to "no_night")
+                val pack = zip.getEntry("assets/pack.json")?.let { e -> JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8)) } ?: JSONObject()
+                if (pack.optString(DAY_LOOK, "light") == want) return mapOf("state" to "current", "look" to want)
+                if (!canShell()) return mapOf("state" to "no_shizuku")
+                // "res/drawable-<qualifiers>/slot_NNNN.png" -> "<density>/slot_NNNN.png", day and night folders apart
+                val day = HashMap<String, String>()
+                val night = HashMap<String, String>()
+                for (n in names) {
+                    val folder = n.split('/').getOrNull(1) ?: continue
+                    val file = n.substringAfterLast('/')
+                    if (!file.startsWith("slot_") && !file.startsWith("cal")) continue
+                    val d = folder.split('-').firstOrNull { it in densities } ?: continue
+                    if (folder.contains("-night-")) night["$d/$file"] = n else day["$d/$file"] = n
+                }
+                // day slot and night slot swap bytes: the day folders now show the other look
+                val replace = HashMap<String, ByteArray>()
+                for ((slot, nightName) in night) {
+                    val dayName = day[slot] ?: continue
+                    val dayBytes = zip.getInputStream(zip.getEntry(dayName)).use { it.readBytes() }
+                    val nightBytes = zip.getInputStream(zip.getEntry(nightName)).use { it.readBytes() }
+                    replace[dayName] = nightBytes
+                    replace[nightName] = dayBytes
+                }
+                pack.put(DAY_LOOK, want)
+                replace["assets/pack.json"] = pack.toString().toByteArray()
+                val (vCode, vName) = nextVersion(context)
+                repack(context, zip, replace, vCode, vName)
+                return mapOf("state" to "updated", "look" to want)
+            }
+        } catch (e: Exception) {
+            return mapOf("state" to "error", "message" to (e.message ?: e.toString()))
+        }
+    }
+
+    /** True when the app bundles [key] (the night base exists). */
+    private fun assetExists(context: Context, key: String): Boolean = try {
+        context.assets.open(key).close()
+        true
+    } catch (_: java.io.IOException) {
+        false
+    }
+
+    /** Writes the installed pack again with [replace] (entry name -> new bytes) and installs it. */
+    private fun repack(context: Context, zip: ZipFile, replace: Map<String, ByteArray>, vCode: Int, vName: String) {
+        val work = File(context.cacheDir, "devicepack").apply { deleteRecursively(); mkdirs() }
+        val unsigned = File(work, "unsigned.apk")
+        ZipOutputStream(unsigned.outputStream().buffered()).use { out ->
+            for (e in zip.entries()) {
+                val n = e.name
+                if (n.startsWith("META-INF/") && (n.endsWith(".SF") || n.endsWith(".RSA") || n.endsWith(".EC") || n.endsWith("MANIFEST.MF"))) continue
+                val raw = zip.getInputStream(e).use { it.readBytes() }
+                val bytes = replace[n] ?: if (n == "AndroidManifest.xml") patchManifest(raw, vCode, vName) else raw
+                val ze = ZipEntry(n)
+                if (e.method == ZipEntry.STORED) {
+                    ze.method = ZipEntry.STORED
+                    ze.size = bytes.size.toLong()
+                    ze.compressedSize = bytes.size.toLong()
+                    ze.crc = CRC32().apply { update(bytes) }.value
+                }
+                out.putNextEntry(ze)
+                out.write(bytes)
+                out.closeEntry()
+            }
+        }
+        val signed = File(work, "NStudioPack.apk")
+        sign(unsigned, signed)
+        unsigned.delete()
+        installShizuku(context, signed)
+        signed.delete()
+        if (currentSelector() == PACKAGE) reselect(context)
     }
 
     /** The launcher reads the pack again: picker behind, then the selector off and on. */
@@ -746,6 +902,7 @@ object DevicePack {
 
     /** Installs [apk] through Shizuku (`pm install`, no confirmation). */
     fun installShizuku(context: Context, apk: File): String {
+        if (signerMismatch(context)) throw IllegalStateException("SIGNATURE_MISMATCH")
         val before = installedVersion(context)
         val (code, out) = apk.inputStream().use { shell("pm install -r -S ${apk.length()}", it) }
         // installed pack signed with another phone's key: Android refuses the
@@ -766,8 +923,10 @@ object DevicePack {
     }
 
     /** Installs [apk] with the system installer (user confirms). */
-    fun installSession(activity: Activity, apk: File) {
-        val pi = activity.packageManager.packageInstaller
+    fun installSession(context: Context, apk: File) {
+        // the system would refuse the update without a word: say so before it starts
+        if (signerMismatch(context)) throw IllegalStateException("SIGNATURE_MISMATCH")
+        val pi = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(PACKAGE)
         val id = pi.createSession(params)
@@ -776,9 +935,9 @@ object DevicePack {
                 apk.inputStream().use { it.copyTo(out) }
                 s.fsync(out)
             }
-            val intent = Intent(activity, InstallResultReceiver::class.java)
+            val intent = Intent(context, InstallResultReceiver::class.java)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            s.commit(PendingIntent.getBroadcast(activity, id, intent, flags).intentSender)
+            s.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
         }
     }
 
@@ -804,7 +963,7 @@ object DevicePack {
         val launcher = launcherInstalled(activity)
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = currentSelector()
-        if (previous != PACKAGE && previous != TEMPORARY_PACK) {
+        if (previous != PACKAGE && previous != LEGACY_PACKAGE && previous != TEMPORARY_PACK) {
             prefs.edit().putString("previous", previous ?: "").apply()
         }
         var prepared = false
@@ -830,6 +989,7 @@ object DevicePack {
         val (c2, o2) = shell("settings put system $SELECTOR $PACKAGE")
         check(c2 == 0) { "settings put: $o2" }
         val now = currentSelector()
+        if (now == PACKAGE) migrateLegacyPack(activity)
         return mapOf(
             "launcher" to launcher,
             "prepared" to prepared,
@@ -837,6 +997,19 @@ object DevicePack {
             "previous" to previous,
             "verified" to (now == PACKAGE),
         )
+    }
+
+    /** Uninstalls the legacy `com.iconformatter.pack.device` package once the new `com.nstudio.pack.device` is active. */
+    private fun migrateLegacyPack(context: Context) {
+        val hasLegacy = try {
+            context.packageManager.getPackageInfo(LEGACY_PACKAGE, 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (hasLegacy && canShell()) {
+            shell("pm uninstall $LEGACY_PACKAGE")
+        }
     }
 
     /** Puts back the selector value found before the first apply. */
@@ -875,6 +1048,13 @@ class InstallResultReceiver : BroadcastReceiver() {
                     android.widget.Toast.makeText(
                         context,
                         AppText.get(context, R.string.msg_version_retry),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    // refused or failed: say it, the install card would otherwise stay silent
+                    android.widget.Toast.makeText(
+                        context,
+                        AppText.get(context, R.string.err_install_refused, msg.ifEmpty { "status ${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)}" }),
                         android.widget.Toast.LENGTH_LONG,
                     ).show()
                 }

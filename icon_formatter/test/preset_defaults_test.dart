@@ -24,9 +24,16 @@ const _dummy = TranslucentSettings(
 
 void main() {
   group('built-in looks', () {
-    test('exactly four built-ins: squircle and circle, colour and mono', () {
+    test('four colour and mono looks, then the two Nothing looks', () {
       final list = builtInPresets(_dummy);
-      expect(list.map((p) => p.id), ['sqColour', 'sqMono', 'ciColour', 'ciMono']);
+      expect(list.map((p) => p.id), [
+        'sqColour',
+        'sqMono',
+        'ciColour',
+        'ciMono',
+        'nothingSq',
+        'nothingCi',
+      ]);
       expect(list.every((p) => p.builtIn && p.lucent != null), isTrue);
 
       final shapes = {for (final p in list) p.id: p.lucent!.shape};
@@ -36,16 +43,33 @@ void main() {
       expect(shapes['ciMono'], LucentShape.circle);
 
       final mono = {for (final p in list) p.id: p.lucent!.monochrome};
-      expect(mono, {'sqColour': false, 'sqMono': true, 'ciColour': false, 'ciMono': true});
+      expect(mono, {
+        'sqColour': false,
+        'sqMono': true,
+        'ciColour': false,
+        'ciMono': true,
+        'nothingSq': false,
+        'nothingCi': false,
+      });
     });
 
-    test('every built-in is a transparent dark plate at the widget alpha', () {
-      for (final p in builtInPresets(_dummy)) {
-        expect(p.lucent!.dark, isTrue, reason: p.id);
-        expect(p.lucent!.backdropAlphaDark, closeTo(0x66 / 255, 1e-9), reason: p.id);
-        expect(p.lucent!.rim, 0, reason: p.id);
-      }
-    });
+    test(
+      'every colour look is a transparent dark plate at the widget alpha',
+      () {
+        // the Nothing looks use solid plates: see the Nothing group in shape_studio_test.dart
+        for (final p in builtInPresets(
+          _dummy,
+        ).where((p) => !(p.lucent!.nothingTone))) {
+          expect(p.lucent!.dark, isTrue, reason: p.id);
+          expect(
+            p.lucent!.backdropAlphaDark,
+            closeTo(0x66 / 255, 1e-9),
+            reason: p.id,
+          );
+          expect(p.lucent!.rim, 0, reason: p.id);
+        }
+      },
+    );
 
     test('default active look is the squircle colour preset', () {
       expect(kDefaultPresetId, 'sqColour');
@@ -56,7 +80,10 @@ void main() {
   group('json and migration', () {
     test('a Lucent preset survives a JSON round trip', () {
       final src = builtInPresets(_dummy)[1];
-      final back = StylePreset.fromJson((jsonDecode(jsonEncode(src.toJson())) as Map).cast(), _dummy);
+      final back = StylePreset.fromJson(
+        (jsonDecode(jsonEncode(src.toJson())) as Map).cast(),
+        _dummy,
+      );
       expect(back.id, 'sqMono');
       expect(back.lucent!.shape, LucentShape.squircle);
       expect(back.lucent!.monochrome, isTrue);
@@ -65,13 +92,23 @@ void main() {
 
     test('a procedural user preset keeps no Lucent look', () {
       final user = StylePreset(id: 'u1', name: 'Mine', params: _dummy);
-      final back = StylePreset.fromJson((jsonDecode(jsonEncode(user.toJson())) as Map).cast(), _dummy);
+      final back = StylePreset.fromJson(
+        (jsonDecode(jsonEncode(user.toJson())) as Map).cast(),
+        _dummy,
+      );
       expect(back.lucent, isNull);
     });
 
     test('old built-in ids fall back to the default look', () {
       final known = builtInPresets(_dummy).map((p) => p.id);
-      for (final old in ['nothing', 'liquid', 'minimal', 'darkflat', 'custom', null]) {
+      for (final old in [
+        'nothing',
+        'liquid',
+        'minimal',
+        'darkflat',
+        'custom',
+        null,
+      ]) {
         expect(migratePresetId(old, known), kDefaultPresetId, reason: '$old');
       }
     });
@@ -83,7 +120,8 @@ void main() {
     });
 
     test('older LucentConfig saves load into a preset', () {
-      final l = LucentConfig()..load({'shape': 'circle', 'monochrome': true, 'backdropAlpha': 0.5});
+      final l = LucentConfig()
+        ..load({'shape': 'circle', 'monochrome': true, 'backdropAlpha': 0.5});
       expect(l.shape, LucentShape.circle);
       expect(l.monochrome, isTrue);
       expect(l.backdropAlphaDark, closeTo(0.5, 1e-9));

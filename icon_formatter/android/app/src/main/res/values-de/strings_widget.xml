@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widgets des Startbildschirms (Widget Studio) -->
+<resources>
+    <string name="widget_status_label">Pack-Status</string>
+    <string name="widget_status_desc">Apps mit Symbol, zu prüfende Änderungen und letzte Prüfung des N-Studio-Packs</string>
+    <string name="widget_status_title">N-Studio-Pack</string>
+    <string name="widget_status_count">%1$d von %2$d Apps mit Symbol</string>
+    <string name="widget_status_pending">%1$d zu prüfen</string>
+    <string name="widget_status_no_changes">Keine Änderungen zu prüfen</string>
+    <string name="widget_status_last">Geprüft %1$s</string>
+    <string name="widget_status_never">Noch nicht geprüft</string>
+    <string name="widget_status_refresh">Aktualisieren</string>
+    <string name="widget_quick_label">Schnellzugriff</string>
+    <string name="widget_quick_desc">Bis zu sechs Apps mit den Symbolen des Packs. Zum Öffnen antippen</string>
+    <string name="widget_quick_title">Schnellzugriff</string>
+    <string name="widget_quick_empty">Wähle bis zu 6 Apps in N-Studio</string>
+</resources>

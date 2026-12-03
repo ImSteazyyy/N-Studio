@@ -11,6 +11,7 @@
 //! a temp file that is renamed into place. Any unreadable or inconsistent entry
 //! is a miss.
 use crate::ai::AiOptions;
+use crate::maskedit;
 use crate::segment::{SegmentMode, SegmentOptions, SegmentResult};
 use image::{ExtendedColorType, ImageEncoder, RgbaImage};
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Bump when an isolation algorithm changes its output: old entries then miss.
-pub const CACHE_VERSION: u32 = 1;
+/// 2: edge colour decontamination is applied before storing.
+/// 3: decontamination reaches 8 steps (was 3), so soft edges change.
+/// 4: pixel-art exact cut-out, no edge un-mixing on cut-out input, outline kept on dark plates.
+/// Bumped whenever the isolation or the render rules change: an entry made by an older build
+/// holds the old glyph (a tile body inside the holes, the source bevel at the corners).
+pub const CACHE_VERSION: u32 = 17;
+
+/// Bump with any render or isolation rule change that `CACHE_VERSION` does not already cover
+/// (write the reason next to the bump). It is a second switch in the key: every key changes
+/// when it moves, and hand edits saved under an earlier value are still found, because
+/// `batch::isolate_cached` tries the earlier (version, pipeline) pairs. 0 keeps the keys of
+/// `CACHE_VERSION` alone, so entries made before this constant existed stay valid.
+pub const PIPELINE_VERSION: u32 = 0;
+
+/// Default size budget of the cut-out cache, in bytes (see `prune`).
+pub const DEFAULT_MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// Default number of cut-outs kept in the cache (see `prune_with`).
+pub const DEFAULT_MAX_ENTRIES: usize = 5000;
 
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
@@ -80,8 +98,21 @@ pub struct Key<'a> {
 
 /// Cache key: 16 hex digits.
 pub fn key(k: &Key) -> String {
+    key_for_version(k, CACHE_VERSION)
+}
+/// The key of `k` as an earlier `version` computed it: manual edits saved under an
+/// older `CACHE_VERSION` stay reachable (see `batch::isolate_cached`).
+pub fn key_for_version(k: &Key, version: u32) -> String {
+    key_for_pipeline(k, version, PIPELINE_VERSION)
+}
+/// The key under an explicit (cache `version`, `pipeline`) pair. A zero pipeline adds no bytes.
+pub fn key_for_pipeline(k: &Key, version: u32, pipeline: u32) -> String {
     let s = k.segment;
-    let mut h = fnv1a(FNV_OFFSET, &CACHE_VERSION.to_le_bytes());
+    let mut h = fnv1a(FNV_OFFSET, &version.to_le_bytes());
+    if pipeline != 0 {
+        h = fnv1a(h, b"pipeline");
+        h = fnv1a(h, &pipeline.to_le_bytes());
+    }
     h = fnv1a(h, &k.image.to_le_bytes());
     let mode: u8 = match s.mode {
         SegmentMode::Auto => 0,
@@ -115,9 +146,20 @@ struct Meta {
     ambiguous: bool,
     method: String,
     notes: Vec<String>,
+    #[serde(default)]
+    ratio_lock: Option<crate::ratio_lock::OriginalRatioLock>,
+}
+
+/// Marks the entry as used now, so `prune` evicts the least recently used one.
+/// Best effort: an entry that cannot be touched keeps its old time.
+fn touch(dir: &Path, key: &str) {
+    if let Ok(f) = fs::OpenOptions::new().write(true).open(dir.join(format!("{key}.png"))) {
+        let _ = f.set_modified(SystemTime::now());
+    }
 }
 
 /// Returns the stored isolation for `key`, or None on a miss or a bad entry.
+/// A hit refreshes the entry's time (see `prune`).
 pub fn load(dir: &Path, key: &str) -> Option<SegmentResult> {
     let meta: Meta = serde_json::from_slice(&fs::read(dir.join(format!("{key}.json"))).ok()?).ok()?;
     if meta.v != CACHE_VERSION {
@@ -137,6 +179,7 @@ pub fn load(dir: &Path, key: &str) -> Option<SegmentResult> {
     if !consistent {
         return None;
     }
+    touch(dir, key);
     Some(SegmentResult {
         glyph,
         bbox: meta.bbox,
@@ -145,6 +188,7 @@ pub fn load(dir: &Path, key: &str) -> Option<SegmentResult> {
         ambiguous: meta.ambiguous,
         method: meta.method,
         notes: meta.notes,
+        ratio_lock: meta.ratio_lock,
     })
 }
 
@@ -186,6 +230,7 @@ pub fn store(dir: &Path, key: &str, r: &SegmentResult) -> io::Result<()> {
         ambiguous: r.ambiguous,
         method: r.method.clone(),
         notes: r.notes.clone(),
+        ratio_lock: r.ratio_lock,
     };
     let json = serde_json::to_vec(&meta).map_err(io::Error::other)?;
     // glyph first: `load` needs both files, so a half-written pair is a miss
@@ -193,11 +238,65 @@ pub fn store(dir: &Path, key: &str, r: &SegmentResult) -> io::Result<()> {
     write_atomic(&dir.join(format!("{key}.json")), &json)
 }
 
+/// Saved manual edit of a cut-out: the mask (one alpha byte per glyph pixel,
+/// glyph size) and the feather setting. Stored beside the cache entry of `key`.
+pub struct EditFile {
+    pub w: u32,
+    pub h: u32,
+    pub alpha: Vec<u8>,
+    pub feather: f32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct EditMeta {
+    v: u32,
+    feather: f32,
+}
+
+/// Returns the saved edit of `key`, or None when there is none or it is unreadable.
+pub fn load_edit(dir: &Path, key: &str) -> Option<EditFile> {
+    let (w, h, alpha) = maskedit::mask_from_png(&fs::read(dir.join(format!("{key}.edit.png"))).ok()?)?;
+    let feather = serde_json::from_slice::<EditMeta>(&fs::read(dir.join(format!("{key}.edit.json"))).ok()?)
+        .ok()
+        // any version: a manual edit is user work and is never discarded by a cache bump
+        .filter(|m| m.feather.is_finite())
+        .map_or(0.0, |m| m.feather.clamp(0.0, 1.0));
+    Some(EditFile { w, h, alpha, feather })
+}
+
+/// Stores the manual edit of `key` (replaces an earlier one).
+pub fn store_edit(dir: &Path, key: &str, e: &EditFile) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let png = maskedit::mask_png(&e.alpha, e.w, e.h).map_err(io::Error::other)?;
+    let json = serde_json::to_vec(&EditMeta { v: CACHE_VERSION, feather: e.feather }).map_err(io::Error::other)?;
+    write_atomic(&dir.join(format!("{key}.edit.png")), &png)?;
+    write_atomic(&dir.join(format!("{key}.edit.json")), &json)
+}
+
+/// Removes the manual edit of `key`, so the automatic cut-out shows again.
+pub fn clear_edit(dir: &Path, key: &str) -> io::Result<()> {
+    for name in [format!("{key}.edit.png"), format!("{key}.edit.json")] {
+        match fs::remove_file(dir.join(name)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+/// True when a saved manual edit exists for `key`.
+pub fn has_edit(dir: &Path, key: &str) -> bool {
+    dir.join(format!("{key}.edit.png")).is_file()
+}
+
 /// One cache key in the folder: its files, total bytes and newest mtime.
 struct Group {
     bytes: u64,
     mtime: SystemTime,
     files: Vec<PathBuf>,
+    /// A saved hand edit lives under this key: never evicted.
+    pinned: bool,
 }
 
 /// Cache files of `dir` grouped by key. Only names that start with a 16-digit
@@ -216,13 +315,15 @@ fn groups(dir: &Path) -> Vec<Group> {
             continue;
         }
         let mtime = md.modified().unwrap_or(UNIX_EPOCH);
+        let edit = rest.starts_with("edit.");
         match by_key.iter_mut().find(|(k, _)| k == key) {
             Some((_, g)) => {
                 g.bytes += md.len();
                 g.mtime = g.mtime.max(mtime);
                 g.files.push(e.path());
+                g.pinned |= edit;
             }
-            None => by_key.push((key.to_string(), Group { bytes: md.len(), mtime, files: vec![e.path()] })),
+            None => by_key.push((key.to_string(), Group { bytes: md.len(), mtime, files: vec![e.path()], pinned: edit })),
         }
     }
     by_key.into_iter().map(|(_, g)| g).collect()
@@ -243,22 +344,32 @@ pub fn clear(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Deletes the oldest entries (by last store time) until the cache holds at
-/// most `max_bytes`. Returns the remaining size. Loads do not refresh times,
-/// so this is first-in-first-out rather than least recently used.
+/// Deletes the least recently used entries (by last store or hit, see `load`) until the
+/// cache holds at most `max_bytes` and `DEFAULT_MAX_ENTRIES` keys. Returns the remaining size.
 pub fn prune(dir: &Path, max_bytes: u64) -> io::Result<u64> {
+    prune_with(dir, max_bytes, DEFAULT_MAX_ENTRIES)
+}
+
+/// `prune` with an explicit entry cap. Entries with a saved hand edit are never deleted, so
+/// the caps can stay unmet when only pinned entries are left.
+pub fn prune_with(dir: &Path, max_bytes: u64, max_entries: usize) -> io::Result<u64> {
     let mut gs = groups(dir);
     let mut total: u64 = gs.iter().map(|g| g.bytes).sum();
+    let mut count = gs.len();
     gs.sort_by_key(|g| g.mtime);
     for g in gs {
-        if total <= max_bytes {
+        if total <= max_bytes && count <= max_entries {
             break;
+        }
+        if g.pinned {
+            continue;
         }
         // a file in use (a worker reading it) is skipped, not fatal
         for p in &g.files {
             let _ = fs::remove_file(p);
         }
         total -= g.bytes;
+        count -= 1;
     }
     Ok(total)
 }
@@ -393,6 +504,75 @@ mod tests {
         clear(dir.path()).unwrap();
         assert_eq!(size(dir.path()), 0);
         assert!(dir.path().join("notes.txt").exists());
+    }
+
+    #[test]
+    fn prune_evicts_least_recently_used_not_first_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = isolate(&sample(10), &SegmentOptions::default());
+        let keys = ["0000000000000001", "0000000000000002", "0000000000000003"];
+        for k in keys {
+            store(dir.path(), k, &r).unwrap();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        // a hit on the oldest entry makes it the most recent one
+        assert!(load(dir.path(), keys[0]).is_some());
+        std::thread::sleep(Duration::from_millis(30));
+        let total = size(dir.path());
+        prune(dir.path(), total - 1).unwrap();
+        assert!(load(dir.path(), keys[0]).is_some(), "hit entry kept");
+        assert!(load(dir.path(), keys[1]).is_none(), "least recently used evicted");
+        assert!(load(dir.path(), keys[2]).is_some());
+    }
+
+    #[test]
+    fn hand_edits_survive_prune_and_the_entry_cap_evicts_the_oldest() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = isolate(&sample(10), &SegmentOptions::default());
+        let keys = ["0000000000000011", "0000000000000012", "0000000000000013", "0000000000000014"];
+        for k in keys {
+            store(dir.path(), k, &r).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // the oldest entry holds a hand edit: it must stay through any budget
+        let (w, h) = (r.glyph.width(), r.glyph.height());
+        let e = EditFile { w, h, alpha: vec![255; (w * h) as usize], feather: 0.0 };
+        store_edit(dir.path(), keys[0], &e).unwrap();
+        prune(dir.path(), 0).unwrap();
+        assert!(load_edit(dir.path(), keys[0]).is_some(), "edit kept");
+        assert!(load(dir.path(), keys[0]).is_some(), "entry of an edit kept");
+        assert!(keys[1..].iter().all(|k| load(dir.path(), k).is_none()), "others evicted");
+        // count cap of 2 counts the pinned edit too: the edit and the newest entry remain
+        for k in ["0000000000000021", "0000000000000022", "0000000000000023", "0000000000000024"] {
+            store(dir.path(), k, &r).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        prune_with(dir.path(), u64::MAX, 2).unwrap();
+        assert_eq!(groups(dir.path()).len(), 2, "pinned edit and the newest entry");
+        assert!(load(dir.path(), "0000000000000024").is_some());
+        assert!(load(dir.path(), "0000000000000023").is_none());
+        assert!(load_edit(dir.path(), keys[0]).is_some());
+    }
+
+    #[test]
+    fn pipeline_version_changes_keys_only_when_nonzero() {
+        let a = sample(10);
+        let seg = SegmentOptions::default();
+        let k = Key { image: image_hash(&a), segment: &seg, ai: None };
+        let base = key_for_pipeline(&k, CACHE_VERSION, 0);
+        assert_eq!(base, key(&k), "pipeline 0 keeps the cache keys");
+        assert_ne!(base, key_for_pipeline(&k, CACHE_VERSION, 1), "a pipeline bump changes every key");
+    }
+
+    #[test]
+    fn compact_entry_round_trip_is_pixel_exact_and_cropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = isolate(&sample(10), &SegmentOptions::default());
+        store(dir.path(), "0123456789abcdef", &r).unwrap();
+        let l = load(dir.path(), "0123456789abcdef").unwrap();
+        assert_eq!(l.glyph.dimensions(), r.glyph.dimensions());
+        assert_eq!(l.glyph.as_raw(), r.glyph.as_raw());
+        assert_eq!(l.glyph.width(), l.bbox.2 - l.bbox.0, "stored glyph is cropped to its bbox");
     }
 
     /// Hit against miss on the sample icons. Run with:

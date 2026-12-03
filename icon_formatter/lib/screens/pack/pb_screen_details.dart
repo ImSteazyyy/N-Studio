@@ -7,6 +7,25 @@ extension _PbScreenDetails on _PackBuilderScreenState {
     // the calendar day shown in the Before/After pair (null: the row's icon)
     final dayPick = ValueNotifier<PbIcon?>(null);
     final optionsOpen = ValueNotifier<bool>(false);
+    final Future<List<Uint8List?>>? rawOriginalFuture =
+        Platform.isAndroid &&
+                r.original.id.startsWith('app:') &&
+                r.original.package.isNotEmpty
+            ? PlatformService.getIcons(
+                [
+                  InstalledApp(
+                    label: r.original.label,
+                    package: r.original.package,
+                    activity: r.original.activity,
+                    isSystem: r.original.isSystem,
+                    isAdaptive: false,
+                    hasMonochrome: false,
+                  ),
+                ],
+                size: 192,
+                glyphOnly: false,
+              )
+            : null;
     await showAppDialog<void>(
       context: context,
       builder: (ctx) => ListenableBuilder(
@@ -16,156 +35,320 @@ extension _PbScreenDetails on _PackBuilderScreenState {
           final days = c.calendarDaysOf(r);
           final shown = dayPick.value ?? g;
           final hasSource = r.original.path != null || r.original.bytes != null;
-          // secondary actions in three groups, each row one line of help under its title
+          // secondary actions grouped in compact rounded cards with subtle dividers
           final excluded = r.excluded;
-          final doubtful = r.state == PbState.missing || r.state == PbState.doubtful;
-          Widget group(String title, List<Widget> rows) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
-                    child: Text(title, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Palette.text3)),
+          final doubtful =
+              r.state == PbState.missing || r.state == PbState.doubtful;
+          Widget actionCard(List<Widget> rows) {
+            final clean = [for (final w in rows) w];
+            if (clean.isEmpty) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(top: AppSpace.md),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.tokens.card,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  border: Border.all(
+                    color: context.tokens.text3.withValues(alpha: 0.14),
                   ),
-                  ...rows,
-                ],
-              );
-          // the state as a neutral chip: the colour only marks the icon, never the whole sheet
-          Widget statusChip() => Column(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: Palette.fg.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(999)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(_icon(r.state), size: 16, color: _color(r.state)),
-                    const SizedBox(width: 6),
-                    Text(_label(r.state), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Palette.text)),
-                  ]),
                 ),
-                const SizedBox(height: 4),
-                Text(r.changedOriginal ? S.pack2OriginaleCambiata : r.reason, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: Palette.text2)),
-              ]);
-          Widget preview(String label, Widget? img, double side) => Column(children: [
-            Checkerboard(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: SizedBox(width: side, height: side, child: img == null ? null : FittedBox(child: img)),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < clean.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          indent: AppSpace.lg,
+                          endIndent: AppSpace.lg,
+                          color: context.tokens.text3.withValues(alpha: 0.14),
+                        ),
+                      clean[i],
+                    ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: TextStyle(fontSize: 12, color: Palette.text2)),
-          ]);
+            );
+          }
+          // the state as a neutral chip: the colour only marks the icon, never the whole sheet
+          Widget statusChip() => Column(
+            children: [
+              ChipSurface(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                color: Palette.fg.withValues(alpha: 0.06),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(_icon(r.state), size: 16, color: _color(r.state)),
+                    const SizedBox(width: AppSpace.sm),
+                    Text(
+                      _label(r.state),
+                      style: TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w600,
+                        color: Palette.text,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Text(
+                r.changedOriginal ? S.pack2OriginaleCambiata : r.reason,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: AppType.label, color: Palette.text2),
+              ),
+            ],
+          );
+          Widget preview(String label, Widget? img, double side) => Column(
+            children: [
+              Checkerboard(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  child: SizedBox(
+                    width: side,
+                    height: side,
+                    child: img == null ? null : FittedBox(child: img),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                label,
+                style: TextStyle(fontSize: AppType.label, color: Palette.text2),
+              ),
+            ],
+          );
           final body = Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.xl,
+              AppSpace.lg,
+              AppSpace.xl,
+              AppSpace.lg,
+            ),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(c.nameOf(r), textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text)),
+                  Text(
+                    c.nameOf(r),
+                    textAlign: TextAlign.center,
+                    style: UiText.sheetTitle(context),
+                  ),
                   if (r.original.package.isNotEmpty)
-                    Text(r.original.package, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Palette.text3)),
-                  const SizedBox(height: 12),
+                    Text(
+                      r.original.package,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.label,
+                        color: Palette.text3,
+                      ),
+                    ),
+                  const SizedBox(height: AppSpace.md),
                   LayoutBuilder(
                     builder: (_, box) {
                       // compact before and after, side by side; tap the pair to compare them
-                      final side = ((box.maxWidth - 24) / 2).clamp(72.0, 120.0).floorToDouble();
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(18),
-                        onTap: g == null ? null : () => _compare(r, g),
-                        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                          preview(S.prima, r.original.image(size: 150), side),
-                          Icon(Icons.compare_arrows_rounded, size: 18, color: Palette.text3),
-                          preview(S.dopo, shown?.image(size: 150), side),
-                        ]),
+                      final side = ((box.maxWidth - 24) / 2)
+                          .clamp(72.0, 120.0)
+                          .floorToDouble();
+                      return ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: kRowMinHeight,
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          onTap: g == null ? null : () => _compare(r, g),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              preview(
+                                S.prima,
+                                rawOriginalFuture == null
+                                    ? r.original.image(size: 150)
+                                    : FutureBuilder<List<Uint8List?>>(
+                                        future: rawOriginalFuture,
+                                        builder: (_, snap) {
+                                          final raw = snap.data?.firstOrNull;
+                                          if (raw != null && raw.isNotEmpty) {
+                                            return Image.memory(
+                                              raw,
+                                              width: 150,
+                                              height: 150,
+                                              fit: BoxFit.contain,
+                                            );
+                                          }
+                                          return r.original.image(size: 150);
+                                        },
+                                      ),
+                                side,
+                              ),
+                              Icon(
+                                Icons.compare_arrows_rounded,
+                                size: 18,
+                                color: Palette.text3,
+                              ),
+                              preview(S.dopo, shown?.image(size: 150), side),
+                            ],
+                          ),
+                        ),
                       );
                     },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: AppSpace.md),
                   statusChip(),
-                  if (days.isNotEmpty) ...[const SizedBox(height: 12), _dayStrip(days, dayPick)],
-                  if (g != null) ...[const SizedBox(height: 12), _variantStrip(r)],
-                  const SizedBox(height: 14),
-                  // the one primary action, full width
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton.icon(
-                      key: const ValueKey('pb-edit-primary'),
-                      // Glass style: the accent colour instead of a white slab
-                      style: glassCards ? FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.primary.withValues(alpha: 0.85), foregroundColor: Colors.white) : null,
-                      icon: const Icon(Icons.edit_outlined),
-                      label: Text(S.pbModificaIcona),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _edit(r);
-                      },
-                    ),
+                  FutureBuilder<bool>(
+                    future: c.handEditSaved(r),
+                    builder: (_, snap) => snap.data == true
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.sm),
+                            child: HandEditNote(
+                              onRestore: () => c.restoreAutomatic(r),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
                   ),
-                  group(S.ux1bSheetSource, [
-                    PackRow(icon: Icons.grid_view_rounded, title: S.btnScegliIcona, subtitle: S.ux1bSubChoose, onTap: () => _pick(r)),
-                    PackRow(icon: Icons.layers_outlined, title: S.pack2UsaPerAltre, subtitle: S.ux1bSubReuse, onTap: g == null ? null : () => _alias(r)),
+                  if (days.isNotEmpty) ...[
+                    const SizedBox(height: AppSpace.md),
+                    _dayStrip(days, dayPick),
+                  ],
+                  if (g != null) ...[
+                    const SizedBox(height: AppSpace.md),
+                    _variantStrip(r),
+                  ],
+                  const SizedBox(height: AppSpace.lg),
+                  NPrimaryButton(
+                    key: const ValueKey('pb-edit-icon'),
+                    icon: Icons.edit_outlined,
+                    label: S.pbModificaIcona,
+                    onPressed: c.busy
+                        ? null
+                        : () {
+                            Navigator.pop(ctx);
+                            _edit(r);
+                          },
+                  ),
+                  actionCard([
+                    if (hasSource)
+                      PackRow(
+                        key: const ValueKey('pb-create-from-app'),
+                        icon: Icons.auto_fix_high_rounded,
+                        title: 'Crea dall\'app',
+                        subtitle: 'Genera l\'icona dall\'app installata',
+                        onTap: c.busy
+                            ? null
+                            : () {
+                                Navigator.pop(ctx);
+                                _run(
+                                  () => c.generateFromOriginals(
+                                    only: [r],
+                                    dark: previewDark,
+                                  ),
+                                );
+                              },
+                      ),
+                    PackRow(
+                      icon: Icons.grid_view_rounded,
+                      title: S.btnScegliIcona,
+                      subtitle: S.ux1bSubChoose,
+                      onTap: () => _pick(r),
+                    ),
+                    PackRow(
+                      icon: Icons.layers_outlined,
+                      title: S.pack2UsaPerAltre,
+                      subtitle: S.ux1bSubReuse,
+                      onTap: g == null ? null : () => _alias(r),
+                    ),
                   ]),
-                  group(S.ux1bSheetPack, [
+                  actionCard([
                     PackRow(
                       icon: excluded ? Icons.add_circle_outline : Icons.block,
                       title: excluded ? S.pbIncludi : S.btnEscludi,
                       subtitle: excluded ? S.ux1bSubInclude : S.ux1bSubExclude,
                       onTap: () => c.setExcluded(r, !excluded),
                     ),
-                    PackRow(icon: Icons.drive_file_rename_outline, title: S.pack2Rinomina, subtitle: S.ux1bSubRename, onTap: () => _rename(r)),
                     PackRow(
-                      icon: r.verified ? Icons.verified : Icons.verified_outlined,
-                      title: r.verified ? S.pbVerificata : S.btnSegnaVerificata,
-                      subtitle: S.ux1bSubVerify,
-                      onTap: g == null ? null : () => c.setVerified(r, !r.verified),
+                      icon: Icons.drive_file_rename_outline,
+                      title: S.pack2Rinomina,
+                      subtitle: S.ux1bSubRename,
+                      onTap: () => _rename(r),
                     ),
-                  ]),
-                  group(S.ux1bSheetResult, [
-                    if (hasSource) PackRow(icon: Icons.refresh_rounded, title: S.btnRielabora, subtitle: S.ux1bSubRedo, onTap: c.busy ? null : () => _run(() => c.generateFromOriginals(only: [r]))),
-                    if (doubtful) PackRow(icon: Icons.auto_awesome_outlined, title: S.pack3Suggerisci, subtitle: S.ux1bSubSuggest, onTap: c.busy ? null : () => _suggest(r)),
-                    // only after a manual edit: back to the previous icon
-                    if (c.hasCustom(r))
-                      PackRow(
-                        icon: Icons.restore_rounded,
-                        title: S.pbRipristinaPrecedente,
-                        subtitle: S.ux1bSubRestore,
-                        onTap: () async {
-                          await c.restoreEdit(r);
-                          await _refreshPack();
-                        },
-                      ),
                   ]),
                   // processing options sit behind a toggle, off by default
                   if (hasSource) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpace.sm),
                     TextButton.icon(
                       key: const ValueKey('pb-options'),
-                      icon: Icon(optionsOpen.value ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20),
+                      icon: Icon(
+                        optionsOpen.value
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        size: 20,
+                      ),
                       label: Text(S.ux1bSheetOptions),
                       onPressed: () => optionsOpen.value = !optionsOpen.value,
                     ),
                     if (optionsOpen.value)
-                      glassPill(radius: 26, Container(
-                        height: 52,
-                        padding: const EdgeInsets.only(left: 18, right: 8),
-                        decoration: ShapeDecoration(shape: StadiumBorder(side: glassCards ? BorderSide.none : BorderSide(color: Palette.fg.withValues(alpha: 0.14)))),
-                        child: Row(children: [
-                          Expanded(child: Text(S.mantieniBiancoInterno, maxLines: 2, style: TextStyle(fontSize: 13.5, color: Palette.text))),
-                          Switch(
-                            key: const ValueKey('pb-keep-white'),
-                            value: c.keepsInnerWhite(r),
-                            onChanged: c.busy ? null : (v) => _run(() => c.setKeepInnerWhite(r, v)),
+                      glassPill(
+                        radius: 26,
+                        Container(
+                          height: 52,
+                          padding: const EdgeInsets.only(
+                            left: AppSpace.lg,
+                            right: AppSpace.sm,
                           ),
-                        ]),
-                      )),
+                          decoration: ShapeDecoration(
+                            shape: StadiumBorder(
+                              side: glassCards
+                                  ? BorderSide.none
+                                  : BorderSide(
+                                      color: Palette.fg.withValues(alpha: 0.14),
+                                    ),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  S.mantieniBiancoInterno,
+                                  maxLines: 2,
+                                  style: TextStyle(
+                                    fontSize: AppType.body,
+                                    color: Palette.text,
+                                  ),
+                                ),
+                              ),
+                              Switch(
+                                key: const ValueKey('pb-keep-white'),
+                                value: c.keepsInnerWhite(r),
+                                onChanged: c.busy
+                                    ? null
+                                    : (v) =>
+                                          _run(() => c.setKeepInnerWhite(r, v)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                   ],
-                  const SizedBox(height: 2),
-                  TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.chiudi)),
+                  const SizedBox(height: AppSpace.md),
+                  NSecondaryButton(
+                    label: S.chiudi,
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
                 ],
               ),
             ),
           );
           return Dialog(
             backgroundColor: glassCards ? Colors.transparent : null,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.lg,
+              vertical: AppSpace.xl,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
               // glass rim and light, on a dark frosted body so the list
@@ -175,10 +358,13 @@ extension _PbScreenDetails on _PackBuilderScreenState {
                       radius: 28,
                       live: true,
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
                         child: BackdropFilter(
                           filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                          child: ColoredBox(color: Colors.black.withValues(alpha: 0.35), child: body),
+                          child: ColoredBox(
+                            color: AppTokens.dark.scrimDialog,
+                            child: body,
+                          ),
                         ),
                       ),
                     )
@@ -203,26 +389,57 @@ extension _PbScreenDetails on _PackBuilderScreenState {
       showMsg(context, S.pack3ConflittiOk);
       return;
     }
-    final tiles = <(PackConflict, int)>[for (final f in found) for (final i in f.entries) (f, i)];
+    final tiles = <(PackConflict, int)>[
+      for (final f in found)
+        for (final i in f.entries) (f, i),
+    ];
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 8), child: Text(S.pack3ConflittiN(found.length), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                0,
+                AppSpace.xl,
+                AppSpace.sm,
+              ),
+              child: Text(
+                S.pack3ConflittiN(found.length),
+                style: UiText.sheetTitle(context),
+              ),
+            ),
             for (final (f, i) in tiles)
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 22),
-                leading: Icon(
-                  f.severity == ConflictSeverity.warning ? Icons.warning_amber_rounded : Icons.info_outline_rounded,
-                  color: f.severity == ConflictSeverity.warning ? Palette.warn : Palette.text2,
+                minTileHeight: kRowMinHeight,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xl,
                 ),
-                title: Text(c.nameOf(input.owners[i]), maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(_conflictLabel(f.kind), style: TextStyle(fontSize: 12, color: Palette.text3)),
+                leading: Icon(
+                  f.severity == ConflictSeverity.warning
+                      ? Icons.warning_amber_rounded
+                      : Icons.info_outline_rounded,
+                  color: f.severity == ConflictSeverity.warning
+                      ? Palette.warn
+                      : Palette.text2,
+                ),
+                title: Text(
+                  c.nameOf(input.owners[i]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  _conflictLabel(f.kind),
+                  style: TextStyle(
+                    fontSize: AppType.label,
+                    color: Palette.text3,
+                  ),
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _details(input.owners[i]);
@@ -243,13 +460,28 @@ extension _PbScreenDetails on _PackBuilderScreenState {
 
   /// "Suggerisci": the three best icons that no other app uses.
   Future<void> _suggest(PbRow r) async {
-    final used = {for (final o in c.rows) if (o != r && o.generatedId != null) o.generatedId!};
+    final used = {
+      for (final o in c.rows)
+        if (o != r && o.generatedId != null) o.generatedId!,
+    };
     final free = freeCandidates(
-      icons: [for (final g in c.generated) CandidateIcon(id: g.id, label: g.title, package: g.package, file: g.file)],
+      icons: [
+        for (final g in c.generated)
+          CandidateIcon(
+            id: g.id,
+            label: g.title,
+            package: g.package,
+            file: g.file,
+          ),
+      ],
       usedIds: used,
       ownId: r.generatedId,
     );
-    final picks = suggestIcons(label: c.nameOf(r), package: r.original.package, candidates: free);
+    final picks = suggestIcons(
+      label: c.nameOf(r),
+      package: r.original.package,
+      candidates: free,
+    );
     if (picks.isEmpty) {
       showMsg(context, S.pack3NessunSuggerimento);
       return;
@@ -257,8 +489,8 @@ extension _PbScreenDetails on _PackBuilderScreenState {
     final byId = {for (final g in c.generated) g.id: g};
     final picked = await showAppDialog<PbIcon>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(S.pack3SuggerimentiTitolo),
+      builder: (ctx) => AppDialog(
+        title: S.pack3SuggerimentiTitolo,
         content: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -269,17 +501,31 @@ extension _PbScreenDetails on _PackBuilderScreenState {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Checkerboard(cell: 5, child: byId[s.candidate.id]!.image(size: 72)),
+                    Checkerboard(
+                      cell: 5,
+                      child: byId[s.candidate.id]!.image(size: 72),
+                    ),
                     SizedBox(
                       width: 96,
-                      child: Text(byId[s.candidate.id]!.title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+                      child: Text(
+                        byId[s.candidate.id]!.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: AppType.caption),
+                      ),
                     ),
                   ],
                 ),
               ),
           ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.annulla))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(S.annulla),
+          ),
+        ],
       ),
     );
     // same call as the manual pick
@@ -289,14 +535,18 @@ extension _PbScreenDetails on _PackBuilderScreenState {
   /// "Importa abbinamenti da un pack": the icons of another pack matched to
   /// the apps without an icon. The matches are listed; "Applica" assigns them.
   Future<void> _importMappings() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['apk', 'zip'], dialogTitle: S.zipOApk);
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['apk', 'zip'],
+      dialogTitle: S.zipOApk,
+    );
     final path = r?.files.single.path;
     if (path == null) return;
     final List<PbMatch> found;
     try {
       found = await c.matchFromPack(path);
     } catch (e) {
-      if (mounted) showMsg(context, S.errore(e), error: true);
+      if (mounted) showErr(context, e);
       return;
     }
     if (!mounted) return;
@@ -308,31 +558,61 @@ extension _PbScreenDetails on _PackBuilderScreenState {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.only(bottom: AppSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 8), child: Text(S.pack3AbbinamentiTitolo, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                0,
+                AppSpace.xl,
+                AppSpace.sm,
+              ),
+              child: Text(
+                S.pack3AbbinamentiTitolo,
+                style: UiText.sheetTitle(context),
+              ),
+            ),
             for (final m in found)
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                minTileHeight: kRowMinHeight,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xl,
+                ),
                 leading: m.icon.image(size: 44),
-                title: Text(c.nameOf(m.row), maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(_matchLabel(m.match), style: TextStyle(fontSize: 12, color: Palette.text3)),
+                title: Text(
+                  c.nameOf(m.row),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  _matchLabel(m.match),
+                  style: TextStyle(
+                    fontSize: AppType.label,
+                    color: Palette.text3,
+                  ),
+                ),
               ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
-              child: FilledButton.icon(
-                icon: const Icon(Icons.done_all_rounded),
-                label: Text(S.pack3Applica),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.xl,
+                AppSpace.md,
+                AppSpace.xl,
+                0,
+              ),
+              child: NPrimaryButton(
+                icon: Icons.done_all_rounded,
+                label: S.pack3Applica,
                 onPressed: c.busy
                     ? null
                     : () {
                         Navigator.pop(ctx);
                         _run(() async {
                           final n = await c.applyMatches(found);
-                          if (mounted) showMsg(context, S.pack3AbbinamentiApplicati(n));
+                          if (mounted)
+                            showMsg(context, S.pack3AbbinamentiApplicati(n));
                         });
                       },
               ),
@@ -365,29 +645,61 @@ extension _PbScreenDetails on _PackBuilderScreenState {
             }).toList();
             // fits the screen: shorter on small phones and with the keyboard up
             final mq = MediaQuery.of(ctx);
-            final avail = mq.size.height - mq.viewInsets.bottom - mq.padding.vertical - 220;
-            return AlertDialog(
-              title: Text(S.pbScegliIcona),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            final avail =
+                mq.size.height -
+                mq.viewInsets.bottom -
+                mq.padding.vertical -
+                220;
+            return AppDialog(
+              title: S.pbScegliIcona,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.lg,
+                vertical: AppSpace.xl,
+              ),
               content: SizedBox(
                 width: 520,
                 height: avail.clamp(180.0, 420.0),
                 child: Column(
                   children: [
                     // no autofocus: the keyboard would cover half of the icons
-                    TextField(decoration: pillSearchDecoration(ctx, S.pbCercaGenerate), onChanged: (v) => setS(() => q = v)),
-                    const SizedBox(height: 8),
+                    TextField(
+                      decoration: searchFieldDecoration(S.pbCercaGenerate),
+                      onChanged: (v) => setS(() => q = v),
+                    ),
+                    const SizedBox(height: AppSpace.sm),
                     Expanded(
                       child: GridView.builder(
-                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: 96, mainAxisExtent: 104, crossAxisSpacing: 4, mainAxisSpacing: 4),
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 96,
+                              mainAxisExtent: 104,
+                              crossAxisSpacing: 4,
+                              mainAxisSpacing: 4,
+                            ),
                         itemCount: list.length,
-                        itemBuilder: (_, i) => InkWell(
-                          onTap: () => Navigator.pop(ctx, list[i]),
-                          child: Column(
-                            children: [
-                              Checkerboard(cell: 5, child: list[i].image(size: 64)),
-                              Text(list[i].title, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 10)),
-                            ],
+                        itemBuilder: (_, i) => ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: kRowMinHeight,
+                          ),
+                          child: InkWell(
+                            onTap: () => Navigator.pop(ctx, list[i]),
+                            child: Column(
+                              children: [
+                                Checkerboard(
+                                  cell: 5,
+                                  child: list[i].image(size: 64),
+                                ),
+                                Text(
+                                  list[i].title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: AppType.caption,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -395,7 +707,12 @@ extension _PbScreenDetails on _PackBuilderScreenState {
                   ],
                 ),
               ),
-              actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(S.annulla))],
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(S.annulla),
+                ),
+              ],
             );
           },
         );
@@ -418,26 +735,74 @@ extension _PbScreenDetails on _PackBuilderScreenState {
         var q = '';
         return StatefulBuilder(
           builder: (ctx, setS) {
-            final others = [for (final o in c.rows) if (o != r && o.original.package.isNotEmpty && !o.excluded) o];
-            final list = others.where((o) => q.isEmpty || c.nameOf(o).toLowerCase().contains(q) || o.original.package.toLowerCase().contains(q)).toList();
+            final others = [
+              for (final o in c.rows)
+                if (o != r && o.original.package.isNotEmpty && !o.excluded) o,
+            ];
+            final list = others
+                .where(
+                  (o) =>
+                      q.isEmpty ||
+                      c.nameOf(o).toLowerCase().contains(q) ||
+                      o.original.package.toLowerCase().contains(q),
+                )
+                .toList();
             final chosen = c.aliasesOf(r).toSet();
             return SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.only(bottom: AppSpace.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Padding(padding: const EdgeInsets.fromLTRB(22, 0, 22, 8), child: Text(S.pack2AliasTitolo, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Palette.text))),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
-                    child: TextField(decoration: pillSearchDecoration(ctx, S.pack2AliasCerca), onChanged: (v) => setS(() => q = v.toLowerCase())),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.xl,
+                      0,
+                      AppSpace.xl,
+                      AppSpace.sm,
+                    ),
+                    child: Text(
+                      S.pack2AliasTitolo,
+                      style: UiText.sheetTitle(context),
+                    ),
                   ),
-                  if (list.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(22, 8, 22, 16), child: Text(S.pack2AliasVuoto, style: TextStyle(color: Palette.text2))),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.xl,
+                      0,
+                      AppSpace.xl,
+                      AppSpace.sm,
+                    ),
+                    child: TextField(
+                      decoration: searchFieldDecoration(S.pack2AliasCerca),
+                      onChanged: (v) => setS(() => q = v.toLowerCase()),
+                    ),
+                  ),
+                  if (list.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.xl,
+                        AppSpace.sm,
+                        AppSpace.xl,
+                        AppSpace.lg,
+                      ),
+                      child: Text(
+                        S.pack2AliasVuoto,
+                        style: TextStyle(color: Palette.text2),
+                      ),
+                    ),
                   for (final o in list)
                     CheckboxListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+                      minTileHeight: kRowMinHeight,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xl,
+                      ),
                       secondary: o.original.image(size: 36),
-                      title: Text(c.nameOf(o), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      title: Text(
+                        c.nameOf(o),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       value: chosen.contains(o.original.key),
                       onChanged: (v) {
                         final next = {...chosen};
@@ -461,7 +826,11 @@ extension _PbScreenDetails on _PackBuilderScreenState {
 
   /// "Name in the pack": the name shown in the pack for this app.
   Future<void> _rename(PbRow r) async {
-    final name = await askText(context, S.pack2RinominaTitolo, initial: c.nameOf(r));
+    final name = await askText(
+      context,
+      S.pack2RinominaTitolo,
+      initial: c.nameOf(r),
+    );
     if (name == null) return;
     c.setLabel(r, name);
   }

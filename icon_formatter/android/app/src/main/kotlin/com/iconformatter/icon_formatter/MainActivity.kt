@@ -11,17 +11,30 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.AnimatedVectorDrawable
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.VectorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
+import android.util.LruCache
 import android.widget.Toast
 import androidx.documentfile.provider.DocumentFile
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.Executors
@@ -29,9 +42,19 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val channelName = "icon_formatter/native"
     private val executor = Executors.newFixedThreadPool(2)
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val iconMemCache = object : LruCache<String, ByteArray>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ByteArray): Int = value.size
+    }
     private val main = Handler(Looper.getMainLooper())
     private var pendingTree: MethodChannel.Result? = null
     private val reqTree = 4711
+    private var pendingCreate: MethodChannel.Result? = null
+    private var pendingCreateBytes: ByteArray? = null
+    private val reqCreate = 4713
+    // the .nip file of the last ACTION_VIEW intent, until Dart takes it
+    private var pendingOpenUri: Uri? = null
+    private var channelRef: MethodChannel? = null
     private val extraShortcut = "shortcutAction"
 
     /** Display mode last written to the window (0 = no preference). */
@@ -84,18 +107,35 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         AutoSync.registerUnlock(applicationContext)
         handleShortcut(intent, finishWhenDone = true)
+        captureOpened(intent)
         // ask Shizuku permission once when Shizuku is running and it is missing
         rikka.shizuku.Shizuku.addBinderReceivedListenerSticky(shizukuBinder)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        channelRef = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "listApps" -> background(result) { listApps(call.argument<Boolean>("includeSystem") ?: true) }
-                "getIcons" -> background(result) { getIcons(call) }
+                "getIcons" -> ioScope.launch {
+                    try {
+                        val v = getIconsAsync(call)
+                        withContext(Dispatchers.Main) { result.success(v) }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) { result.error("native_error", e.message ?: e.toString(), null) }
+                    }
+                }
                 "setLanguage" -> {
                     AppText.setLanguage(applicationContext, call.argument<String>("code") ?: "")
                     result.success(true)
                 }
-                "appCatalog" -> background(result) {
-                    appCatalog(call.argument<String>("dir")!!, (call.argument<Int>("size") ?: 432).coerceIn(48, 1024))
+                "appCatalog" -> ioScope.launch {
+                    try {
+                        val dir = call.argument<String>("dir")!!
+                        val size = (call.argument<Int>("size") ?: 512).coerceIn(48, 1024)
+                        val v = appCatalogAsync(dir, size)
+                        withContext(Dispatchers.Main) { result.success(v) }
+                    } catch (e: Exception) {
+                        withContext(Dispatchers.Main) { result.error("native_error", e.message ?: e.toString(), null) }
+                    }
                 }
                 "pickTree" -> pickTree(result)
                 "writeDirToTree" -> background(result) {
@@ -114,7 +154,15 @@ class MainActivity : FlutterActivity() {
                     }
                     background(result) { AutoSync.setEnabled(applicationContext, on); AutoSync.status(applicationContext) }
                 }
-                "autoSyncCheckNow" -> background(result) { AutoSync.check(applicationContext, notify = false); AutoSync.status(applicationContext) }
+                "autoSyncCheckNow" -> background(result) {
+                    AutoSync.check(applicationContext, notify = false)
+                    WidgetStudio.updateAll(applicationContext)
+                    AutoSync.status(applicationContext)
+                }
+                "followThemeSet" -> background(result) {
+                    AutoSync.setFollowTheme(applicationContext, call.argument<Boolean>("enabled") ?: false)
+                    AutoSync.status(applicationContext)
+                }
                 "calendarDailySet" -> background(result) {
                     AutoSync.setCalendarDaily(applicationContext, call.argument<Boolean>("enabled") ?: true)
                     AutoSync.status(applicationContext)
@@ -128,7 +176,37 @@ class MainActivity : FlutterActivity() {
                     AutoSync.status(applicationContext)
                 }
                 "calendarRefreshNow" -> background(result) { DevicePack.refreshCalendar(applicationContext) }
-                "autoSyncClear" -> background(result) { AutoSync.clearPending(applicationContext, call.argument<List<String>>("components")); true }
+                "autoSyncClear" -> background(result) {
+                    AutoSync.clearPending(applicationContext, call.argument<List<String>>("components"))
+                    WidgetStudio.updateAll(applicationContext)
+                    true
+                }
+                "widgetState" -> background(result) { WidgetStudio.state(applicationContext) }
+                "widgetSaveConfig" -> background(result) {
+                    WidgetStudio.saveConfig(
+                        applicationContext,
+                        call.argument<List<Map<String, String>>>("apps") ?: emptyList(),
+                        call.argument<List<ByteArray?>>("icons") ?: emptyList(),
+                        call.argument<Int>("matched") ?: 0,
+                        call.argument<Int>("total") ?: 0,
+                    )
+                    WidgetStudio.state(applicationContext)
+                }
+                "widgetPinSupported" -> result.success(WidgetStudio.supported(applicationContext))
+                "widgetPin" -> background(result) { WidgetStudio.pin(applicationContext, call.argument<String>("kind") ?: "status") }
+                "cwSave" -> background(result) {
+                    CustomWidget.save(
+                        applicationContext,
+                        call.argument<String>("json") ?: "",
+                        call.argument<Map<String, ByteArray>>("assets") ?: emptyMap(),
+                    )
+                    null
+                }
+                "cwDelete" -> background(result) {
+                    CustomWidget.delete(applicationContext, call.argument<String>("id") ?: "")
+                    null
+                }
+                "cwPin" -> background(result) { CustomWidget.pin(applicationContext, call.argument<String>("id") ?: "") }
                 "takeLaunchAction" -> {
                     val open = intent?.getBooleanExtra("openBuilder", false) ?: false
                     intent?.removeExtra("openBuilder")
@@ -138,6 +216,23 @@ class MainActivity : FlutterActivity() {
                     // launcher settings (icon pack choice lives there on most launchers)
                     val i = Intent(android.provider.Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     result.success(try { startActivity(i); true } catch (e: Exception) { false })
+                }
+                "getDefaultLauncher" -> background(result) {
+                    val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    val ri = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                    val pkg = ri?.activityInfo?.packageName
+                    val label = ri?.loadLabel(packageManager)?.toString()
+                    if (pkg == null) null else mapOf("package" to pkg, "label" to (label ?: pkg))
+                }
+                "savePngToPictures" -> background(result) {
+                    val name = call.argument<String>("name") ?: "nstudio_icon.png"
+                    val bytes = call.argument<ByteArray>("bytes") ?: return@background null
+                    savePngToPictures(name, bytes)
+                }
+                "loadImageDownscaled" -> background(result) {
+                    val path = call.argument<String>("path") ?: return@background null
+                    val maxDim = (call.argument<Int>("maxDim") ?: 1024).coerceIn(128, 2048)
+                    loadImageDownscaled(path, maxDim)
                 }
                 "shizukuState" -> result.success(DevicePack.shizukuState(applicationContext))
                 "shizukuRequest" -> result.success(DevicePack.requestShizukuIfNeeded(force = true))
@@ -159,14 +254,23 @@ class MainActivity : FlutterActivity() {
                     ActivePack.invalidate()
                     ActivePack.current(applicationContext)?.let { mapOf("package" to it, "label" to ActivePack.label(applicationContext, it)) }
                 }
+                "buildFlavor" -> result.success(
+                    mapOf(
+                        "isGithubEdition" to BuildConfig.IS_GITHUB_EDITION,
+                        "isGithubBuild" to BuildConfig.IS_GITHUB_BUILD,
+                        "isProUnlockedByDefault" to BuildConfig.IS_PRO_UNLOCKED_BY_DEFAULT,
+                        "flavor" to BuildConfig.FLAVOR,
+                    )
+                )
                 "devicePackCleanup" -> background(result) { DevicePack.cleanupResidual(applicationContext) }
                 "devicePackBuild" -> background(result) {
                     val built = DevicePack.build(
                         applicationContext,
                         call.argument<String>("packDir")!!,
-                        call.argument<String>("name") ?: "Icon Formatter Pack",
+                        call.argument<String>("name") ?: "N-Studio Pack",
                         call.argument<String>("accent") ?: "#BA4CD4",
                         call.argument<Map<String, Any?>>("meta") ?: emptyMap(),
+                        lightDark = call.argument<Boolean>("lightDark") ?: false,
                     )
                     mapOf("apk" to built.apk.absolutePath, "count" to built.count, "version" to built.versionName)
                 }
@@ -186,7 +290,7 @@ class MainActivity : FlutterActivity() {
                 "takeSharedImages" -> {
                     val uris = sharedUris(intent)
                     // handled once: a later call, or a recreated activity, gets nothing
-                    intent?.action = Intent.ACTION_MAIN
+                    if (uris.isNotEmpty()) intent?.action = Intent.ACTION_MAIN
                     background(result) { ShareIntake.copyToCache(applicationContext, uris) }
                 }
                 "autoSyncIgnoredSet" -> background(result) {
@@ -196,13 +300,44 @@ class MainActivity : FlutterActivity() {
                 "processingStart" -> result.success(ProcessingService.start(applicationContext, call.argument<Int>("total") ?: 0))
                 "processingProgress" -> {
                     ProcessingService.update(applicationContext, call.argument<Int>("done") ?: 0, call.argument<Int>("total") ?: 0)
-                    result.success(null)
+                    // true when the user tapped Cancel on the notification
+                    result.success(ProcessingService.takeCancelRequested())
                 }
                 "processingStop" -> {
                     ProcessingService.stop(applicationContext)
                     result.success(null)
                 }
+                "processingDone" -> {
+                    ProcessingService.stop(applicationContext)
+                    Notifier.batchDone(
+                        applicationContext,
+                        call.argument<Boolean>("ok") ?: true,
+                        call.argument<Boolean>("cancelled") ?: false,
+                        call.argument<Int>("done") ?: 0,
+                        call.argument<Int>("total") ?: 0,
+                    )
+                    result.success(true)
+                }
+                "takeOpenedFile" -> {
+                    val uri = pendingOpenUri
+                    pendingOpenUri = null
+                    background(result) {
+                        // a file that cannot be read is an error, not "nothing opened"
+                        uri?.let { ShareIntake.copyFileToCache(applicationContext, it, "nip") ?: error("unreadable project") }
+                    }
+                }
+                "createDocument" -> createDocument(
+                    result,
+                    call.argument<String>("name") ?: "project.nip",
+                    call.argument<String>("mime") ?: "application/octet-stream",
+                    call.argument<ByteArray>("bytes") ?: ByteArray(0),
+                )
                 "openLauncherPicker" -> result.success(DevicePack.openPicker(this))
+                "geminiKeyStatus" -> result.success(GeminiKeyStore.hasKey(applicationContext))
+                "geminiKeySave" -> background(result) { GeminiKeyStore.save(applicationContext, call.argument<String>("key") ?: "") }
+                "geminiKeyLoad" -> background(result) { GeminiKeyStore.load(applicationContext) }
+                "geminiKeyRemove" -> background(result) { GeminiKeyStore.remove(applicationContext); true }
+                "setWallpaper" -> background(result) { WallpaperSetter.set(applicationContext, call.argument<ByteArray>("bytes"), call.argument<String>("target") ?: "home") }
                 else -> result.notImplemented()
             }
         }
@@ -216,6 +351,39 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShortcut(intent, finishWhenDone = false)
+        if (captureOpened(intent)) {
+            // the app is already running: Dart takes the file now, not only on the next resume
+            channelRef?.invokeMethod("openedFile", null)
+        }
+    }
+
+    /**
+     * Keeps the file of an ACTION_VIEW intent (a .nip project opened from another app) for
+     * [takeOpenedFile] and turns the intent into a plain launch, so it is taken once.
+     * Returns true when a file was captured.
+     */
+    private fun captureOpened(i: Intent?): Boolean {
+        if (i == null || i.action != Intent.ACTION_VIEW) return false
+        val uri = i.data ?: return false
+        pendingOpenUri = uri
+        i.action = Intent.ACTION_MAIN
+        return true
+    }
+
+    /** Saves [bytes] to a document the user picks (SAF create). Result: the chosen uri, or null when cancelled. */
+    private fun createDocument(result: MethodChannel.Result, name: String, mime: String, bytes: ByteArray) {
+        if (pendingCreate != null) {
+            result.error("busy", "save dialog already open", null)
+            return
+        }
+        pendingCreate = result
+        pendingCreateBytes = bytes
+        // no sniffing of the bytes (a zip signature would add .zip to the name)
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_TITLE, name)
+        startActivityForResult(i, reqCreate)
     }
 
     /** Image URIs of an ACTION_SEND or ACTION_SEND_MULTIPLE intent. */
@@ -334,66 +502,117 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * Pack catalogue: every launcher activity (system apps, Icon Formatter and
-     * its packs included) with its full icon cached as a PNG file in [dir].
-     * A file is reused while the app is not updated (lastUpdateTime in the
-     * name), so later opens only list the apps. Icons are rendered on a small
-     * pool, off the UI thread.
+     * Pack catalogue: every launcher activity (system apps, N-Studio and
+     * its packs included) with its full icon cached as a PNG file in [dir]
+     * and in [iconMemCache] (two-level LruCache + disk). Runs in parallel
+     * on [Dispatchers.Default] via async/awaitAll.
      */
-    private fun appCatalog(dir: String, size: Int): Map<String, Any?> {
+    private suspend fun appCatalogAsync(dir: String, size: Int): Map<String, Any?> = withContext(Dispatchers.Default) {
         val t0 = System.currentTimeMillis()
         val apps = listApps(true, iconInfo = false)
         val d = File(dir).apply { mkdirs() }
         val pm = packageManager
-        val keep = HashSet<String>()
-        val pool = Executors.newFixedThreadPool(maxOf(2, minOf(4, Runtime.getRuntime().availableProcessors() - 1)))
-        val out = apps.map { a ->
-            val pkg = a["package"] as String
-            val act = a["activity"] as String
-            val updated = try { pm.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Exception) { 0L }
-            val name = "${pkg}__${Integer.toHexString(act.hashCode())}_${updated}_$size.png"
-            keep.add(name)
-            val f = File(d, name)
-            pool.submit<Map<String, Any?>> {
-                var ok = f.exists() && f.length() > 0
-                if (!ok) {
-                    try {
-                        val icon = pm.getActivityIcon(ComponentName(pkg, act))
-                        val tmp = File(d, "$name.tmp")
-                        tmp.writeBytes(png(renderIcon(icon, size, false)))
-                        ok = tmp.renameTo(f)
-                    } catch (_: Exception) {
+        val keep = java.util.Collections.synchronizedSet(HashSet<String>())
+        val out = coroutineScope {
+            apps.map { a ->
+                async(Dispatchers.Default) {
+                    val pkg = a["package"] as String
+                    val act = a["activity"] as String
+                    val updated = try { pm.getPackageInfo(pkg, 0).lastUpdateTime } catch (_: Exception) { 0L }
+                    // _v11_perim: invalidates old appCatalog PNGs (strict perimeter cutout)
+                    val name = "${pkg}__${Integer.toHexString(act.hashCode())}_${updated}_${size}_v11_perim.png"
+                    val marker = File(d, "$name.glyph")
+                    keep.add(name)
+                    keep.add(marker.name)
+                    val f = File(d, name)
+                    var ok = f.exists() && f.length() > 0
+                    var glyph = ok && marker.exists()
+                    if (!ok) {
+                        try {
+                            val bytes = iconMemCache.get(name) ?: run {
+                                val icon = loadMaxDpiDrawable(pm, pkg, act)
+                                val (rawBmp, isAdaptiveGlyph) = renderIconFlag(icon, size, true)
+                                val bmp = if (isAdaptiveGlyph) rawBmp else MasterSymbolCutout.extractMasterSymbol(rawBmp)
+                                glyph = isAdaptiveGlyph
+                                png(bmp).also { iconMemCache.put(name, it) }
+                            }
+                            val tmp = File(d, "$name.tmp")
+                            tmp.writeBytes(bytes)
+                            ok = tmp.renameTo(f)
+                            if (glyph) marker.writeText("") else marker.delete()
+                        } catch (_: Exception) {
+                        }
                     }
+                    a + mapOf("icon" to (if (ok) f.absolutePath else null), "glyph" to glyph)
                 }
-                a + mapOf("icon" to (if (ok) f.absolutePath else null))
-            }
-        }.map { it.get() }
-        pool.shutdown()
+            }.awaitAll()
+        }
         // icons of uninstalled / updated apps are removed from the cache
         d.listFiles()?.forEach { if (it.name !in keep) it.delete() }
         android.util.Log.i("IconFormatter", "appCatalog ${apps.size} apps in ${System.currentTimeMillis() - t0} ms")
-        return mapOf("apps" to out, "visible" to apps.size)
+        mapOf("apps" to out, "visible" to apps.size)
     }
 
-    private fun getIcons(call: MethodCall): List<ByteArray?> {
+    private suspend fun getIconsAsync(call: MethodCall): List<ByteArray?> = withContext(Dispatchers.Default) {
         val items = call.argument<List<Map<String, String>>>("items") ?: emptyList()
-        val size = (call.argument<Int>("size") ?: 432).coerceIn(48, 1024)
+        val size = (call.argument<Int>("size") ?: 512).coerceIn(48, 1024)
         val glyphOnly = call.argument<Boolean>("glyphOnly") ?: true
+        val preferMonochrome = call.argument<Boolean>("monochrome") ?: false
         // display only: the icon the launcher shows, from its active pack
         val pack = if (call.argument<Boolean>("activePack") == true) ActivePack.current(applicationContext) else null
         val pm = packageManager
-        return items.map { m ->
-            try {
-                val pkg = m["package"]!!
-                val act = m["activity"] ?: ""
-                pack?.let { ActivePack.drawable(applicationContext, it, pkg, act) }?.let { return@map png(draw(it, size)) }
-                // apps the pack does not cover: the stock icon, as the launcher does
-                val d: Drawable = if (act.isNotEmpty()) pm.getActivityIcon(ComponentName(pkg, act)) else pm.getApplicationIcon(pkg)
-                png(renderIcon(d, size, glyphOnly))
-            } catch (e: Exception) {
-                null
-            }
+        coroutineScope {
+            items.map { m ->
+                async(Dispatchers.Default) {
+                    try {
+                        val pkg = m["package"]!!
+                        val act = m["activity"] ?: ""
+                        val cacheKey = "icon:${pack ?: "sys"}:$pkg:$act:$size:$glyphOnly:$preferMonochrome"
+                        iconMemCache.get(cacheKey)?.let { return@async it }
+                        pack?.let { ActivePack.drawable(applicationContext, it, pkg, act) }?.let {
+                            val drawn = draw(it, size)
+                            val clean = if (glyphOnly) MasterSymbolCutout.extractMasterSymbol(drawn) else drawn
+                            return@async png(clean).also { bytes -> iconMemCache.put(cacheKey, bytes) }
+                        }
+                        val d: Drawable = loadMaxDpiDrawable(pm, pkg, act)
+                        if (preferMonochrome && Build.VERSION.SDK_INT >= 33 && d is AdaptiveIconDrawable) {
+                            d.monochrome?.let { mono ->
+                                val mask = maskBitmap(d, size)
+                                return@async png(drawLayerMasked(d, mono, mask, size)).also { bytes ->
+                                    iconMemCache.put(cacheKey, bytes)
+                                }
+                            }
+                        }
+                        val (bmp, isAdaptiveGlyph) = renderIconFlag(d, size, glyphOnly)
+                        val outBmp = if (glyphOnly && !isAdaptiveGlyph) MasterSymbolCutout.extractMasterSymbol(bmp) else bmp
+                        png(outBmp).also { bytes -> iconMemCache.put(cacheKey, bytes) }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }.awaitAll()
         }
+    }
+
+    /**
+     * Loads the highest-resolution icon drawable available (`xxxhdpi` 640 DPI, `nodpi`,
+     * or `VectorDrawable`) instead of the launcher grid's downscaled density bucket.
+     */
+    private fun loadMaxDpiDrawable(pm: PackageManager, pkg: String, act: String): Drawable {
+        try {
+            val res = pm.getResourcesForApplication(pkg)
+            val iconRes = if (act.isNotEmpty()) {
+                val ai = pm.getActivityInfo(ComponentName(pkg, act), 0)
+                if (ai.iconResource != 0) ai.iconResource else ai.applicationInfo.icon
+            } else {
+                pm.getApplicationInfo(pkg, 0).icon
+            }
+            if (iconRes != 0) {
+                res.getDrawableForDensity(iconRes, DisplayMetrics.DENSITY_XXXHIGH, null)?.let { return it }
+            }
+        } catch (_: Exception) {
+        }
+        return if (act.isNotEmpty()) pm.getActivityIcon(ComponentName(pkg, act)) else pm.getApplicationIcon(pkg)
     }
 
     /**
@@ -401,27 +620,32 @@ class MainActivity : FlutterActivity() {
      * transparency; it is drawn over the full 108dp canvas. Otherwise the
      * complete icon (with the system mask) is drawn and segmented in Rust.
      */
-    private fun renderIcon(d: Drawable, size: Int, glyphOnly: Boolean): Bitmap {
+    private fun renderIcon(d: Drawable, size: Int, glyphOnly: Boolean): Bitmap = renderIconFlag(d, size, glyphOnly).first
+
+    /** Same as [renderIcon]; the flag is true when the bitmap is the adaptive foreground alone (already a glyph, no cut-out needed). */
+    private fun renderIconFlag(d: Drawable, size: Int, glyphOnly: Boolean): Pair<Bitmap, Boolean> {
         if (glyphOnly && Build.VERSION.SDK_INT >= 26 && d is AdaptiveIconDrawable) {
             val fg = d.foreground
-            val bg = d.background
-            // The foreground alone is the glyph only when it really has content
-            // and the background layer is a plain colour/gradient; otherwise the
-            // background carries part of the logo identity (e.g. a clock face).
-            if (fg != null && (bg == null || isPlainLayer(bg))) {
-                // the foreground as the launcher shows it: the central 72dp of
-                // the 108dp layer, clipped by the system mask (artwork outside
-                // the mask, e.g. stripes or tabs reaching the corners, is never visible)
+            // Use exclusively AdaptiveIconDrawable.foreground and always discard background
+            if (fg != null) {
                 val mask = maskBitmap(d, size)
                 val bmp = drawLayerMasked(d, fg, mask, size)
-                val (cover, edge) = maskStats(bmp, mask)
-                // a real glyph: some content, plenty of empty plate, and not
-                // artwork that bleeds into the mask edge (that is a full-bleed
-                // design: the whole icon goes to Rust and is handled as a tile)
-                if (cover > 0.02 && cover < 0.80 && edge < 0.06) return bmp
+                val (cover, _) = maskStats(bmp, mask)
+                if (cover > 0.01) return Pair(bmp, true)
             }
         }
-        return draw(d, size)
+        if (glyphOnly && d is android.graphics.drawable.LayerDrawable &&
+            (Build.VERSION.SDK_INT < 26 || d !is AdaptiveIconDrawable) &&
+            d.numberOfLayers > 1
+        ) {
+            // Multi-layer LayerDrawable: pick the topmost detailed layer if base is plain
+            val base = d.getDrawable(0)
+            val top = d.getDrawable(d.numberOfLayers - 1)
+            if (base != null && top != null && isPlainLayer(base) && !isPlainLayer(top)) {
+                return Pair(draw(top, size), true)
+            }
+        }
+        return Pair(draw(d, size), false)
     }
 
     /** Alpha mask (0..255) of the adaptive icon's system shape at `size`. */
@@ -501,11 +725,14 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun draw(d: Drawable, size: Int): Bitmap {
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val isVector = Build.VERSION.SDK_INT >= 21 && (d is VectorDrawable || d is AnimatedVectorDrawable)
+        val renderSize = if (isVector && size < 512) 512 else size
+        val bmp = Bitmap.createBitmap(renderSize, renderSize, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        d.setBounds(0, 0, size, size)
+        d.setBounds(0, 0, renderSize, renderSize)
         d.draw(c)
-        return bmp
+        if (renderSize == size) return bmp
+        return Bitmap.createScaledBitmap(bmp, size, size, true)
     }
 
     private fun transparentFraction(b: Bitmap): Double {
@@ -529,6 +756,68 @@ class MainActivity : FlutterActivity() {
         val s = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.PNG, 100, s)
         return s.toByteArray()
+    }
+
+    /** Saves a PNG into `Pictures/N-Studio/` for shortcuts and widget tools. */
+    private fun savePngToPictures(fileName: String, bytes: ByteArray): String? {
+        val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(
+                    android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                    android.os.Environment.DIRECTORY_PICTURES + "/N-Studio",
+                )
+            }
+            val resolver = applicationContext.contentResolver
+            val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return null
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+            return uri.toString()
+        }
+        @Suppress("DEPRECATION")
+        val dir = File(
+            android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES),
+            "N-Studio",
+        ).apply { mkdirs() }
+        val out = File(dir, safeName)
+        out.writeBytes(bytes)
+        return out.absolutePath
+    }
+
+    /** Loads a gallery image safely with `inSampleSize <= maxDim` and EXIF orientation fix. */
+    private fun loadImageDownscaled(path: String, maxDim: Int): ByteArray? {
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(path, opts)
+        var sample = 1
+        while (opts.outWidth / sample > maxDim || opts.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        val decOpts = android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        var bmp = android.graphics.BitmapFactory.decodeFile(path, decOpts) ?: return null
+        val exif = runCatching { android.media.ExifInterface(path) }.getOrNull()
+        val orient = exif?.getAttributeInt(
+            android.media.ExifInterface.TAG_ORIENTATION,
+            android.media.ExifInterface.ORIENTATION_NORMAL,
+        ) ?: android.media.ExifInterface.ORIENTATION_NORMAL
+        val m = android.graphics.Matrix()
+        when (orient) {
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.preScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.preScale(1f, -1f)
+        }
+        if (!m.isIdentity) {
+            val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            if (rotated != bmp) bmp.recycle()
+            bmp = rotated
+        }
+        return png(bmp)
     }
 
     // ------------------------------------------------------------- Storage Access Framework
@@ -562,6 +851,28 @@ class MainActivity : FlutterActivity() {
                 r?.success(uri.toString())
             } else {
                 r?.success(null)
+            }
+            return
+        }
+        if (requestCode == reqCreate) {
+            val r = pendingCreate
+            val bytes = pendingCreateBytes
+            pendingCreate = null
+            pendingCreateBytes = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || bytes == null) {
+                r?.success(null)
+                return
+            }
+            executor.execute {
+                val written = try {
+                    contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } != null
+                } catch (_: Exception) {
+                    false
+                }
+                main.post {
+                    if (written) r?.success(uri.toString()) else r?.error("io", "could not write the file", null)
+                }
             }
             return
         }
@@ -636,6 +947,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         rikka.shizuku.Shizuku.removeBinderReceivedListener(shizukuBinder)
+        ioScope.cancel()
         executor.shutdown()
         super.onDestroy()
     }

@@ -11,22 +11,44 @@ extension PbControllerSources on PackBuilderController {
     final sw = Stopwatch()..start();
     try {
       final (apps, visible) = await PlatformService.appCatalog(_catalogDir);
-      debugPrint('pack: catalogue ${apps.length} apps ${sw.elapsedMilliseconds} ms');
+      debugPrint(
+        'pack: catalogue ${apps.length} apps ${sw.elapsedMilliseconds} ms',
+      );
       catalogVisible = visible;
       // apps that were not in the pack before this action: added by the user
-      final before = {for (final o in originals) if (o.id.startsWith('app:')) o.id};
+      final before = {
+        for (final o in originals)
+          if (o.id.startsWith('app:')) o.id,
+      };
       final addedNow = catalogLoaded && force;
       originals.removeWhere((o) => o.id.startsWith('app:'));
-      originals.insertAll(0, [for (final (a, icon) in apps) PbIcon(id: 'app:${a.key}', label: a.label, package: a.package, activity: a.activity, path: icon, isSystem: a.isSystem)]);
+      originals.insertAll(0, [
+        for (final (a, icon) in apps)
+          PbIcon(
+            id: 'app:${a.key}',
+            alphaForeground: a.glyph,
+            label: a.label,
+            package: a.package,
+            activity: a.activity,
+            path: icon,
+            isSystem: a.isSystem,
+          ),
+      ]);
       catalogLoaded = true;
       _set(S.pbCatalogo(apps.length, visible), running: false);
-      final fresh = [for (final o in originals) if (addedNow && o.id.startsWith('app:') && !before.contains(o.id)) o];
+      final fresh = [
+        for (final o in originals)
+          if (addedNow && o.id.startsWith('app:') && !before.contains(o.id)) o,
+      ];
       for (final o in fresh) {
         _setFresh(o, true);
       }
       await match();
       // added apps are rendered now from their own launcher icon, never reused
-      final freshRows = [for (final r in rows) if (r.original.isFresh) r];
+      final freshRows = [
+        for (final r in rows)
+          if (r.original.isFresh) r,
+      ];
       if (freshRows.isNotEmpty) {
         await generateFromOriginals(only: freshRows);
         freshNotice = freshRows.length;
@@ -67,7 +89,44 @@ extension PbControllerSources on PackBuilderController {
 
   /// Apps reported by the automatic change check: the catalogue is re-read
   /// (updated icons are re-rendered, the others come from the cache).
-  Future<void> addInstalledComponents(Set<String> components) => loadCatalog(force: true);
+  Future<void> addInstalledComponents(Set<String> components) =>
+      loadCatalog(force: true);
+
+  PackImage? _pickPackLauncherImage(List<PackImage> images) {
+    int score(String rel) {
+      final r = rel.toLowerCase();
+      final name = p.basenameWithoutExtension(r);
+      var s = 0;
+      if (name == 'ic_launcher') {
+        s += 100;
+      } else if (name == 'ic_launcher_round') {
+        s += 90;
+      } else if (name == 'app_icon' || name == 'icon') {
+        s += 70;
+      } else if (name.contains('ic_launcher')) {
+        s += 50;
+      } else {
+        return -1;
+      }
+      if (r.contains('xxxhdpi')) s += 40;
+      if (r.contains('xxhdpi')) s += 30;
+      if (r.contains('xhdpi')) s += 20;
+      if (r.contains('hdpi')) s += 10;
+      if (r.contains('mipmap')) s += 15;
+      return s;
+    }
+
+    PackImage? best;
+    var bestScore = -1;
+    for (final img in images) {
+      final sc = score(img.rel);
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = img;
+      }
+    }
+    return best;
+  }
 
   /// Folder, ZIP or APK. Uses appfilter.xml (text or binary) when present to
   /// recover package and activity of each drawable.
@@ -75,15 +134,24 @@ extension PbControllerSources on PackBuilderController {
   /// appfilter.xml links the images to apps, see [packIconIndexes]).
   /// The icons of [input], the calendar days of its apps, and whether it is an
   /// icon pack (its appfilter.xml links the images to apps, see [packIconIndexes]).
-  Future<(List<PbIcon>, bool, List<PbIcon>)> _readSource(String input, String prefix) async {
+  Future<(List<PbIcon>, bool, List<PbIcon>)> _readSource(
+    String input,
+    String prefix,
+  ) async {
     final work = await AppPaths.I.workDir('builder');
     final info = await openPack(input: input, workDir: work);
     final comp = <String, (String, String)>{};
     for (final it in info.appfilterItems) {
-      final m = RegExp(r'ComponentInfo\{([^/}]+)/?([^}]*)\}').firstMatch(it.component);
-      if (m != null) comp[it.drawable.toLowerCase()] = (m.group(1)!, m.group(2) ?? '');
+      final m = RegExp(r'ComponentInfo\{([^/}]+)/?([^}]*)\}')
+          .firstMatch(it.component);
+      if (m != null)
+        comp[it.drawable.toLowerCase()] = (m.group(1)!, m.group(2) ?? '');
     }
     final rels = [for (final img in info.images) img.rel];
+    final launcherImg = _pickPackLauncherImage(info.images);
+    if (launcherImg != null) {
+      packIconPath = launcherImg.abs;
+    }
     final keep = packIconIndexes(rels, comp);
     var k = 0;
     final list = [
@@ -92,28 +160,68 @@ extension PbControllerSources on PackBuilderController {
           final img = info.images[i];
           final stem = p.basenameWithoutExtension(img.rel).toLowerCase();
           final c = comp[stem];
-          return PbIcon(id: '$prefix${k++}', file: p.basename(img.rel), package: c?.$1 ?? '', activity: c?.$2 ?? '', path: img.abs);
+          return PbIcon(
+            id: '$prefix${k++}',
+            file: p.basename(img.rel),
+            package: c?.$1 ?? '',
+            activity: c?.$2 ?? '',
+            path: img.abs,
+          );
         }(),
     ];
     final days = [
       for (final d in packCalendarDays(rels, comp))
-        PbIcon(id: '${prefix}d${d.day}_${d.index}', file: p.basename(info.images[d.index].rel), package: d.package, activity: d.activity, path: info.images[d.index].abs, calendarDay: d.day),
+        PbIcon(
+          id: '${prefix}d${d.day}_${d.index}',
+          file: p.basename(info.images[d.index].rel),
+          package: d.package,
+          activity: d.activity,
+          path: info.images[d.index].abs,
+          calendarDay: d.day,
+        ),
     ];
     return (list, comp.isNotEmpty, days);
   }
 
   /// Calendar days of a pack become the days of their app: they replace the
   /// days this app had (the app's one row shows them as variants).
+  /// Clock apps of a pack that are installed here (all of them off Android).
+  Future<int> _clockAppsOf(String input) async {
+    final clocks = await ImportService.clockIn([input]);
+    final installed = Platform.isAndroid
+        ? {for (final a in await PlatformService.listApps()) a.package}
+        : null;
+    return ImportService.installedClock(
+      clocks,
+      installed,
+    ).map((k) => k.split('/').first).toSet().length;
+  }
+
   Future<void> _adoptDays(List<PbIcon> days, int stamp) async {
     if (days.isEmpty) return;
-    final dir = Directory(p.join(AppPaths.I.root.path, 'pack_imported', '$stamp'));
+    final dir = Directory(
+      p.join(AppPaths.I.root.path, 'pack_imported', '$stamp'),
+    );
     await dir.create(recursive: true);
     final copied = <PbIcon>[];
     for (final d in days) {
       if (d.path == null) continue;
-      final dest = p.join(dir.path, 'calendar_${sanitizeDrawableName(name: d.package)}_${d.calendarDay}_${d.id.hashCode.toUnsigned(32).toRadixString(16)}.png');
+      final dest = p.join(
+        dir.path,
+        'calendar_${sanitizeDrawableName(name: d.package)}_${d.calendarDay}_${d.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
+      );
       await File(d.path!).copy(dest);
-      copied.add(PbIcon(id: d.id, label: d.label, package: d.package, activity: d.activity, file: d.file, path: dest, calendarDay: d.calendarDay));
+      copied.add(
+        PbIcon(
+          id: d.id,
+          label: d.label,
+          package: d.package,
+          activity: d.activity,
+          file: d.file,
+          path: dest,
+          calendarDay: d.calendarDay,
+        ),
+      );
     }
     final apps = {for (final d in copied) d.package};
     calendars.removeWhere((g) => apps.contains(g.package));
@@ -123,13 +231,22 @@ extension PbControllerSources on PackBuilderController {
   /// The days of the calendar app of [r] (empty for other apps), by day.
   List<PbIcon> calendarDaysOf(PbRow r) {
     final days = calendars.where((g) => g.path != null);
-    return groupCalendarDays(days, packageOf: (g) => g.package, dayOf: (g) => g.calendarDay)[r.original.package] ?? const [];
+    return groupCalendarDays(
+          days,
+          packageOf: (g) => g.package,
+          dayOf: (g) => g.calendarDay,
+        )[r.original.package] ??
+        const [];
   }
 
   /// Rows of the apps named by the change check ("pkg/activity" or "pkg").
   List<PbRow> rowsOfComponents(Set<String> comps) {
     final pkgs = {for (final c in comps) c.split('/').first};
-    return [for (final r in rows) if (r.original.package.isNotEmpty && pkgs.contains(r.original.package)) r];
+    return [
+      for (final r in rows)
+        if (r.original.package.isNotEmpty && pkgs.contains(r.original.package))
+          r,
+    ];
   }
 
   /// Empties the list of file originals; the installed apps and the icons
@@ -153,27 +270,82 @@ extension PbControllerSources on PackBuilderController {
     if (kind == 'folder') {
       input = await ImportService.pickFolder();
     } else {
-      final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip', 'apk'], dialogTitle: S.zipOApk);
-      input = r?.files.single.path;
+      // one picker for every source: the first ZIP or APK picked is read as the pack
+      final picks = await ImportService.readable(
+        await ImportService.pickPaths(),
+      );
+      for (final p in picks) {
+        if (ImportService.classify(p) == ImportKind.archive) {
+          input = p;
+          break;
+        }
+      }
+      if (input == null && picks.isNotEmpty) {
+        _set(S.ux3iUnsupportedFile, running: false);
+        return;
+      }
     }
     if (input == null) return;
     _set(S.pbLettura, running: true);
     try {
       final stamp = DateTime.now().millisecondsSinceEpoch;
-      final (list, isPack, days) = await _readSource(input, original ? 'o${stamp}_' : 'g${stamp}_');
+      final (list, isPack, days) = await _readSource(
+        input,
+        original ? 'o${stamp}_' : 'g${stamp}_',
+      );
+      // a pack with calendar or clock entries: the review picks what is imported
+      final clockApps = isPack ? await _clockAppsOf(input) : 0;
+      if (isPack && (days.isNotEmpty || clockApps > 0)) {
+        final choice = await pickModeImpl(
+          icons: list.length,
+          calendarDays: days.length,
+          calendarApps: days.map((d) => d.package).toSet().length,
+          clockApps: clockApps,
+        );
+        if (choice == null) {
+          _set(null, running: false);
+          return;
+        }
+        if (choice.mode == ImportMode.calendarOnly) {
+          await _adoptDays(days, stamp);
+          _set(null, running: false);
+          return;
+        }
+        if (choice.mode == ImportMode.clockOnly) {
+          clockOn = true;
+          _set(null, running: false);
+          return;
+        }
+        if (choice.clock && clockApps > 0) {
+          clockOn = true;
+        }
+      }
       // an icon pack, read next to the installed apps (Android), holds finished
       // icons: they are adopted as they are, never rendered again as originals
       // without the catalogue (Windows) the pack's icons are the rows instead:
       // still finished, never rendered again
       if (original && isPack) {
         final catalogue = originals.any((o) => o.id.startsWith('app:'));
-        await _adoptPack([for (var i = 0; i < list.length; i++) list[i].withId('pk${stamp}_$i')], stamp, days: days, asOriginals: !catalogue);
+        await _adoptPack(
+          [
+            for (var i = 0; i < list.length; i++)
+              list[i].withId('pk${stamp}_$i'),
+          ],
+          stamp,
+          days: days,
+          asOriginals: !catalogue,
+        );
         return;
       }
       if (!original && isPack) await _adoptDays(days, stamp);
       (original ? originals : generated).addAll(list);
       _reindex();
-      _set(original ? S.pbOriginaliCaricati(originals.length) : S.pbGenerateCaricate(generated.length), running: false);
+      _set(
+        original
+            ? S.pbOriginaliCaricati(originals.length)
+            : S.pbGenerateCaricate(generated.length),
+        running: false,
+      );
       if (rows.isNotEmpty || original) await match();
     } catch (e) {
       _set(S.errore(e), running: false);
@@ -182,11 +354,15 @@ extension PbControllerSources on PackBuilderController {
 
   /// Studio › "Manda al Pack": generated icons (with app label/package when
   /// known) become step 2; they are matched right away when originals exist.
-  Future<int> addFromStudio(List<PbIcon> all) async {
+  /// [plated]: ids of the icons that come without a source (bytes only); their
+  /// plated output is used as it is, every other icon is rendered from its source.
+  Future<int> addFromStudio(List<PbIcon> all, {Set<String> plated = const {}}) async {
     if (all.isEmpty) return 0;
     // calendar days are kept apart (all of them go into the pack, with a
     // <calendar> entry); the app's row shows today's day, as the launcher
-    final cal = all.where((g) => g.calendarDay > 0 && g.package.isNotEmpty).toList();
+    final cal = all
+        .where((g) => g.calendarDay > 0 && g.package.isNotEmpty)
+        .toList();
     if (cal.isNotEmpty) {
       final apps = cal.map((g) => '${g.package}/${g.activity}').toSet();
       calendars.removeWhere((g) => apps.contains('${g.package}/${g.activity}'));
@@ -196,10 +372,24 @@ extension PbControllerSources on PackBuilderController {
     final icons = [
       ...all.where((g) => g.calendarDay == 0),
       for (final g in cal)
-        if (g.calendarDay == today) PbIcon(id: 'studio:calendar:${g.package}', label: g.label, package: g.package, activity: g.activity, file: g.file, path: g.path),
+        if (g.calendarDay == today)
+          PbIcon(
+            id: 'studio:calendar:${g.package}',
+            label: g.label,
+            package: g.package,
+            activity: g.activity,
+            file: g.file,
+            path: g.path,
+          ),
     ];
     if (icons.isEmpty) {
-      _set(S.calendarioNelPack(cal.map((g) => g.package).toSet().length), running: false);
+      if (lightDarkOn && lightDarkSupported) {
+        await _ensureCalendarLightDarkVariants(force: true);
+      }
+      _set(
+        S.calendarioNelPack(cal.map((g) => g.package).toSet().length),
+        running: false,
+      );
       notifyListeners();
       return all.length;
     }
@@ -211,7 +401,10 @@ extension PbControllerSources on PackBuilderController {
     };
     for (final g in icons) {
       if (g.package.isNotEmpty) continue;
-      final o = byNorm[PackBuilderController._norm(p.basenameWithoutExtension(g.file))];
+      final o =
+          byNorm[PackBuilderController._norm(
+            p.basenameWithoutExtension(g.file),
+          )];
       if (o != null) {
         g.package = o.package;
         if (g.activity.isEmpty) g.activity = o.activity;
@@ -219,8 +412,21 @@ extension PbControllerSources on PackBuilderController {
     }
     final ids = icons.map((g) => g.id).toSet();
     // the newest Studio icon of an app replaces the older Studio ones
-    final keys = icons.where((g) => g.package.isNotEmpty).map(PackBuilderController._studioKey).toSet();
-    generated.removeWhere((g) => ids.contains(g.id) || (g.id.startsWith('studio:') && keys.contains(PackBuilderController._studioKey(g))));
+    final keys = icons
+        .where((g) => g.package.isNotEmpty)
+        .map(PackBuilderController._studioKey)
+        .toSet();
+    generated.removeWhere(
+      (g) =>
+          ids.contains(g.id) ||
+          (g.id.startsWith('studio:') &&
+              keys.contains(PackBuilderController._studioKey(g))),
+    );
+    // rendered from the source (plated once by the Pack), not the Studio's plated output
+    await renderStudioSources([
+      for (final g in icons)
+        if (!plated.contains(g.id)) g,
+    ]);
     generated.addAll(icons);
     _reindex();
     // Studio wins over what was there: older hand associations and hand-made
@@ -228,17 +434,45 @@ extension PbControllerSources on PackBuilderController {
     final corr = AppState.I.packCorrections;
     for (final o in originals) {
       if (_studioFor(o, among: icons) == null) continue;
+      o.isFresh = false;
       final c = corr[o.key];
-      if (c != null && c['generated'] != null) AppState.I.update(() => corr[o.key] = {...c, 'generated': null});
+      if (c != null && (c['generated'] != null || c['fresh'] == true)) {
+        AppState.I.update(
+          () => corr[o.key] = {...c, 'generated': null, 'fresh': false},
+        );
+      }
       custom.remove(o.key);
+      for (final r in rows) {
+        if (r.original.id == o.id) {
+          r.manual = false;
+          r.custom = false;
+          if (r.generatedId?.startsWith('gen:') ?? false) {
+            r.generatedId = null;
+          }
+        }
+      }
     }
     _set(S.pbGenerateCaricate(generated.length), running: false);
     if (originals.isNotEmpty) await match();
+    if (lightDarkOn && lightDarkSupported) {
+      for (final o in originals) {
+        final studioIcon = _studioFor(o, among: icons);
+        if (studioIcon == null) continue;
+        final dPath = studioIcon.darkPath;
+        final lPath = studioIcon.lightPath;
+        if (dPath != null && File(dPath).existsSync()) {
+          darkVariantByKey[o.key] = dPath;
+        }
+        if (lPath != null && File(lPath).existsSync()) {
+          lightVariantByKey[o.key] = lPath;
+        }
+      }
+    }
     notifyListeners();
     return all.length;
   }
 
-  /// Opens a pack made by Icon Formatter (the one installed here, or an APK /
+  /// Opens a pack made by N-Studio (the one installed here, or an APK /
   /// ZIP from another phone): its icons become step 2, linked to their apps
   /// through its appfilter, ready to be edited; the next "Installa e applica"
   /// updates that pack and continues its version numbering.
@@ -259,7 +493,12 @@ extension PbControllerSources on PackBuilderController {
 
   /// Icons of an opened pack become step 2 (generated, finished): copied next
   /// to the app data, replacing the older copy of the same apps, then matched.
-  Future<int> _adoptPack(List<PbIcon> read, int stamp, {List<PbIcon> days = const [], bool asOriginals = false}) async {
+  Future<int> _adoptPack(
+    List<PbIcon> read,
+    int stamp, {
+    List<PbIcon> days = const [],
+    bool asOriginals = false,
+  }) async {
     // only icons linked to an app (a phone pack also holds empty slots)
     final list = read.where((g) => g.package.isNotEmpty).toList();
     await _adoptDays(days, stamp);
@@ -268,11 +507,23 @@ extension PbControllerSources on PackBuilderController {
       return 0;
     }
     // the extracted files live in the cache: keep a copy with the app data
-    final dir = Directory(p.join(AppPaths.I.root.path, 'pack_imported', '$stamp'));
+    final dir = Directory(
+      p.join(AppPaths.I.root.path, 'pack_imported', '$stamp'),
+    );
     await dir.create(recursive: true);
+    if (packIconPath != null && File(packIconPath!).existsSync()) {
+      try {
+        final iconDest = p.join(dir.path, 'pack_launcher.png');
+        await File(packIconPath!).copy(iconDest);
+        packIconPath = iconDest;
+      } catch (_) {}
+    }
     for (final g in list) {
       if (g.path == null) continue;
-      final dest = p.join(dir.path, '${sanitizeDrawableName(name: g.package)}_${g.id.hashCode.toUnsigned(32).toRadixString(16)}.png');
+      final dest = p.join(
+        dir.path,
+        '${sanitizeDrawableName(name: g.package)}_${g.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
+      );
       await File(g.path!).copy(dest);
       g.path = dest;
     }
@@ -282,12 +533,65 @@ extension PbControllerSources on PackBuilderController {
     generated.addAll(list);
     if (asOriginals) {
       // no installed-app rows: the pack's own icons are the rows (ids "pko...")
-      originals.removeWhere((o) => o.id.startsWith('pko') && pkgs.contains(o.key));
-      originals.addAll([for (var i = 0; i < list.length; i++) list[i].withId('pko${stamp}_$i')]);
+      originals.removeWhere(
+        (o) => o.id.startsWith('pko') && pkgs.contains(o.key),
+      );
+      originals.addAll([
+        for (var i = 0; i < list.length; i++) list[i].withId('pko${stamp}_$i'),
+      ]);
     }
     _reindex();
     _set(S.pbPackAperto(list.length), running: false);
     await match();
     return list.length;
+  }
+
+  /// Resets the current pack completely to a clean initial state (version 0),
+  /// removing all generated/imported icons, calendars and pack corrections.
+  Future<void> resetPack() async {
+    generated.clear();
+    calendars.clear();
+    custom.clear();
+    packIconPath = null;
+    originals.removeWhere((o) => !o.id.startsWith('app:'));
+    for (final o in originals) {
+      o.isFresh = false;
+    }
+    for (final r in rows) {
+      r.generatedId = null;
+      r.baseGeneratedId = null;
+      r.manual = false;
+      r.custom = false;
+      r.excluded = false;
+      r.changedOriginal = false;
+      r.auto = MatchState.missing;
+      r.reason = S.pbNessunaIcona;
+    }
+    rows.removeWhere((r) => !r.original.id.startsWith('app:'));
+    _genById.clear();
+    lightVariantByKey.clear();
+    darkVariantByKey.clear();
+    calendarLightVariantByKey.clear();
+    calendarDarkVariantByKey.clear();
+    AppState.I.update(() {
+      AppState.I.processedPackages.clear();
+      AppState.I.packCorrections.clear();
+      AppState.I.packLog.clear();
+    });
+    for (final dirPath in [
+      _customDir,
+      p.join(AppPaths.I.root.path, 'pack_imported'),
+    ]) {
+      final d = Directory(dirPath);
+      if (await d.exists()) {
+        await d.delete(recursive: true);
+      }
+    }
+    final sig = File(p.join(AppPaths.I.root.path, 'match_signatures.bin'));
+    if (await sig.exists()) await sig.delete();
+    _recount();
+    _persist();
+    _set(S.pbResetPackDone, running: false);
+    notifyListeners();
   }
 }

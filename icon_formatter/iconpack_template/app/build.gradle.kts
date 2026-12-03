@@ -2,9 +2,9 @@ plugins {
     id("com.android.application")
 }
 
-// Filled in by Icon Formatter (gradle -P...):
+// Filled in by N-Studio (gradle -P...):
 val packId = (project.findProperty("packId") as String?) ?: "com.iconformatter.pack.generated"
-val packName = (project.findProperty("packName") as String?) ?: "Icon Formatter Pack"
+val packName = (project.findProperty("packName") as String?) ?: "N-Studio Pack"
 val packVersionCode = ((project.findProperty("packVersionCode") as String?) ?: "1").toInt()
 val packVersionName = (project.findProperty("packVersionName") as String?) ?: "1.0"
 val packAccent = (project.findProperty("packAccent") as String?) ?: "#BA4CD4"
@@ -20,7 +20,7 @@ android {
         versionCode = packVersionCode
         versionName = packVersionName
         resValue("string", "app_name", packName)
-        // accent colour of Icon Formatter (Settings › Appearance)
+        // accent colour of N-Studio (Settings › Appearance)
         resValue("string", "accent", packAccent)
     }
 

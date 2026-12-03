@@ -1,0 +1,36 @@
+version: 2
+updates:
+  # Flutter / Dart packages
+  - package-ecosystem: pub
+    directory: /icon_formatter
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Rust crates — icon_core
+  - package-ecosystem: cargo
+    directory: /icon_formatter/native/icon_core
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Rust crates — rust workspace
+  - package-ecosystem: cargo
+    directory: /icon_formatter/rust
+    schedule:
+      interval: weekly
+      day: monday
+
+  # Gradle / Android
+  - package-ecosystem: gradle
+    directory: /icon_formatter/android
+    schedule:
+      interval: weekly
+      day: monday
+
+  # GitHub Actions
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday

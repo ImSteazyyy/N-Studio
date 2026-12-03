@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- share target, launcher shortcuts, toasts and the processing notification -->
 <resources>
-    <string name="share_label">Share with Icon Formatter</string>
+    <string name="share_label">Share with N-Studio</string>
     <string name="shortcut_check_short">Check now</string>
     <string name="shortcut_check_long">Check apps now</string>
     <string name="shortcut_refresh_short">Update day</string>
@@ -14,4 +14,13 @@
     <string name="toast_failed">Action failed</string>
     <string name="processing_channel">Icon processing</string>
     <string name="processing_title">Processing icons %1$d/%2$d</string>
+    <string name="notif_results_channel">Batch results and packs</string>
+    <string name="notif_app_title">N-Studio</string>
+    <string name="notif_batch_done">%1$d icons ready</string>
+    <string name="notif_batch_cancelled">Batch cancelled at %1$d of %2$d</string>
+    <string name="notif_batch_failed">Stopped by an error</string>
+    <string name="notif_action_open">Open</string>
+    <string name="notif_action_cancel">Cancel</string>
+    <string name="notif_pack_ready_title">Pack ready</string>
+    <string name="notif_pack_ready_text">Tap to apply</string>
 </resources>
