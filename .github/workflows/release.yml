@@ -21,7 +21,7 @@ jobs:
         shell: bash
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Version from pubspec, must match the tag
         id: ver
@@ -142,7 +142,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (for CHANGELOG.md)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Version and release notes
         id: ver
