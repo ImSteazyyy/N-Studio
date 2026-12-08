@@ -7,8 +7,8 @@ import 'package:icon_formatter/app/models.dart';
 import 'package:icon_formatter/app/state.dart';
 import 'package:icon_formatter/l10n/strings.dart';
 import 'package:icon_formatter/screens/pack/pb_controller.dart';
+import 'package:icon_formatter/screens/pack/pb_model.dart';
 import 'package:icon_formatter/screens/pack/pb_screen.dart';
-import 'package:icon_formatter/widgets/common.dart';
 import 'package:icon_formatter/widgets/slim_progress_card.dart';
 import 'package:icon_formatter/workspace/studio_top_zone.dart';
 
@@ -113,9 +113,9 @@ void main() {
             mode,
           ),
         );
-        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 1));
         expect(dismissed, 0);
-        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 1));
         expect(dismissed, 1);
       });
 
@@ -171,18 +171,10 @@ void main() {
           // the first row of tiles starts at or below the search row's bottom
           expect(firstTile.top, greaterThanOrEqualTo(row.bottom));
           // the band behind the row is the page token, fully opaque
-          final bandColors = tester
-              .widgetList<DecoratedBox>(
-                find.ancestor(
-                  of: find.byType(StudioSearchRow),
-                  matching: find.byType(DecoratedBox),
-                ),
-              )
-              .map((d) => d.decoration)
-              .whereType<BoxDecoration>()
-              .map((d) => d.color)
-              .whereType<Color>();
-          expect(bandColors, contains(AppTokens.of(brightness).page));
+          final surface = tester.widget<ColoredBox>(
+            find.byKey(const ValueKey('pinned-search-surface')),
+          );
+          expect(surface.color, AppTokens.of(brightness).page);
           expect(AppTokens.of(brightness).page.a, 1.0);
         },
       );
@@ -194,21 +186,33 @@ void main() {
   ) async {
     _phone(tester);
     final c = PackBuilderController.I;
+    c.rows
+      ..clear()
+      ..add(
+        PbRow(
+          PbIcon(
+            id: 'app:com.test.top',
+            label: 'Top',
+            package: 'com.test.top',
+          ),
+        ),
+      );
     c.status = 'Matching the icons…';
     c.progress = 0.46;
     c.busy = true;
     addTearDown(() {
+      c.rows.clear();
       c.status = null;
       c.progress = null;
       c.busy = false;
     });
     await tester.pumpWidget(
-      _app(const PackBuilderScreen(), 1.3, ThemeMode.light),
+      _app(const Material(child: PackBuilderScreen()), 1.3, ThemeMode.light),
     );
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     final strip = tester.getRect(find.byType(SlimProgressCard));
-    final firstCard = tester.getRect(find.byType(StepCard).first);
+    final firstCard = tester.getRect(find.text('Top').first);
     expect(firstCard.top, greaterThanOrEqualTo(strip.bottom + 8));
   });
 

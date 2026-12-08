@@ -49,7 +49,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: StatefulBuilder(
-          builder: (context, set) => SliderRow(label: 'Opacità', value: value, onChanged: (v) => set(() => value = v)),
+          builder: (context, set) => SliderRow(label: 'Opacità', icon: Icons.opacity, value: value, onChanged: (v) => set(() => value = v)),
         ),
       ),
     ));

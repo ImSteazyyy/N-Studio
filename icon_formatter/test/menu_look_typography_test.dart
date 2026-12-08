@@ -67,8 +67,8 @@ void main() {
       expect(tester.widget<Text>(find.text('Icons')).style!.fontWeight, FontWeight.w700);
       expect(find.text('3'), findsOneWidget, reason: 'count chip');
       final section = tester.widget<Text>(find.text('Selection'));
-      expect(section.style!.fontSize, AppType.body);
-      expect(section.style!.fontWeight, FontWeight.w600);
+      expect(section.style!.fontSize, AppType.label);
+      expect(section.style!.fontWeight, FontWeight.w700);
       for (final row in [
         find.byKey(const ValueKey('menu-Select all')),
         find.byKey(const ValueKey('menu-Clean again')),

@@ -273,6 +273,7 @@ class _HomePreviewState extends State<HomePreview> {
                 ),
               ),
               IconButton(
+                tooltip: S.chiudi,
                 icon: const Icon(Icons.close_rounded),
                 onPressed: () => Navigator.pop(context),
               ),

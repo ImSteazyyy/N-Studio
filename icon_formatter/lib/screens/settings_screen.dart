@@ -728,7 +728,6 @@ class _AiEnhancerSettingsCard extends StatelessWidget {
                 ),
               ),
               IconButton(
-                visualDensity: VisualDensity.compact,
                 icon: Icon(Icons.info_outline_rounded, size: 18, color: t.text2),
                 tooltip: 'Info AI Icon Enhancer',
                 onPressed: () => ScaffoldMessenger.of(context).showSnackBar(

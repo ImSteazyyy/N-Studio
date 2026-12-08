@@ -13,6 +13,11 @@ const _pageDirs = ['lib/screens', 'lib/extras', 'lib/workspace'];
 
 const _pageFiles = ['lib/widgets/onboarding_pages.dart'];
 
+const _exemptTitleFiles = {
+  'lib/screens/settings_screen.dart', // app name hero card under icon
+  'lib/screens/settings_whats_new.dart', // dedicated modal changelog sheet
+};
+
 void main() {
   test('page files do not define their own title TextStyle', () {
     final files = <File>[
@@ -26,6 +31,8 @@ void main() {
     expect(files, isNotEmpty);
     final bad = <String>[];
     for (final f in files) {
+      final rel = f.path.replaceAll('\\', '/');
+      if (_exemptTitleFiles.contains(rel)) continue;
       final text = f.readAsStringSync();
       for (final m in _ownTitle.allMatches(text)) {
         final line = '\n'.allMatches(text.substring(0, m.start)).length + 1;

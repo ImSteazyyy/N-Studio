@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app/design_tokens.dart';
 import '../app/theme.dart';
+import '../l10n/strings.dart';
 import '../workspace/workspace_controller.dart';
 import '../workspace/workspace_view.dart' show WorkTile;
 import 'common.dart';
@@ -400,6 +401,7 @@ class _HomePreviewSheetState extends State<HomePreviewSheet> {
               Row(
                 children: [
                   IconButton(
+                    tooltip: S.chiudi,
                     icon: Icon(
                       Icons.close_rounded,
                       color: _darkBg ? Colors.white : Colors.black,
@@ -417,6 +419,7 @@ class _HomePreviewSheetState extends State<HomePreviewSheet> {
                   ),
                   const SizedBox(width: AppSpace.sm),
                   IconButton(
+                    tooltip: _darkBg ? S.anteprimaChiaro : S.anteprimaScuro,
                     icon: Icon(
                       _darkBg
                           ? Icons.light_mode_outlined

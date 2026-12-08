@@ -1,9 +1,12 @@
 name: Release
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and attach (e.g. v1.1.1)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -28,6 +31,7 @@ jobs:
       - name: Version from pubspec, must match the tag
         id: ver
         run: |
+          TAG_NAME="${{ inputs.tag || github.ref_name }}"
           PUBSPEC_VERSION=$(sed -nE 's/^version:[[:space:]]*([^[:space:]]+).*/\1/p' icon_formatter/pubspec.yaml)
           VERSION=${PUBSPEC_VERSION%+*}
           BUILD_NUMBER=${PUBSPEC_VERSION##*+}
@@ -35,8 +39,8 @@ jobs:
             echo "::error::pubspec version must include a positive Android build number"
             exit 1
           fi
-          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match pubspec version v$VERSION"
+          if [ "$TAG_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $TAG_NAME does not match pubspec version v$VERSION"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"

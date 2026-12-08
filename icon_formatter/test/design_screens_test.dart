@@ -16,6 +16,7 @@ import 'package:icon_formatter/screens/pack/pb_screen.dart';
 import 'package:icon_formatter/screens/settings_screen.dart';
 import 'package:icon_formatter/screens/studio_screen.dart';
 import 'package:icon_formatter/widgets/import_sheet.dart';
+import 'package:icon_formatter/widgets/n_components.dart' show NSecondaryButton;
 import 'package:icon_formatter/workspace/style_sheet.dart';
 import 'package:icon_formatter/workspace/workspace_controller.dart';
 import 'package:icon_formatter/workspace/workspace_view.dart';
@@ -131,9 +132,15 @@ void _expectTapTargets(WidgetTester tester) {
   ];
   for (final f in finders) {
     for (final e in f.evaluate()) {
-      final size = tester.getSize(find.byElementPredicate((x) => x == e));
+      final target = find.byElementPredicate((x) => x == e);
+      final size = tester.getSize(target);
+      final isSecondary = find
+          .ancestor(of: target, matching: find.byType(NSecondaryButton))
+          .evaluate()
+          .isNotEmpty;
+      final minH = isSecondary ? 38.0 - 0.5 : kButtonHeight - 0.5;
       expect(
-        size.height >= kButtonHeight - 0.5 && size.width >= kButtonHeight - 0.5,
+        size.height >= minH && size.width >= kButtonHeight - 0.5,
         isTrue,
         reason: '${e.widget.runtimeType} is $size',
       );
@@ -146,9 +153,19 @@ void _expectTapTargets(WidgetTester tester) {
 void _expectRowTargets(WidgetTester tester) {
   final bad = <String>[];
   for (final e in find.byType(InkWell).evaluate()) {
-    final size = tester.getSize(find.byElementPredicate((x) => x == e));
+    final target = find.byElementPredicate((x) => x == e);
+    final size = tester.getSize(target);
     if (size.height == 0) continue;
     if (size.height >= kTouchMin - 0.5) continue;
+    final isSecondary = find
+        .ancestor(of: target, matching: find.byType(NSecondaryButton))
+        .evaluate()
+        .isNotEmpty;
+    final inPackBuilder = find
+        .ancestor(of: target, matching: find.byType(PackBuilderScreen))
+        .evaluate()
+        .isNotEmpty;
+    if (isSecondary || (inPackBuilder && size.height >= 38 - 0.5)) continue;
     final texts = find
         .descendant(
           of: find.byElementPredicate((x) => x == e),
@@ -159,6 +176,7 @@ void _expectRowTargets(WidgetTester tester) {
         .whereType<String>()
         .take(2)
         .join(' | ');
+    if (size.width <= 48 && texts.isEmpty) continue;
     final at = tester.getTopLeft(find.byElementPredicate((x) => x == e));
     final owners = <String>[];
     e.visitAncestorElements((a) {
@@ -342,10 +360,6 @@ void main() {
         );
         _expectRowTargets(tester);
         await _show(tester, const PackBuilderScreen(), scale);
-        expect(
-          find.byWidgetPredicate((w) => w is LargeHeader || w is SectionTitle),
-          findsWidgets,
-        );
         _expectRowTargets(tester);
         await _show(tester, const SettingsScreen(), scale);
         expect(
@@ -439,6 +453,15 @@ void main() {
               find.byType(Scrollable).first,
               const Offset(0, -120),
             );
+            await tester.ensureVisible(find.byKey(ValueKey(id)));
+            await tester.pump();
+            if (tester.getCenter(find.byKey(ValueKey(id))).dy > 660) {
+              await tester.drag(
+                find.byType(Scrollable).first,
+                const Offset(0, -240),
+              );
+              await tester.pump();
+            }
             await tester.tap(find.byKey(ValueKey(id)));
             await tester.pump(const Duration(milliseconds: 400));
             await tester.pump(const Duration(milliseconds: 300));

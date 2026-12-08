@@ -81,18 +81,22 @@ void main() {
     await _show(tester);
     await _openMenu(tester);
     expect(find.text(S.icone), findsWidgets);
-    for (final g in [
-      S.studioGruppoProgetto,
-      S.studioGruppoSelezione,
-      S.altroSezEsporta,
-      S.ux1aGruppoRimuovi,
+    for (final label in const [
+      'Seleziona tutte',
+      'Anteprima Home',
+      'Progetto (.nip)',
+      'Esporta ZIP',
+      'Svuota lista',
     ]) {
-      expect(find.text(g), findsWidgets, reason: g);
+      expect(find.text(label), findsWidgets, reason: label);
     }
     // select all is there with the count; selection-only rows stay hidden until picked
-    expect(find.byKey(ValueKey('menu-${S.studioSelezionaTutte}')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-Seleziona tutte')), findsOneWidget);
     expect(find.text('2'), findsWidgets);
-    expect(find.byKey(ValueKey('menu-${S.studioRielaboraSelezione}')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('menu-Includi solo selezionate')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -106,10 +110,14 @@ void main() {
     c.selectAll();
     await _show(tester);
     await _openMenu(tester);
-    expect(find.text(S.studioSelezionate(2)), findsWidgets);
-    expect(find.byKey(ValueKey('menu-${S.studioDeselezionaTutte}')), findsOneWidget);
-    expect(find.byKey(ValueKey('menu-${S.studioRielaboraSelezione}')), findsOneWidget);
-    expect(find.byKey(ValueKey('menu-${S.menuEditOne}')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('menu-Includi solo selezionate')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('menu-Modifica icona selezionata')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

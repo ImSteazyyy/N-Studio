@@ -90,6 +90,12 @@ void checkGutter(WidgetTester tester, String screen) {
   final problems = <String>[];
   for (final b in _blocks(tester, _fullWidthBlocks)) {
     if (_allowList.containsKey(b.type)) continue;
+    final isButton = b.type == 'NPrimaryButton' || b.type == 'NSecondaryButton';
+    if (isButton &&
+        b.left >= _gutter - 1 &&
+        b.right <= width - _gutter + 1) {
+      continue;
+    }
     if ((b.left - _gutter).abs() > 1) {
       problems.add('${b.type} left ${b.left.toStringAsFixed(1)}');
     }

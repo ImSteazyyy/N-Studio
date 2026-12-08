@@ -126,6 +126,11 @@ void main() {
           );
 
           // scroll to the end: the last card clears the pinned Cancel/Confirm bar
+          await tester.drag(
+            find.byType(Scrollable).first,
+            const Offset(0, -160),
+          );
+          await tester.pump();
           await tester.ensureVisible(find.byKey(const ValueKey('edit-more')));
           await tester.tap(find.byKey(const ValueKey('edit-more')));
           await tester.pump();

@@ -65,9 +65,9 @@ void main() {
     expect(got, [true, false]);
   });
 
-  test('the preview grounds are the dark and light control tokens', () {
+  test('the preview grounds are the dark control and light translucent plate tokens', () {
     expect(pbPreviewFill(true), AppTokens.dark.control);
-    expect(pbPreviewFill(false), AppTokens.light.control);
+    expect(pbPreviewFill(false), const Color(0xCCF6F6F8));
     expect(pbPreviewFill(true) == pbPreviewFill(false), isFalse);
   });
 }

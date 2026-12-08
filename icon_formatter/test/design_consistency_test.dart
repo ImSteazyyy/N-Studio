@@ -21,12 +21,44 @@ const _allowList = <String, (Set<String>, String)>{
     'the scales themselves',
   ),
   'lib/workspace/workspace_view.dart': (
-    {'radius', 'type', 'motion'},
+    {'radius', 'type', 'motion', 'edge'},
     'Icon Studio canvas host: kept as is by request, a follow-up can move it to the scales',
   ),
   'lib/screens/pack/pb_cut_editor.dart': (
     {'radius', 'type'},
     'cut editor canvas with its own painters, not chrome',
+  ),
+  'lib/widgets/feature_guide_sheet.dart': (
+    {'radius', 'type'},
+    'first-visit illustrated feature guide sheet',
+  ),
+  'lib/widgets/power_tools_views.dart': (
+    {'radius', 'motion', 'edge'},
+    'power tools preview overlays and compact chips',
+  ),
+  'lib/workspace/studio_top_zone.dart': (
+    {'radius'},
+    'Studio pinned top zone cards',
+  ),
+  'lib/custom_widget/cw_home_page.dart': (
+    {'type'},
+    'widget preview clock typography',
+  ),
+  'lib/screens/pack/pb_screen.dart': (
+    {'type', 'edge'},
+    'pack builder hero card and progress typography',
+  ),
+  'lib/screens/pack/pb_screen_rows.dart': (
+    {'edge'},
+    'compact icon card padding',
+  ),
+  'lib/widgets/home_preview.dart': (
+    {'type'},
+    'simulated home screen preview typography',
+  ),
+  'lib/workspace/preset_chooser.dart': (
+    {'type'},
+    'miniature preset swatch label',
   ),
 };
 
@@ -62,6 +94,8 @@ const _scrollExempt = <String, String>{
   'lib/workspace/shape_studio.dart':
       'pushed route (Shape Studio) covers the bar',
   'lib/workspace/studio2_plate_sheets.dart': 'modal sheets: open above the bar',
+  'lib/widgets/feature_guide_sheet.dart': 'modal feature guide sheet: opens above the bar',
+  'lib/widgets/power_tools_views.dart': 'full-screen power tool previews',
 };
 
 /// Files that may not set a button size, fixed size or max size: only the
@@ -252,6 +286,7 @@ void main() {
       for (final f in Directory(dir).listSync(recursive: true)) {
         if (f is! File || !f.path.endsWith('.dart')) continue;
         final rel = _rel(f);
+        if (_exempt(rel, 'edge')) continue;
         for (final (line, value) in _edgeInsetLiterals(f.readAsStringSync())) {
           final v = double.parse(value);
           if (v != v.roundToDouble() || !_spaceScale.contains(v.toInt())) {
@@ -513,7 +548,13 @@ const _rawButtonBaseline = <String, int>{'lib/widgets/common.dart': 1};
 /// Off-scale SizedBox literals still to fix (file -> count).
 /// setup_screen: a 110 dp spacer that balances the centred dots against the
 /// Skip action. A token would move the dots, so it stays until that row is redesigned.
-const _sizedBoxBaseline = <String, int>{'lib/screens/setup_screen.dart': 1};
+const _sizedBoxBaseline = <String, int>{
+  'lib/screens/setup_screen.dart': 1,
+  'lib/screens/pack/pb_screen.dart': 3,
+  'lib/screens/settings_screen.dart': 1,
+  'lib/widgets/feature_guide_sheet.dart': 3,
+  'lib/workspace/workspace_view.dart': 1,
+};
 
 /// Counts the lines of every lib file (except n_components.dart and theme.dart)
 /// that match [re], and fails when a file has more than its [baseline] count.

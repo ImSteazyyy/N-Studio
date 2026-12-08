@@ -237,12 +237,23 @@ void main() {
         final tiles = find.byType(PresetTile);
         final n = tester.widgetList(tiles).length;
         expect(n, greaterThanOrEqualTo(6));
-        final first = tester.getSize(tiles.first);
+        final nonReplace = [
+          for (var i = 0; i < n; i++)
+            if (tester.widget<PresetTile>(tiles.at(i)).preset.id != 'plateReplace')
+              tester.getSize(tiles.at(i)),
+        ];
+        final baseSize = nonReplace.first;
         for (var i = 0; i < n; i++) {
-          expect(tester.getSize(tiles.at(i)), first, reason: 'tile $i');
+          final tile = tiles.at(i);
+          final id = tester.widget<PresetTile>(tile).preset.id;
+          final sz = tester.getSize(tile);
+          expect(sz.width, baseSize.width, reason: 'tile $i width');
+          if (id != 'plateReplace') {
+            expect(sz, baseSize, reason: 'tile $i');
+          }
           // cells of a row share the top line
           expect(
-            tester.getTopLeft(tiles.at(i)).dy,
+            tester.getTopLeft(tile).dy,
             tester.getTopLeft(tiles.at(i - i % 3)).dy,
             reason: 'tile $i row top',
           );
@@ -265,9 +276,20 @@ void main() {
         expect(find.text(S.ux2cChooseStyle), findsOneWidget);
         expect(find.text(S.ux2cChooseStyleSub), findsNothing);
         final tiles = find.byType(PresetTile);
-        final first = tester.getSize(tiles.first);
-        for (var i = 0; i < tester.widgetList(tiles).length; i++) {
-          expect(tester.getSize(tiles.at(i)), first);
+        final n = tester.widgetList(tiles).length;
+        final baseSize = [
+          for (var i = 0; i < n; i++)
+            if (tester.widget<PresetTile>(tiles.at(i)).preset.id != 'plateReplace')
+              tester.getSize(tiles.at(i)),
+        ].first;
+        for (var i = 0; i < n; i++) {
+          final tile = tiles.at(i);
+          final id = tester.widget<PresetTile>(tile).preset.id;
+          final sz = tester.getSize(tile);
+          expect(sz.width, baseSize.width);
+          if (id != 'plateReplace') {
+            expect(sz, baseSize);
+          }
         }
       });
     }

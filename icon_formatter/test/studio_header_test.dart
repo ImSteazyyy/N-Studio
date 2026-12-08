@@ -309,13 +309,14 @@ void main() {
     await _show(tester);
     await tester.tap(find.byKey(const ValueKey('more-actions')));
     await tester.pump(const Duration(milliseconds: 500));
-    for (final g in [
-      S.studioGruppoProgetto,
-      S.studioGruppoSelezione,
-      S.altroSezEsporta,
-      S.ux1aGruppoRimuovi,
+    for (final label in const [
+      'Seleziona tutte',
+      'Anteprima Home',
+      'Progetto (.nip)',
+      'Esporta ZIP',
+      'Svuota lista',
     ]) {
-      expect(find.text(g), findsWidgets, reason: g);
+      expect(find.text(label), findsWidgets, reason: label);
     }
     expect(tester.takeException(), isNull);
   });

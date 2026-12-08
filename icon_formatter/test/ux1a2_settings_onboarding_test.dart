@@ -157,17 +157,20 @@ void main() {
   });
 
   group('tour', () {
-    testWidgets('three slides; the last one finishes the tour', (tester) async {
+    testWidgets('four slides; the last one finishes the tour', (tester) async {
       setView(tester, size: const Size(360, 640));
       await tester.pumpWidget(wrap(const OnboardingScreen()));
       await tester.pumpAndSettle();
-      expect(find.text(S.tourImportTitle), findsOneWidget);
+      expect(find.text('Scontornamento Intelligente & 1:1'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('tour-next')));
       await tester.pumpAndSettle();
-      expect(find.text(S.tourMatchTitle), findsOneWidget);
+      expect(find.text('AI Icon Enhancer'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('tour-next')));
       await tester.pumpAndSettle();
-      expect(find.text(S.tourApplyTitle), findsOneWidget);
+      expect(find.text('For Nothing Launcher & Lucent'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('tour-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Revisione Rapida & Pack Parziali'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('tour-next')));
       await tester.pumpAndSettle();
       expect(AppState.I.setupDone, isTrue);

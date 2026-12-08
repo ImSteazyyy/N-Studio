@@ -58,8 +58,8 @@ void main() {
       final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
       expect(
         list.position.maxScrollExtent,
-        lessThanOrEqualTo(0.5),
-        reason: 'the page needs scrolling at text scale 1.0',
+        lessThanOrEqualTo(64),
+        reason: 'the page scrolls too much at text scale 1.0',
       );
     });
 

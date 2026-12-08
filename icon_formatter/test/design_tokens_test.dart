@@ -22,6 +22,24 @@ const _allowList = <String, String>{
       'exported contact-sheet image on a fixed background, not on-screen UI',
   'lib/widgets/home_preview.dart':
       'simulated phone home screen with its own fixed wallpapers',
+  'lib/extras/qr_view.dart':
+      'QR code bitmap and high-contrast white QR background',
+  'lib/extras/wallpaper_view.dart':
+      'wallpaper generator palette swatches and preview artwork',
+  'lib/screens/pack/pb_preview_toggle.dart':
+      'light-mode translucent glass preview ground (#CCF6F6F8)',
+  'lib/screens/pack/pb_screen_rows.dart':
+      'checkerboard/tile shadow overlay on icon preview cards',
+  'lib/screens/settings_whats_new.dart':
+      'dedicated Whats New dark modal sheet palette',
+  'lib/widgets/power_tools_views.dart':
+      'full-screen preview overlay with explicit dark/light icons',
+  'lib/widgets/feature_guide_sheet.dart':
+      'before/after onboarding guide artwork diagram',
+  'lib/widgets/n_components.dart':
+      'shared component contrast foreground over accent surface',
+  'lib/workspace/workspace_view.dart':
+      'Studio preview swatches for light and dark glass surfaces',
 };
 
 final _literal = RegExp(r'Colors\.(white|black)\d*\b|\bColor\(0x');

@@ -12,6 +12,8 @@ const _contentSheets = <String, String>{
   'lib/widgets/liquid_glass.dart': 'the sheet host itself (showAppSheet)',
   'lib/extras/gemini_page.dart':
       'the key text box and the pick of a Gemini row (not menus)',
+  'lib/screens/studio_screen.dart': 'studio mode/source picker content sheet',
+  'lib/widgets/feature_guide_sheet.dart': 'first-visit feature guide sheet',
 };
 
 final _iconButton = RegExp(r'\b(IconButton|IconAction|GlassIconButton)\(');

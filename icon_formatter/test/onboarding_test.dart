@@ -22,7 +22,7 @@ void main() {
     for (final dark in [false, true]) {
       final tag = 'scale $scale, ${dark ? 'dark' : 'light'}';
 
-      testWidgets('tour has exactly three slides and finishes ($tag)', (
+      testWidgets('tour has four slides and finishes ($tag)', (
         tester,
       ) async {
         _phone(tester, scale: scale, dark: dark);
@@ -30,17 +30,21 @@ void main() {
         st.setupDone = false;
 
         await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
-        expect(find.text(S.tourImportTitle), findsOneWidget);
+        expect(find.text('Scontornamento Intelligente & 1:1'), findsOneWidget);
         expect(find.text(S.tourIndietro), findsNothing);
         expect(find.text(S.tourSalta), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('tour-next')));
         await tester.pumpAndSettle();
-        expect(find.text(S.tourMatchTitle), findsOneWidget);
+        expect(find.text('AI Icon Enhancer'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('tour-next')));
         await tester.pumpAndSettle();
-        expect(find.text(S.tourApplyTitle), findsOneWidget);
+        expect(find.text('For Nothing Launcher & Lucent'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('tour-next')));
+        await tester.pumpAndSettle();
+        expect(find.text('Revisione Rapida & Pack Parziali'), findsOneWidget);
         // Skip stays on the last slide too
         expect(find.text(S.tourSalta), findsOneWidget);
         expect(find.text(S.tourInizia), findsOneWidget);
