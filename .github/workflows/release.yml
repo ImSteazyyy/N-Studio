@@ -43,7 +43,7 @@ jobs:
           echo "universal_build_number=$((5000 + BUILD_NUMBER))" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
