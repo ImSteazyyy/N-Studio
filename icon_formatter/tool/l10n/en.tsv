@@ -1535,3 +1535,20 @@ pbResetPackTitle	'Reset the pack?'
 pbResetPackBody	'All generated and imported icons and pack corrections will be deleted to start from scratch. Installed apps stay.'
 pbResetPackDone	'Pack reset to clean initial state'
 cutManualBtn	'Manual cut-out (Eraser)'
+xtInspDuplicates	"Duplicate components"
+gemGlassStyle	"Glass"
+gemGlassStylePrompt	"Translucent glass surface with soft reflections and clean edges."
+baseRestoreIgnored	"Restore all excluded apps"
+wallFluid	"Fluid"
+wallSmoke	"Smoke"
+wallSlime	"Slime"
+wallConcentric	"Concentric"
+wallGrid	"Grid"
+wallDotWave	"Dot wave"
+wallPaletteHex	"HEX palette · up to 4 colors"
+wallDensity	"Density"
+wallGlow	"Glow"
+wallRedAccent	"Nothing Red"
+wallWhiteAccent	"Pure white"
+wallSave4K	"Save 4K"
+wallFourthColour	"Fourth color"

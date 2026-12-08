@@ -508,7 +508,10 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
                       style: TextStyle(fontSize: AppType.label, color: t.text2),
                     ),
                     const SizedBox(height: AppSpace.sm),
-                    ...main,
+                    NGroupedCard(
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+                      children: main,
+                    ),
                     if (fine.isNotEmpty)
                       Theme(
                         data: Theme.of(context)
@@ -1021,6 +1024,7 @@ class _FieldSlider extends StatelessWidget {
             ),
           ),
           Slider(
+            activeColor: t.accentRed,
             value: value.clamp(min, max),
             min: min,
             max: max,

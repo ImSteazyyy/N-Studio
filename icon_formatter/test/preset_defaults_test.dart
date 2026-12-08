@@ -24,7 +24,7 @@ const _dummy = TranslucentSettings(
 
 void main() {
   group('built-in looks', () {
-    test('four colour and mono looks, then the two Nothing looks', () {
+    test('colour and mono, Nothing, and plate replacement looks', () {
       final list = builtInPresets(_dummy);
       expect(list.map((p) => p.id), [
         'sqColour',
@@ -33,6 +33,7 @@ void main() {
         'ciMono',
         'nothingSq',
         'nothingCi',
+        'plateReplace',
       ]);
       expect(list.every((p) => p.builtIn && p.lucent != null), isTrue);
 
@@ -41,6 +42,7 @@ void main() {
       expect(shapes['sqMono'], LucentShape.squircle);
       expect(shapes['ciColour'], LucentShape.circle);
       expect(shapes['ciMono'], LucentShape.circle);
+      expect(list.last.lucent!.plateReplace, isTrue);
 
       final mono = {for (final p in list) p.id: p.lucent!.monochrome};
       expect(mono, {
@@ -50,6 +52,7 @@ void main() {
         'ciMono': true,
         'nothingSq': false,
         'nothingCi': false,
+        'plateReplace': false,
       });
     });
 
@@ -63,7 +66,7 @@ void main() {
           expect(p.lucent!.dark, isTrue, reason: p.id);
           expect(
             p.lucent!.backdropAlphaDark,
-            closeTo(0x66 / 255, 1e-9),
+            closeTo(0x38 / 255, 1e-9),
             reason: p.id,
           );
           expect(p.lucent!.rim, 0, reason: p.id);

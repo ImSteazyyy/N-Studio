@@ -1560,4 +1560,21 @@ class Strings {
   String get pbResetPackBody => 'Tutte le icone generate, importate e le correzioni del pack verranno eliminate per ripartire da zero. Le app installate restano.';
   String get pbResetPackDone => 'Pack resettato allo stato iniziale';
   String get cutManualBtn => 'Scontorno manuale (Gomma)';
+  String get xtInspDuplicates => "Componenti duplicati";
+  String get gemGlassStyle => "Vetro";
+  String get gemGlassStylePrompt => "Superficie traslucida con riflessi morbidi e bordi puliti.";
+  String get baseRestoreIgnored => "Ripristina tutte le app escluse";
+  String get wallFluid => "Fluido";
+  String get wallSmoke => "Fumo";
+  String get wallSlime => "Melma";
+  String get wallConcentric => "Anelli";
+  String get wallGrid => "Griglia";
+  String get wallDotWave => "Onda di punti";
+  String get wallPaletteHex => "Palette HEX · fino a 4 colori";
+  String get wallDensity => "Densità";
+  String get wallGlow => "Bagliore";
+  String get wallRedAccent => "Rosso Nothing";
+  String get wallWhiteAccent => "Bianco puro";
+  String get wallSave4K => "Salva 4K";
+  String get wallFourthColour => "Quarto colore";
 }

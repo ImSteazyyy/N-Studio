@@ -13,6 +13,7 @@ import '../services/platform_service.dart';
 import '../widgets/color_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
 import 'cw_editor_controller.dart';
 import 'cw_model.dart';
@@ -106,6 +107,29 @@ class _CwEditorPageState extends State<CwEditorPage> {
     }
     c.apply(cwAddLayer(c.widget, layer));
     c.select(layer.id);
+  }
+
+  Future<void> _chooseLayer() async {
+    final options = [
+      (CwLayerKind.text, S.cwAddText, Icons.title_rounded),
+      (CwLayerKind.shape, S.cwAddShape, Icons.interests_outlined),
+      (CwLayerKind.image, S.cwAddImage, Icons.image_outlined),
+      (CwLayerKind.icon, S.cwAddIcon, Icons.apps_rounded),
+      (CwLayerKind.progress, S.cwAddBattery, Icons.battery_std_rounded),
+    ];
+    final kind = await showMenuSheet<CwLayerKind>(
+      context,
+      title: S.cwLayers,
+      rows: (sheet) => [
+        for (final (kind, label, icon) in options)
+          MenuRow(
+            title: label,
+            icon: icon,
+            onTap: () => Navigator.pop(sheet, kind),
+          ),
+      ],
+    );
+    if (kind != null && mounted) await _addKind(kind);
   }
 
   Future<void> _addKind(CwLayerKind kind) async {
@@ -221,8 +245,9 @@ class _CwEditorPageState extends State<CwEditorPage> {
 
   // ---- sheets ----
 
-  void _openLayerSheet() {
-    showAppSheet<void>(
+  Future<void> _openLayerSheet() async {
+    c.endEdit();
+    await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => ListenableBuilder(
@@ -233,7 +258,7 @@ class _CwEditorPageState extends State<CwEditorPage> {
           return _LayerSheet(
             key: ValueKey(l.id),
             layer: l,
-            onChanged: (next, {bool end = false}) {
+            onChanged: (next, {bool end = true}) {
               c.update(cwReplaceLayer(c.widget, next));
               if (end) c.endEdit();
             },
@@ -243,6 +268,7 @@ class _CwEditorPageState extends State<CwEditorPage> {
         },
       ),
     );
+    if (mounted) c.endEdit();
   }
 
   void _openWidgetSheet() {
@@ -278,7 +304,17 @@ class _CwEditorPageState extends State<CwEditorPage> {
         listenable: c,
         builder: (context, _) {
           final w = c.widget;
-          return pageWithHeader(context, w.name.isEmpty ? S.cwNew : w.name, _body(context));
+          return pageWithHeader(
+            context,
+            w.name.isEmpty ? S.cwNew : w.name,
+            _body(context),
+            subtitle: '${w.cols} × ${w.rows}',
+            corner: IconAction(
+              icon: Icons.add_to_home_screen_rounded,
+              tooltip: S.cwAddHome,
+              onPressed: _addToHome,
+            ),
+          );
         },
       ),
     );
@@ -302,26 +338,43 @@ class _CwEditorPageState extends State<CwEditorPage> {
           ),
           _canvas(t),
           const SizedBox(height: AppSpace.md),
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
-            children: [
-              NSecondaryButton(label: S.cwAddText, icon: Icons.title_rounded, onPressed: () => _addKind(CwLayerKind.text)),
-              NSecondaryButton(label: S.cwAddShape, icon: Icons.crop_square_rounded, onPressed: () => _addKind(CwLayerKind.shape)),
-              NSecondaryButton(label: S.cwAddImage, icon: Icons.image_outlined, onPressed: () => _addKind(CwLayerKind.image)),
-              NSecondaryButton(label: S.cwAddIcon, icon: Icons.apps_rounded, onPressed: () => _addKind(CwLayerKind.icon)),
-              NSecondaryButton(label: S.cwAddBattery, icon: Icons.battery_std_rounded, onPressed: () => _addKind(CwLayerKind.progress)),
-            ],
+          NSectionHeader(
+            S.cwLayers,
+            restoreLabel: S.aggiungi,
+            onRestore: _chooseLayer,
+            restoreKey: const ValueKey('cw-add-layer'),
           ),
-          const SizedBox(height: AppSpace.lg),
-          NSectionHeader(S.cwLayers),
           const SizedBox(height: AppSpace.sm),
           if (c.widget.layers.isEmpty)
             Text(S.cwNoLayers, style: TextStyle(fontSize: AppType.body, color: t.text2))
           else
-            for (var i = c.widget.layers.length - 1; i >= 0; i--)
-              _layerRow(c.widget.layers[i], i),
+            NGroupedCard(
+              children: [
+                for (var i = c.widget.layers.length - 1; i >= 0; i--)
+                  _layerRow(c.widget.layers[i], i),
+              ],
+            ),
           const SizedBox(height: AppSpace.md),
+          if (sel != null && sel.kind == CwLayerKind.text) ...[
+            NGroupedCard(
+              padding: const EdgeInsets.all(AppSpace.md),
+              children: [
+                SliderRow(
+                  key: const ValueKey('cw-selected-text-size'),
+                  label: S.cwSizeLabel,
+                  value: sel.size,
+                  min: 0.05,
+                  max: 1,
+                  defaultValue: 0.3,
+                  onChanged: (v) => c.update(
+                    cwReplaceLayer(c.widget, sel.copyWith(size: v)),
+                  ),
+                  onChangeEnd: (_) => c.endEdit(),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.md),
+          ],
           Row(
             children: [
               Expanded(
@@ -344,8 +397,6 @@ class _CwEditorPageState extends State<CwEditorPage> {
           const SizedBox(height: AppSpace.xl),
           NPrimaryButton(label: S.cwSave, icon: Icons.check_rounded, onPressed: _save),
           const SizedBox(height: AppSpace.sm),
-          NSecondaryButton(label: S.cwAddHome, icon: Icons.add_to_home_screen_rounded, onPressed: _addToHome),
-          const SizedBox(height: AppSpace.md),
           Text(S.cwNamesNote, style: TextStyle(fontSize: AppType.label, color: t.text3)),
         ],
       ),
@@ -649,13 +700,15 @@ class _LayerSheet extends StatelessWidget {
           label: label,
           icon: Icons.palette_outlined,
           onPressed: () async {
-            await showColorPicker(
+            final picked = await showColorPicker(
               context,
               initial: argb,
               title: label,
-              onChanged: (v) => onChanged(v, false),
+              onChanged: (v) {
+                if (context.mounted) onChanged(v, false);
+              },
             );
-            onChanged(argb, true);
+            if (context.mounted) onChanged(picked ?? argb, true);
           },
         ),
       );
@@ -691,7 +744,7 @@ class _TextFieldState extends State<_TextField> {
   Widget build(BuildContext context) => TextField(
     controller: _text,
     decoration: InputDecoration(hintText: S.cwTextHint),
-    onChanged: (v) => widget.onChanged(widget.layer.copyWith(text: v)),
+    onChanged: (v) => widget.onChanged(widget.layer.copyWith(text: v), end: false),
     onEditingComplete: () => widget.onChanged(widget.layer.copyWith(text: _text.text), end: true),
   );
 }

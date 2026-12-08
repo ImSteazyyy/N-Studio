@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:icon_formatter/app/state.dart';
-import 'package:icon_formatter/l10n/strings.dart';
 import 'package:icon_formatter/screens/pack/pb_controller.dart';
 import 'package:icon_formatter/screens/pack/pb_model.dart';
 import 'package:icon_formatter/screens/pack/pb_screen.dart';
 import 'package:icon_formatter/src/rust/api/engine.dart';
-import 'package:icon_formatter/widgets/n_components.dart';
 
 /// The Pack list: two sections (Matched, Missing) with their counts, and no
 /// "Verified" state anywhere.
@@ -49,14 +47,6 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 300));
-  }
-
-  /// The heading of a section, or null when that section is not shown.
-  String? titleOf(String key) {
-    final f = find.byKey(ValueKey(key));
-    return f.evaluate().isEmpty
-        ? null
-        : (f.evaluate().single.widget as NSectionHeader).title;
   }
 
   test(

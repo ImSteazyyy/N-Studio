@@ -1535,3 +1535,20 @@ pbResetPackTitle	'Pack zurücksetzen?'
 pbResetPackBody	'Alle generierten und importierten Icons sowie Korrekturen werden gelöscht. Installierte Apps bleiben erhalten.'
 pbResetPackDone	'Pack auf Anfangszustand zurückgesetzt'
 cutManualBtn	'Manueller Zuschnitt (Radierer)'
+xtInspDuplicates	"Doppelte Komponenten"
+gemGlassStyle	"Glas"
+gemGlassStylePrompt	"Durchscheinende Glasoberfläche mit weichen Reflexen und klaren Kanten."
+baseRestoreIgnored	"Alle ausgeschlossenen Apps wiederherstellen"
+wallFluid	"Flüssig"
+wallSmoke	"Rauch"
+wallSlime	"Schleim"
+wallConcentric	"Ringe"
+wallGrid	"Raster"
+wallDotWave	"Punktwelle"
+wallPaletteHex	"HEX-Palette · bis zu 4 Farben"
+wallDensity	"Dichte"
+wallGlow	"Leuchten"
+wallRedAccent	"Nothing-Rot"
+wallWhiteAccent	"Reines Weiß"
+wallSave4K	"4K speichern"
+wallFourthColour	"Vierte Farbe"

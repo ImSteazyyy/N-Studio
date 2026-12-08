@@ -727,29 +727,31 @@ class NGroupedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
     final t = context.tokens;
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: t.card,
+    return Material(
+      color: t.card,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: t.text3.withValues(alpha: 0.14)),
+        side: BorderSide(color: t.text3.withValues(alpha: 0.14)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                indent: AppSpace.lg,
-                endIndent: AppSpace.lg,
-                color: t.text3.withValues(alpha: 0.14),
-              ),
-            children[i],
+      child: Padding(
+        padding: padding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  indent: AppSpace.lg,
+                  endIndent: AppSpace.lg,
+                  color: t.text3.withValues(alpha: 0.14),
+                ),
+              children[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

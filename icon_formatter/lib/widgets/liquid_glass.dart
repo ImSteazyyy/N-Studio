@@ -133,7 +133,7 @@ class LiquidGlass extends StatelessWidget {
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: t.fg.withValues(alpha: 0.08)),
       ),
-      child: child,
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }

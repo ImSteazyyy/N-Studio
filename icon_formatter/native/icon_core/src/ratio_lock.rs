@@ -175,7 +175,10 @@ pub fn measure_ratio_lock(
     let ratio_y = (gh / ph).clamp(0.05, 1.25);
     let offset_x = ((gcx - pcx) / pw).clamp(-0.45, 0.45);
     let offset_y = ((gcy - pcy) / ph).clamp(-0.45, 0.45);
-    let is_full_bleed = ratio_x >= 0.94 || ratio_y >= 0.94;
+    // A tall or wide hairline alone is not full-bleed artwork: scaling it to
+    // cover the entire plate stretches a single line into a solid rectangle.
+    let is_full_bleed = (ratio_x >= 0.94 && ratio_y >= 0.50)
+        || (ratio_y >= 0.94 && ratio_x >= 0.50);
 
     OriginalRatioLock {
         ratio_x,
@@ -255,6 +258,13 @@ pub fn remove_noise_islands(glyph: &mut RgbaImage, min_cluster_px: usize) {
 
     for comp in comps {
         if comp.len() >= min_cluster_px {
+            continue;
+        }
+        // Tiny neutral bright strokes may be separate letters in a caption.
+        // Do not discard them merely because they lie outside the main word.
+        if comp.len() >= 2 && comp.iter().any(|&idx| {
+            raw[idx * 4] >= 180 && raw[idx * 4 + 1] >= 180 && raw[idx * 4 + 2] >= 180
+        }) {
             continue;
         }
         // Preserve 2..5 px details located inside the main symbol bounding box
@@ -528,17 +538,59 @@ pub fn extract_preplated_1_to_1(
     .count();
     if art_sides >= 3 {
         let gbox = alpha_bbox(img, ALPHA_TRIM_THRESHOLD)?;
-        let glyph = crop(img, gbox.0, gbox.1, gbox.2, gbox.3);
+        let mut glyph = crop(img, gbox.0, gbox.1, gbox.2, gbox.3);
+        // A neutral keyboard can extend to every edge and still sit on a
+        // separate translucent black plate. Remove the plate without flooding
+        // into the grey keys or the opaque lettering.
+        if med_a < 220 && med[0].max(med[1]).max(med[2]) <= 8 {
+            let coloured = glyph.pixels().any(|p| {
+                p[3] >= 160 && p[0].max(p[1]).max(p[2]) - p[0].min(p[1]).min(p[2]) >= 35
+            });
+            if !coloured {
+                for p in glyph.pixels_mut() {
+                    if p[3] < 220 && p[0].max(p[1]).max(p[2]) <= 8 {
+                        *p = image::Rgba([0, 0, 0, 0]);
+                    }
+                }
+            }
+        }
         let mut lock = measure_ratio_lock(plate_bbox, gbox);
         lock.is_full_bleed = true;
         return Some((glyph, gbox, lock));
     }
 
+    // Measure the plate's natural neutral alpha span (10th..90th percentile) so translucent plates
+    // with a top-to-bottom alpha gradient (e.g. alpha 106 at top -> 177 at bottom) never clip off
+    // at the bottom rim when `med_a` sits around 130..140.
+    let mut neutral_alphas: Vec<i32> = valid_samples
+        .iter()
+        .filter(|p| {
+            let (_, a_s, b_s) = srgb_to_cielab(p[0], p[1], p[2]);
+            (a_s * a_s + b_s * b_s).sqrt() < 18.0
+        })
+        .map(|p| p[3] as i32)
+        .collect();
+    neutral_alphas.sort_unstable();
+    let (plate_a_lo, plate_a_hi) = if !neutral_alphas.is_empty() {
+        let lo = neutral_alphas[neutral_alphas.len() / 10] - 24;
+        let hi = neutral_alphas[(neutral_alphas.len() * 9) / 10] + 24;
+        (lo.min(med_a - 42), hi.max(med_a + 42))
+    } else {
+        (med_a - 42, med_a + 42)
+    };
+    let pcx = ((px0 + px1) / 2) as i32;
+    let pcy = ((py0 + py1) / 2) as i32;
+    let is_saturated_dark = |r: u8, g: u8, b: u8| -> bool {
+        let mx = r.max(g).max(b);
+        let mn = r.min(g).min(b);
+        mx.saturating_sub(mn) >= 18 && (mx as u16) >= 2 * (mn as u16)
+    };
+
     let mut visited = vec![false; n];
     let mut is_bg = vec![false; n];
     let mut queue: Vec<usize> = Vec::with_capacity(n / 4);
 
-    let matches_plate = |idx: usize| -> bool {
+    let is_core_plate = |idx: usize| -> bool {
         let a = img.as_raw()[idx * 4 + 3] as i32;
         if a <= ALPHA_TRIM_THRESHOLD as i32 {
             return true;
@@ -548,48 +600,86 @@ pub fn extract_preplated_1_to_1(
         let b = img.as_raw()[idx * 4 + 2];
         let (l_star, a_star, b_star) = srgb_to_cielab(r, g, b);
         let chroma_cie = (a_star * a_star + b_star * b_star).sqrt();
-        // Translucent dark plate / corner shadow fringes (e.g. Contacts top-right blotch)
-        if a <= 175 && l_star <= 38.0 && chroma_cie <= 24.0 {
-            return true;
-        }
-        // BUG 1: Protect saturated and dark-tinted logo colours (e.g. Excel greens) from perimeter flood-fill.
-        if chroma_cie > 18.0 || (med_chroma_cie < 8.0 && chroma_cie > 10.0) {
+        if chroma_cie > 18.0 || (med_chroma_cie < 8.0 && chroma_cie > 11.0) {
             return false;
         }
-        let da = (a - med_a).abs();
-        let max_da = if med_a < 220 {
-            42
-        } else if med_chroma_cie < 10.0 && chroma_cie < 10.0 {
-            115
+        if med_a < 220 {
+            if a < plate_a_lo || a > plate_a_hi.min(215) {
+                return false;
+            }
         } else {
-            64
-        };
-        if da > max_da {
-            return false;
+            let da = (a - med_a).abs();
+            let max_da = if med_chroma_cie < 10.0 && chroma_cie < 10.0 { 115 } else { 64 };
+            if da > max_da {
+                return false;
+            }
         }
         let de_cie = ((l_star - med_lab_cie.0).powi(2)
             + (a_star - med_lab_cie.1).powi(2)
             + (b_star - med_lab_cie.2).powi(2))
         .sqrt();
-        if de_cie <= 22.0 || (med_chroma_cie < 8.0 && chroma_cie < 10.0 && l_star <= 42.0 && de_cie <= 28.0) {
+        de_cie <= 17.5
+    };
+
+    let matches_plate = |idx: usize| -> bool {
+        if is_core_plate(idx) {
             return true;
+        }
+        let a = img.as_raw()[idx * 4 + 3] as i32;
+        let r = img.as_raw()[idx * 4];
+        let g = img.as_raw()[idx * 4 + 1];
+        let b = img.as_raw()[idx * 4 + 2];
+        let (l_star, a_star, b_star) = srgb_to_cielab(r, g, b);
+        let chroma_cie = (a_star * a_star + b_star * b_star).sqrt();
+        let da = (a - med_a).abs();
+        let de_cie = ((l_star - med_lab_cie.0).powi(2)
+            + (a_star - med_lab_cie.1).powi(2)
+            + (b_star - med_lab_cie.2).powi(2))
+        .sqrt();
+        // Smooth translucent dark plate glows (e.g. TouchTunes violet haze, Siri warm halo,
+        // Contacts tab glow). Sharp-edged dark shapes (SayIt circle, Verizon V, RecForge2 wings,
+        // Planet of Lana grey band) are protected by the multi-pixel flood-fill gradient gate below.
+        let max_c = r.max(g).max(b);
+        if med_a < 230
+            && med_chroma_cie < 18.0
+            && med_lab_cie.0 < 35.0
+            && a <= 192
+            && a >= plate_a_lo - 12
+            && a <= (plate_a_hi + 14).min(200)
+            && l_star <= 34.0
+            && max_c <= 105
+        {
+            return true;
+        }
+        if chroma_cie > 22.0 {
+            return false;
+        }
+        if med_a < 220 {
+            if a < plate_a_lo - 6 || a > (plate_a_hi + 6).min(218) {
+                return false;
+            }
+        } else {
+            let max_da = if med_chroma_cie < 10.0 && chroma_cie < 10.0 { 115 } else { 64 };
+            if da > max_da {
+                return false;
+            }
         }
         // Smooth vertical luminance gradient on neutral dark plates (e.g. Notion, iPrismos)
-        if med_chroma_cie < 8.0 && chroma_cie < 8.0 && med_lab_cie.0 < 52.0 && l_star <= 60.0 && de_cie <= 34.0 {
+        if med_chroma_cie < 8.0 && chroma_cie < 8.0 && med_lab_cie.0 < 52.0 && l_star <= 58.0 && de_cie <= 32.0 {
             return true;
         }
-        // Translucent dark plate outer shadow fringes (low chroma, strictly dark).
-        let max_c = r.max(g).max(b);
         med_a < 235
-            && med_chroma_cie < 12.0
+            && med_chroma_cie < 18.0
             && med_lab.l < 0.28
             && max_c <= 48
             && l_star <= 30.0
             && a <= 215
     };
 
-    // 1. Outer-to-Inner Peel (Rim Removal 4 px) from outer transparent perimeter
-    // to destroy the 2-4px specular/light rim of pre-plated packs (e.g. iPrismos Dark).
+    // 1. Outer-to-Inner Peel from outer transparent perimeter:
+    // Strips 100% of the container specular rim + soft outer shadow on all 4 sides and 4 corners,
+    // following the inward luminance decay all the way to the dark plate while stopping cleanly at
+    // flat interior bands (Planet of Lana L* ~ 26), opaque glyphs, and saturated edge art.
     let mut outer_bg = vec![false; n];
     let mut ext_q: Vec<usize> = Vec::with_capacity(n / 4);
     for y in 0..h {
@@ -622,7 +712,48 @@ pub fn extract_preplated_1_to_1(
             }
         }
     }
-    let peel_px = ((pw.min(ph) as f32) * 0.028).round().clamp(4.0, 18.0) as i32;
+    let decays_to_plate_inward = |nx: i32, ny: i32| -> bool {
+        let dx_c = (pcx - nx).signum();
+        let dy_c = (pcy - ny).signum();
+        let mut dirs = [(0i32, 0i32); 2];
+        let mut d_len = 0usize;
+        if (pcx - nx).abs() >= (pcy - ny).abs() && dx_c != 0 {
+            dirs[d_len] = (dx_c, 0);
+            d_len += 1;
+        } else if dy_c != 0 {
+            dirs[d_len] = (0, dy_c);
+            d_len += 1;
+        }
+        if dx_c != 0 && dy_c != 0 {
+            dirs[d_len] = (dx_c, dy_c);
+            d_len += 1;
+        }
+        for &(ix, iy) in &dirs[..d_len] {
+            for k in 1..=4 {
+                let tx = nx + k * ix;
+                let ty = ny + k * iy;
+                if tx >= 0 && ty >= 0 && tx < w as i32 && ty < h as i32 {
+                    let tidx = ty as usize * w + tx as usize;
+                    if is_core_plate(tidx) {
+                        return true;
+                    }
+                    let tr = img.as_raw()[tidx * 4];
+                    let tg = img.as_raw()[tidx * 4 + 1];
+                    let tb = img.as_raw()[tidx * 4 + 2];
+                    let ta = img.as_raw()[tidx * 4 + 3];
+                    if med_a < 230 && ta > ALPHA_TRIM_THRESHOLD && ta <= 205 && !is_saturated_dark(tr, tg, tb) {
+                        let (tl, taa, tbb) = srgb_to_cielab(tr, tg, tb);
+                        let tch = (taa * taa + tbb * tbb).sqrt();
+                        if tl <= 18.0 && tch <= 18.0 {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+    let peel_px = ((pw.min(ph) as f32) * 0.036).round().clamp(6.0, 20.0) as i32;
     let mut peel_dist = vec![-1i32; n];
     let mut peel_q: Vec<usize> = Vec::with_capacity(n / 8);
     for (idx, &is_ext) in outer_bg.iter().enumerate() {
@@ -656,15 +787,29 @@ pub fn extract_preplated_1_to_1(
                 let nb = ny as usize * w + nx as usize;
                 if peel_dist[nb] == -1 {
                     peel_dist[nb] = d + 1;
-                    let (nl, na, nb_b) = srgb_to_cielab(
-                        img.as_raw()[nb * 4],
-                        img.as_raw()[nb * 4 + 1],
-                        img.as_raw()[nb * 4 + 2],
-                    );
+                    let nr = img.as_raw()[nb * 4];
+                    let ng = img.as_raw()[nb * 4 + 1];
+                    let nb_c = img.as_raw()[nb * 4 + 2];
+                    let nb_a = img.as_raw()[nb * 4 + 3];
+                    let (nl, na, nb_b) = srgb_to_cielab(nr, ng, nb_c);
                     let nb_chroma_cie = (na * na + nb_b * nb_b).sqrt();
-                    let is_specular_rim = d + 1 <= 6 && nb_chroma_cie <= 12.0 && nl > med_lab_cie.0 + 10.0;
-                    let is_glyph_art = nb_chroma_cie > 12.0 || (d + 1 > 4 && !is_specular_rim);
-                    if !is_glyph_art && med_chroma_cie < 12.0 {
+                    let sat_dark = is_saturated_dark(nr, ng, nb_c);
+                    let is_thin_rim = if med_a >= 235 {
+                        !sat_dark
+                            && nb_chroma_cie <= 14.0
+                            && ((d + 1 == 1 && nb_a <= 160)
+                                || is_core_plate(nb)
+                                || (nl > med_lab_cie.0 + 2.5
+                                    && nl <= med_lab_cie.0 + 36.0
+                                    && decays_to_plate_inward(nx, ny)))
+                    } else {
+                        nb_a <= 215
+                            && !sat_dark
+                            && ((d + 1 == 1 && nb_a <= 96 && nb_chroma_cie <= 24.0)
+                                || (nb_chroma_cie <= 16.0
+                                    && (nl > 31.0 || is_core_plate(nb) || decays_to_plate_inward(nx, ny))))
+                    };
+                    if is_thin_rim && med_chroma_cie < 18.0 {
                         visited[nb] = true;
                         is_bg[nb] = true;
                         peel_q.push(nb);
@@ -674,39 +819,64 @@ pub fn extract_preplated_1_to_1(
         }
     }
 
-    // Seed flood-fill strictly from components connected to the 4 outer image borders
-    // (image perimeter and outer-border-connected peel rim). Never seed or punch
-    // enclosed interior pockets inside the logo silhouette (e.g. Excel X, Camera lens).
+    // Seed flood-fill strictly from core plate pixels adjacent to the outer background / peeled rim.
+    // Never seed inside grey bands (Planet of Lana) or dark coloured tips (Verizon V) touching the edge.
     for idx in 0..n {
-        if !visited[idx] {
+        if !visited[idx] && is_core_plate(idx) {
             let x = idx % w;
             let y = idx / w;
-            let near_peel = (x > 0 && peel_dist[idx - 1] == peel_px)
-                || (x + 1 < w && peel_dist[idx + 1] == peel_px)
-                || (y > 0 && peel_dist[idx - w] == peel_px)
-                || (y + 1 < h && peel_dist[idx + w] == peel_px);
-            if near_peel && matches_plate(idx) {
+            let adj_peel = (x > 0 && is_bg[idx - 1])
+                || (x + 1 < w && is_bg[idx + 1])
+                || (y > 0 && is_bg[idx - w])
+                || (y + 1 < h && is_bg[idx + w]);
+            let on_border = x == 0 || y == 0 || x + 1 == w || y + 1 == h;
+            if adj_peel || on_border {
                 visited[idx] = true;
                 is_bg[idx] = true;
                 queue.push(idx);
             }
         }
     }
-    for y in 0..h {
-        for x in 0..w {
-            let on_border = x == 0 || y == 0 || x + 1 == w || y + 1 == h;
-            if on_border {
-                let idx = y * w + x;
-                if !visited[idx] && matches_plate(idx) {
-                    visited[idx] = true;
-                    is_bg[idx] = true;
-                    queue.push(idx);
+
+    let raw_in = img.as_raw();
+    let max_rgb_diff = |i1: usize, i2: usize| -> i16 {
+        let dr = (raw_in[i1 * 4] as i16 - raw_in[i2 * 4] as i16).abs();
+        let dg = (raw_in[i1 * 4 + 1] as i16 - raw_in[i2 * 4 + 1] as i16).abs();
+        let db = (raw_in[i1 * 4 + 2] as i16 - raw_in[i2 * 4 + 2] as i16).abs();
+        dr.max(dg).max(db)
+    };
+    // 2D isotropic translucent-shape gradient barrier across 4 orientations (H, V, Diag1, Diag2):
+    // Prevents flood-fill from sneaking tangentially along diagonal edges (Verizon V, RecForge2 wings,
+    // SayIt circle, Planet of Lana grey band: local 5px translucent span >= 48) while passing smoothly
+    // across wide/posterized plate glows (TouchTunes violet haze, Siri warm halo, Contacts tab glow: <= 28).
+    let has_sharp_2d_translucent_edge = |idx: usize| -> bool {
+        let nx = (idx % w) as i32;
+        let ny = (idx / w) as i32;
+        for (ax, ay) in [(1i32, 0i32), (0, 1), (1, 1), (1, -1)] {
+            let mut pts = [0usize; 5];
+            let mut len = 0usize;
+            for s in -2i32..=2 {
+                let tx = nx + s * ax;
+                let ty = ny + s * ay;
+                if tx >= 0 && ty >= 0 && tx < w as i32 && ty < h as i32 {
+                    let ti = ty as usize * w + tx as usize;
+                    let pa = raw_in[ti * 4 + 3];
+                    if pa > ALPHA_TRIM_THRESHOLD && pa < 205 && peel_dist[ti] <= 0 {
+                        pts[len] = ti;
+                        len += 1;
+                    }
+                }
+            }
+            for i in 0..len {
+                for j in (i + 1)..len {
+                    if max_rgb_diff(pts[i], pts[j]) >= 36 {
+                        return true;
+                    }
                 }
             }
         }
-    }
-
-    let raw_in = img.as_raw();
+        false
+    };
     let mut head = 0;
     while head < queue.len() {
         let p = queue[head];
@@ -722,13 +892,13 @@ pub fn extract_preplated_1_to_1(
         ];
         for nb in nbs.into_iter().flatten() {
             if !visited[nb] && matches_plate(nb) {
-                // Block crossing sharp high-gradient edges when expanding from plate pixels
-                // (never block stepping off the outer specular peel rim into the plate itself).
-                if peel_dist[p] < 0 && p_a > ALPHA_TRIM_THRESHOLD && raw_in[nb * 4 + 3] > ALPHA_TRIM_THRESHOLD {
-                    let dr = (raw_in[nb * 4] as i16 - raw_in[p * 4] as i16).abs();
-                    let dg = (raw_in[nb * 4 + 1] as i16 - raw_in[p * 4 + 1] as i16).abs();
-                    let db = (raw_in[nb * 4 + 2] as i16 - raw_in[p * 4 + 2] as i16).abs();
-                    if dr.max(dg).max(db) > 36 {
+                if p_a > ALPHA_TRIM_THRESHOLD && raw_in[nb * 4 + 3] > ALPHA_TRIM_THRESHOLD {
+                    let step1 = max_rgb_diff(nb, p);
+                    if is_core_plate(nb) {
+                        if step1 > 24 {
+                            continue;
+                        }
+                    } else if step1 > 28 || has_sharp_2d_translucent_edge(nb) {
                         continue;
                     }
                 }
@@ -740,9 +910,9 @@ pub fn extract_preplated_1_to_1(
     }
 
     // Interior closed-pocket plate removal (e.g. Roblox center hole, Seal body, ChatGPT loops,
-    // CapCut ribbons, Notion enclosed pockets) when the source plate is translucent (med_a < 235).
-    // Strictly requires matching both plate colour (dE <= 18) and translucent alpha (|a - med_a| <= 42)
-    // so opaque artwork (Excel white X, Camera opaque dark lens a=255) is NEVER touched.
+    // CapCut ribbons, Siri inner rings) when the source plate is translucent (med_a < 235).
+    // Strictly seeds ONLY from core plate pixels (dE <= 17.5) and expands smoothly so discrete
+    // translucent shapes (SayIt circle, Planet of Lana band, Verizon V, RecForge2) are never touched.
     if med_a < 235 {
         let mut p_vis = vec![false; n];
         let mut p_comp = Vec::with_capacity(512);
@@ -752,18 +922,18 @@ pub fn extract_preplated_1_to_1(
                 continue;
             }
             let sa = raw_in[start * 4 + 3] as i32;
-            if (sa - med_a).abs() > 42 || !matches_plate(start) {
+            if sa < plate_a_lo - 8 || sa > (plate_a_hi + 8).min(218) || !is_core_plate(start) {
                 continue;
             }
             p_comp.clear();
             p_q.clear();
             p_vis[start] = true;
             p_q.push(start);
-            let mut ph = 0;
+            let mut ph_i = 0;
             let mut de_sum = 0.0f32;
-            while ph < p_q.len() {
-                let p = p_q[ph];
-                ph += 1;
+            while ph_i < p_q.len() {
+                let p = p_q[ph_i];
+                ph_i += 1;
                 p_comp.push(p);
                 let (ls, as_, bs_) = srgb_to_cielab(raw_in[p * 4], raw_in[p * 4 + 1], raw_in[p * 4 + 2]);
                 let de = ((ls - med_lab_cie.0).powi(2) + (as_ - med_lab_cie.1).powi(2) + (bs_ - med_lab_cie.2).powi(2)).sqrt();
@@ -779,60 +949,26 @@ pub fn extract_preplated_1_to_1(
                 for nb in nbs.into_iter().flatten() {
                     if !is_bg[nb] && !p_vis[nb] {
                         let na = raw_in[nb * 4 + 3] as i32;
-                        if (na - med_a).abs() <= 42 && matches_plate(nb) {
-                            p_vis[nb] = true;
-                            p_q.push(nb);
+                        if na >= plate_a_lo - 12 && na <= (plate_a_hi + 14).min(218) && matches_plate(nb) {
+                            let step1 = max_rgb_diff(nb, p);
+                            let ok = if is_core_plate(nb) {
+                                step1 <= 24
+                            } else {
+                                step1 <= 28 && !has_sharp_2d_translucent_edge(nb)
+                            };
+                            if ok {
+                                p_vis[nb] = true;
+                                p_q.push(nb);
+                            }
                         }
                     }
                 }
             }
             let mean_de = de_sum / p_comp.len().max(1) as f32;
-            if p_comp.len() >= 12 && mean_de <= 26.0 {
+            if p_comp.len() >= 12 && mean_de <= 30.0 {
                 for &idx in &p_comp {
                     is_bg[idx] = true;
                 }
-            }
-        }
-    }
-
-    // Peel up to 14px of dark semi-transparent drop-shadow fringes hugging removed
-    // plates (e.g. Contacts tab shadow between central glyph and right colour bar)
-    // without ever touching opaque artwork or vivid colours.
-    if med_lab.l < 0.45 {
-        for _ in 0..14 {
-            let mut to_mark = Vec::new();
-            for idx in 0..n {
-                if is_bg[idx] {
-                    continue;
-                }
-                let r = img.as_raw()[idx * 4];
-                let g = img.as_raw()[idx * 4 + 1];
-                let b = img.as_raw()[idx * 4 + 2];
-                let a = img.as_raw()[idx * 4 + 3];
-                if a > 220 {
-                    continue;
-                }
-                let (l_star, a_star, b_star) = srgb_to_cielab(r, g, b);
-                let chroma_cie = (a_star * a_star + b_star * b_star).sqrt();
-                let is_dark_shadow = chroma_cie <= 28.0 && l_star <= 38.0;
-                if !is_dark_shadow {
-                    continue;
-                }
-                let x = idx % w;
-                let y = idx / w;
-                let adj_bg = (x > 0 && is_bg[idx - 1])
-                    || (x + 1 < w && is_bg[idx + 1])
-                    || (y > 0 && is_bg[idx - w])
-                    || (y + 1 < h && is_bg[idx + w]);
-                if adj_bg {
-                    to_mark.push(idx);
-                }
-            }
-            if to_mark.is_empty() {
-                break;
-            }
-            for idx in to_mark {
-                is_bg[idx] = true;
             }
         }
     }
@@ -939,6 +1075,34 @@ pub fn extract_preplated_1_to_1(
                 }
                 continue;
             }
+            // Estimate local removed background RGB from adjacent `is_bg` neighbors (falling back
+            // to `med_rgb`) so warm/violet/amber plate glows unmix without leaving a coloured cast.
+            let mut bg_acc = [0.0f32; 3];
+            let mut bg_cnt = 0.0f32;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
+                    if dx == 0 && dy == 0 {
+                        continue;
+                    }
+                    let nx = x as i32 + dx;
+                    let ny = y as i32 + dy;
+                    if nx >= 0 && ny >= 0 && nx < w as i32 && ny < h as i32 {
+                        let nb = ny as usize * w + nx as usize;
+                        if is_bg[nb] && orig_raw[nb * 4 + 3] > ALPHA_TRIM_THRESHOLD && peel_dist[nb] <= 0 {
+                            bg_acc[0] += orig_raw[nb * 4] as f32;
+                            bg_acc[1] += orig_raw[nb * 4 + 1] as f32;
+                            bg_acc[2] += orig_raw[nb * 4 + 2] as f32;
+                            bg_cnt += 1.0;
+                        }
+                    }
+                }
+            }
+            let local_bg = if bg_cnt > 0.0 {
+                [bg_acc[0] / bg_cnt, bg_acc[1] / bg_cnt, bg_acc[2] / bg_cnt]
+            } else {
+                med_rgb
+            };
+
             // Find the nearest immediate interior pixel (3x3 only) with greater boundary depth
             let mut best_fg = [orig_raw[idx * 4] as f32, orig_raw[idx * 4 + 1] as f32, orig_raw[idx * 4 + 2] as f32];
             let mut best_score = 0.0f32;
@@ -954,9 +1118,9 @@ pub fn extract_preplated_1_to_1(
                     if is_bg[nb] || boundary_dist[nb] <= boundary_dist[idx] || orig_raw[nb * 4 + 3] < 200 {
                         continue;
                     }
-                    let dr = orig_raw[nb * 4] as f32 - med_rgb[0];
-                    let dg = orig_raw[nb * 4 + 1] as f32 - med_rgb[1];
-                    let db = orig_raw[nb * 4 + 2] as f32 - med_rgb[2];
+                    let dr = orig_raw[nb * 4] as f32 - local_bg[0];
+                    let dg = orig_raw[nb * 4 + 1] as f32 - local_bg[1];
+                    let db = orig_raw[nb * 4 + 2] as f32 - local_bg[2];
                     let dist2 = dr * dr + dg * dg + db * db;
                     if dist2 > best_score {
                         best_score = dist2;
@@ -972,31 +1136,40 @@ pub fn extract_preplated_1_to_1(
             if best_score <= 144.0 {
                 continue;
             }
-            let vx = best_fg[0] - med_rgb[0];
-            let vy = best_fg[1] - med_rgb[1];
-            let vz = best_fg[2] - med_rgb[2];
+            let vx = best_fg[0] - local_bg[0];
+            let vy = best_fg[1] - local_bg[1];
+            let vz = best_fg[2] - local_bg[2];
             let v2 = vx * vx + vy * vy + vz * vz;
             let oa = orig_raw[idx * 4 + 3];
             let (_, pa, pb) = srgb_to_cielab(orig_raw[idx * 4], orig_raw[idx * 4 + 1], orig_raw[idx * 4 + 2]);
             let p_chroma = (pa * pa + pb * pb).sqrt();
-            if oa >= 180 && p_chroma > 16.0 {
-                continue;
-            }
+            let rr = orig_raw[idx * 4] as u16;
+            let gg = orig_raw[idx * 4 + 1] as u16;
+            let bb = orig_raw[idx * 4 + 2] as u16;
+            let dark_red_art = rr >= gg + 20 && rr >= bb + 20 && rr > 2 * gg && 2 * rr > 3 * bb;
             if v2 > 144.0 {
-                let px = orig_raw[idx * 4] as f32 - med_rgb[0];
-                let py = orig_raw[idx * 4 + 1] as f32 - med_rgb[1];
-                let pz = orig_raw[idx * 4 + 2] as f32 - med_rgb[2];
+                let px = orig_raw[idx * 4] as f32 - local_bg[0];
+                let py = orig_raw[idx * 4 + 1] as f32 - local_bg[1];
+                let pz = orig_raw[idx * 4 + 2] as f32 - local_bg[2];
                 let t = (px * vx + py * vy + pz * vz) / v2;
                 let tc = t.clamp(0.0, 1.0);
                 let perp2 = (px - tc * vx).powi(2) + (py - tc * vy).powi(2) + (pz - tc * vz).powi(2);
-                if perp2 < 42.0 * 42.0 && t < 0.98 {
-                    if tc <= 0.06 || (boundary_dist[idx] == 1 && oa < 85) {
+                // Protect solid dark-red or saturated opaque interior pixels, while still unmixing
+                // genuine edge anti-aliasing pixels blended with the dark plate (`t < 0.88`).
+                if dark_red_art && t >= 0.72 {
+                    continue;
+                }
+                if oa >= 180 && p_chroma > 16.0 && t >= 0.88 {
+                    continue;
+                }
+                if perp2 < 42.0 * 42.0 && t < 0.96 {
+                    if tc <= 0.06 || (boundary_dist[idx] == 1 && oa < 80) {
                         raw[idx * 4] = 0;
                         raw[idx * 4 + 1] = 0;
                         raw[idx * 4 + 2] = 0;
                         raw[idx * 4 + 3] = 0;
                     } else {
-                        let edge_trim = if boundary_dist[idx] == 1 && oa < 235 { 0.55 } else { 1.0 };
+                        let edge_trim = if boundary_dist[idx] == 1 && oa < 220 { 0.82 } else { 1.0 };
                         let new_a = (oa as f32 * tc * edge_trim).round().clamp(0.0, 255.0) as u8;
                         if new_a == 0 {
                             raw[idx * 4] = 0;
@@ -1057,8 +1230,34 @@ pub fn extract_preplated_1_to_1(
         }
     }
     let gbox = alpha_bbox(&isolated, ALPHA_TRIM_THRESHOLD)?;
+    let glyph_w = gbox.2.saturating_sub(gbox.0);
+    let glyph_h = gbox.3.saturating_sub(gbox.1);
+    if glyph_w * 100 < pw * 6 && glyph_h * 100 > ph * 90 {
+        // A single edge-to-edge stripe can be only one element of a grid.
+        // Keep the source composition instead of silently discarding the rest.
+        let source_box = alpha_bbox(img, ALPHA_TRIM_THRESHOLD)?;
+        let mut lock = measure_ratio_lock(plate_bbox, source_box);
+        lock.is_full_bleed = true;
+        return Some((crop(img, source_box.0, source_box.1, source_box.2, source_box.3), source_box, lock));
+    }
     let glyph = crop(&isolated, gbox.0, gbox.1, gbox.2, gbox.3);
     let mut lock = measure_ratio_lock(plate_bbox, gbox);
+    let opaque = glyph.pixels().filter(|p| p[3] >= 120).count();
+    let area = (glyph.width() as usize) * (glyph.height() as usize);
+    if lock.is_full_bleed && lock.ratio_y < 0.85 && opaque * 2 < area && art_sides >= 2 {
+        // A sparse wide extraction whose original top/bottom sides actually carried neutral keycaps
+        // may have lost background tiles; keep the whole source rather than stretching fragments.
+        // Wide horizontal swirls on dark plates (`art_sides < 2`, e.g. Magic Fluids) keep their clean cutout.
+        let source_box = alpha_bbox(img, ALPHA_TRIM_THRESHOLD)?;
+        let mut whole_lock = measure_ratio_lock(plate_bbox, source_box);
+        whole_lock.is_full_bleed = true;
+        return Some((crop(img, source_box.0, source_box.1, source_box.2, source_box.3), source_box, whole_lock));
+    }
+    // Any cut-out symbol whose plate was stripped (e.g. Siri ring, circles, badges) MUST keep its
+    // exact 1:1 original ratio instead of being expanded + cropped by the full-bleed path.
+    if opaque * 100 < area * 80 || lock.ratio_x < 0.98 || lock.ratio_y < 0.98 {
+        lock.is_full_bleed = false;
+    }
     // If an asymmetric icon has an edge tab hugging the right plate edge (e.g. Contacts),
     // anchor its right edge flush to `plate_bbox.2` so no thin white gap appears on Light plates.
     let pw_f = (plate_bbox.2.saturating_sub(plate_bbox.0)).max(1) as f32;
@@ -1219,6 +1418,9 @@ pub fn render_lucent_ratio_locked(
     };
 
     let mut scaled = resize_premultiplied(&trimmed, target_w, target_h);
+    if !lock.is_full_bleed && target_w > trimmed.width() * 5 / 4 {
+        crate::effects::unsharp(&mut scaled, 0.24);
+    }
     // Maps Dark mode: despeckle isolated dark compression noise pixels (L* < 18, C* < 8)
     // near the translucent circle so they blend cleanly onto #141416 without spots.
     if dark_plate && lock.is_full_bleed && !lp.monochrome {
@@ -1357,7 +1559,6 @@ pub fn render_lucent_ratio_locked(
                             px[0] = lr;
                             px[1] = lg;
                             px[2] = lb;
-                            px[3] = px[3].max(242);
                         }
                     }
                 }
@@ -1375,22 +1576,18 @@ pub fn render_lucent_ratio_locked(
                     let ch = (a_s * a_s + b_s * b_s).sqrt();
                     let rgb_spread = px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2]);
                     if ch <= 22.0 && rgb_spread <= 28 {
-                        if l_s <= 28.0 {
-                            px[0] = 0;
-                            px[1] = 0;
-                            px[2] = 0;
-                            px[3] = 0;
-                        } else if l_s >= 76.0 {
-                            px[0] = 24;
-                            px[1] = 24;
-                            px[2] = 27;
-                            px[3] = 255;
+                        // Keep the original alpha and interpolate the tonal curve.
+                        // Abrupt thresholds flatten keycap shading and turn the
+                        // anti-aliased edges of letters into opaque stair steps.
+                        let target_l = if l_s < 65.0 {
+                            96.0 - l_s * (30.0 / 65.0)
                         } else {
-                            px[0] = 228;
-                            px[1] = 228;
-                            px[2] = 231;
-                            px[3] = 255;
-                        }
+                            66.0 - ((l_s - 65.0) / 35.0).clamp(0.0, 1.0) * 54.0
+                        };
+                        let [r, g, b] = cielab_to_srgb(target_l, 0.0, 0.0);
+                        px[0] = r;
+                        px[1] = g;
+                        px[2] = b;
                     }
                 }
             }
@@ -1558,34 +1755,42 @@ pub fn render_maps_light_isolated(original: &RgbaImage, processed_roads: &mut Rg
 }
 
 fn resize_premultiplied(img: &RgbaImage, target_w: u32, target_h: u32) -> RgbaImage {
-    if img.width() == target_w && img.height() == target_h {
+    let (sw, sh) = img.dimensions();
+    if sw == target_w && sh == target_h {
         return img.clone();
     }
-    let mut premul = img.clone();
-    for px in premul.pixels_mut() {
-        let a = px[3] as f32 / 255.0;
-        px[0] = (px[0] as f32 * a).round().clamp(0.0, 255.0) as u8;
-        px[1] = (px[1] as f32 * a).round().clamp(0.0, 255.0) as u8;
-        px[2] = (px[2] as f32 * a).round().clamp(0.0, 255.0) as u8;
+    if sw == 0 || sh == 0 || target_w == 0 || target_h == 0 {
+        return RgbaImage::new(target_w.max(1), target_h.max(1));
     }
-    let mut out = resize(&premul, target_w, target_h);
-    for px in out.pixels_mut() {
-        let a = px[3];
-        if a == 0 {
-            px[0] = 0;
-            px[1] = 0;
-            px[2] = 0;
-        } else if a < 255 {
-            let inv = 255.0 / a as f32;
-            px[0] = (px[0] as f32 * inv).round().clamp(0.0, 255.0) as u8;
-            px[1] = (px[1] as f32 * inv).round().clamp(0.0, 255.0) as u8;
-            px[2] = (px[2] as f32 * inv).round().clamp(0.0, 255.0) as u8;
-        }
-    }
-    out
+    // Single-pass Lanczos3 with internal premultiplied alpha (`use_alpha(true)`):
+    // avoids double 8-bit premultiply quantization and soft CatmullRom blur.
+    let src = fast_image_resize::images::Image::from_vec_u8(
+        sw,
+        sh,
+        img.as_raw().clone(),
+        fast_image_resize::PixelType::U8x4,
+    )
+    .expect("valid source buffer");
+    let mut dst = fast_image_resize::images::Image::new(
+        target_w,
+        target_h,
+        fast_image_resize::PixelType::U8x4,
+    );
+    let mut resizer = fast_image_resize::Resizer::new();
+    let opts = fast_image_resize::ResizeOptions::new()
+        .resize_alg(fast_image_resize::ResizeAlg::Convolution(
+            fast_image_resize::FilterType::Lanczos3,
+        ))
+        .use_alpha(true);
+    resizer
+        .resize(&src, &mut dst, &opts)
+        .expect("resize with matching pixel types");
+    RgbaImage::from_raw(target_w, target_h, dst.into_vec()).expect("buffer size matches")
 }
 
-/// Global 1-2px perimeter fringe-trim and RGB decontamination before placing any cutout glyph onto #F6F6F8.
+/// Global 1-2px perimeter decontamination before placing a light-mode glyph onto #F6F6F8:
+/// Trims only residual pale/grey halo crumbs (`L* > 58`) clinging to darker opaque artwork without
+/// ever halving the anti-aliased alpha of thin lines or already-dark glyph strokes.
 pub(crate) fn defringe_light_perimeter(img: &mut RgbaImage) {
     let (w, h) = (img.width() as usize, img.height() as usize);
     if w == 0 || h == 0 {
@@ -1601,74 +1806,69 @@ pub(crate) fn defringe_light_perimeter(img: &mut RgbaImage) {
             if a == 0 {
                 continue;
             }
+            let (l_s, a_s, b_s) = srgb_to_cielab(src[idx * 4], src[idx * 4 + 1], src[idx * 4 + 2]);
+            let ch = (a_s * a_s + b_s * b_s).sqrt();
+            if ch >= 14.0 {
+                continue;
+            }
             let mut dist1_transparent = false;
-            let mut dist2_transparent = false;
             let mut best_rgb = [src[idx * 4], src[idx * 4 + 1], src[idx * 4 + 2]];
             let mut best_a = 0u8;
-            for dy in -2i32..=2 {
-                for dx in -2i32..=2 {
+            let mut best_l = 100.0f32;
+            for dy in -1i32..=1 {
+                for dx in -1i32..=1 {
                     if dx == 0 && dy == 0 {
                         continue;
                     }
                     let nx = x as i32 + dx;
                     let ny = y as i32 + dy;
                     if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
-                        if dx.abs() <= 1 && dy.abs() <= 1 {
-                            dist1_transparent = true;
-                        } else {
-                            dist2_transparent = true;
-                        }
+                        dist1_transparent = true;
                         continue;
                     }
                     let nb = ny as usize * w + nx as usize;
                     let na = src[nb * 4 + 3];
                     if na == 0 {
-                        if dx.abs() <= 1 && dy.abs() <= 1 {
-                            dist1_transparent = true;
-                        } else {
-                            dist2_transparent = true;
+                        dist1_transparent = true;
+                    } else if na >= 210 {
+                        let (nl, _, _) = srgb_to_cielab(src[nb * 4], src[nb * 4 + 1], src[nb * 4 + 2]);
+                        if na > best_a || (na == best_a && nl < best_l) {
+                            best_a = na;
+                            best_l = nl;
+                            best_rgb = [src[nb * 4], src[nb * 4 + 1], src[nb * 4 + 2]];
                         }
-                    } else if na > best_a && na >= 220 {
-                        best_a = na;
-                        best_rgb = [src[nb * 4], src[nb * 4 + 1], src[nb * 4 + 2]];
                     }
                 }
             }
-            if !dist1_transparent && !dist2_transparent {
+            if !dist1_transparent {
                 continue;
             }
-            let (l_s, a_s, b_s) = srgb_to_cielab(src[idx * 4], src[idx * 4 + 1], src[idx * 4 + 2]);
-            let ch = (a_s * a_s + b_s * b_s).sqrt();
-            if dist1_transparent {
-                if a < 64 || (a < 180 && ch < 16.0 && l_s > 60.0) {
+            if (a < 28 && l_s > 55.0) || (a < 160 && l_s > 68.0 && best_a >= 210 && best_l < 44.0) {
+                if a < 36 {
                     dst[idx * 4] = 0;
                     dst[idx * 4 + 1] = 0;
                     dst[idx * 4 + 2] = 0;
                     dst[idx * 4 + 3] = 0;
-                } else if a < 245 || (ch < 20.0 && l_s > 55.0) {
-                    if best_a >= 220 {
-                        dst[idx * 4] = best_rgb[0];
-                        dst[idx * 4 + 1] = best_rgb[1];
-                        dst[idx * 4 + 2] = best_rgb[2];
-                    }
-                    dst[idx * 4 + 3] = ((a as f32) * 0.50).round().clamp(0.0, 255.0) as u8;
-                }
-            } else if dist2_transparent && a < 210 {
-                if best_a >= 220 {
+                } else {
                     dst[idx * 4] = best_rgb[0];
                     dst[idx * 4 + 1] = best_rgb[1];
                     dst[idx * 4 + 2] = best_rgb[2];
+                    dst[idx * 4 + 3] = ((a as f32) * 0.65).round().clamp(0.0, 255.0) as u8;
                 }
-                dst[idx * 4 + 3] = ((a as f32) * 0.78).round().clamp(0.0, 255.0) as u8;
+            } else if l_s > 58.0 && best_a >= 220 && best_l < 42.0 {
+                dst[idx * 4] = best_rgb[0];
+                dst[idx * 4 + 1] = best_rgb[1];
+                dst[idx * 4 + 2] = best_rgb[2];
+                dst[idx * 4 + 3] = ((a as f32) * 0.80).round().clamp(0.0, 255.0) as u8;
             }
         }
     }
 }
 
 /// Global Light-mode CIELAB Dark-Glyph remapping (#F6F6F8 plate):
-/// Forces every neutral / low-chroma (C* < 25) and mid-high luminance (L* > 45) pixel
-/// into the Charcoal / Anthracite spectrum (#141416 -> #36363A) in CIELAB space,
-/// preserving only enclosed interior whites (e.g. white text/highlights inside vivid badges or dark lenses).
+/// Converts neutral/metallic/iridescent dark-plate glyphs smoothly in CIELAB while preserving
+/// topologically enclosed interior whites (e.g. Contacts white silhouette inside dark grey disc,
+/// white glyphs inside coloured badges, camera lens reflections).
 pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let n = w * h;
@@ -1676,6 +1876,125 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
         return;
     }
     let samples = img.as_flat_samples_mut().samples;
+
+    // Precompute CIELAB `(L*, a*, b*, C*)` and topological sub-region properties for bright neutral regions.
+    let mut lab_cache = vec![(0.0f32, 0.0f32, 0.0f32, 0.0f32); n];
+    for idx in 0..n {
+        let a = samples[idx * 4 + 3];
+        if a > 0 {
+            let (ls, as_, bs_) = srgb_to_cielab(samples[idx * 4], samples[idx * 4 + 1], samples[idx * 4 + 2]);
+            let cs = (as_ * as_ + bs_ * bs_).sqrt();
+            lab_cache[idx] = (ls, as_, bs_, cs);
+        }
+    }
+
+    // Topological classification of bright low-chroma sub-regions (`L* >= 74, C* < 16, alpha >= 140`):
+    // - `enclosed_bright[idx]`: surrounded (>= 85% of outer perimeter) by an opaque dark/chromatic host body
+    //   (e.g. Contacts white person inside dark grey circle, Translate white G inside blue card).
+    // - `exposed_pure_white[idx]`: exposed to transparent background AND sub-region 90th-percentile L* >= 92.5
+    //   (e.g. Clock white hands touching yellow second hand, vs Translate pale-grey 212 sheet at L* ~ 85).
+    let is_bright_seed = |i: usize| -> bool {
+        samples[i * 4 + 3] >= 140 && lab_cache[i].0 >= 74.0 && lab_cache[i].3 < 16.0
+    };
+    let mut b_vis = vec![false; n];
+    let mut enclosed_bright = vec![false; n];
+    let mut exposed_pure_white = vec![false; n];
+    let mut b_comp = Vec::with_capacity(256);
+    let mut b_q = Vec::with_capacity(256);
+    let mut b_ls = Vec::with_capacity(256);
+    for start in 0..n {
+        if b_vis[start] || !is_bright_seed(start) {
+            continue;
+        }
+        b_comp.clear();
+        b_q.clear();
+        b_ls.clear();
+        b_vis[start] = true;
+        b_q.push(start);
+        let mut bh = 0;
+        let mut open_border = 0usize;
+        let mut host_border = 0usize;
+        while bh < b_q.len() {
+            let p = b_q[bh];
+            bh += 1;
+            b_comp.push(p);
+            b_ls.push(lab_cache[p].0);
+            let x = p % w;
+            let y = p / w;
+            let dirs = [
+                (x > 0).then(|| p - 1),
+                (x + 1 < w).then(|| p + 1),
+                (y > 0).then(|| p - w),
+                (y + 1 < h).then(|| p + w),
+            ];
+            for opt_nb in dirs {
+                match opt_nb {
+                    None => open_border += 1,
+                    Some(nb) => {
+                        if is_bright_seed(nb) {
+                            if !b_vis[nb] {
+                                b_vis[nb] = true;
+                                b_q.push(nb);
+                            }
+                        } else {
+                            let na = samples[nb * 4 + 3];
+                            let (nl, _, _, nc) = lab_cache[nb];
+                            if na < 90 {
+                                open_border += 1;
+                            } else if na >= 165 && (nl < 65.0 || nc >= 18.0) {
+                                host_border += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        b_ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let l_p90 = b_ls[(b_ls.len() * 9) / 10];
+        let total_border = open_border + host_border;
+        if host_border > 0 && open_border * 100 <= total_border.max(1) * 15 {
+            for &idx in &b_comp {
+                enclosed_bright[idx] = true;
+                // Also protect immediate 1px anti-aliased transition pixels against the opaque host
+                let x = idx % w;
+                let y = idx / w;
+                for dy in -1i32..=1 {
+                    for dx in -1i32..=1 {
+                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                        if nx >= 0 && ny >= 0 && nx < w as i32 && ny < h as i32 {
+                            let nb = ny as usize * w + nx as usize;
+                            if samples[nb * 4 + 3] >= 165 && lab_cache[nb].3 < 16.0 && lab_cache[nb].0 >= 45.0 {
+                                enclosed_bright[nb] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        } else if l_p90 >= 92.5 {
+            for &idx in &b_comp {
+                exposed_pure_white[idx] = true;
+                // Include 1px neutral anti-aliased shoulder pixels so white hands darken without a light halo
+                let x = idx % w;
+                let y = idx / w;
+                for dy in -1i32..=1 {
+                    for dx in -1i32..=1 {
+                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                        if nx >= 0 && ny >= 0 && nx < w as i32 && ny < h as i32 {
+                            let nb = ny as usize * w + nx as usize;
+                            if !enclosed_bright[nb]
+                                && samples[nb * 4 + 3] > 0
+                                && lab_cache[nb].3 < 16.0
+                                && lab_cache[nb].0 >= 48.0
+                            {
+                                exposed_pure_white[nb] = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut visited = vec![false; n];
     let mut comp = Vec::with_capacity(1024);
     let mut queue = Vec::with_capacity(1024);
@@ -1690,10 +2009,19 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
         queue.push(start);
         let mut head = 0;
         let mut chrom_n = 0usize;
-        let mut mid_grey_n = 0usize;
+        let mut strong_chrom_n = 0usize;
+        let mut bright_pastel_n = 0usize;
+        let mut translucent_tile_n = 0usize;
+        let mut opaque_top_glyph_n = 0usize;
         let mut bright_white_n = 0usize;
         let mut dark_border_n = 0usize;
         let mut opaque_n = 0usize;
+        let mut solid_opaque_n = 0usize;
+        let mut solid_light_unenc_n = 0usize;
+        let mut enclosed_bright_n = 0usize;
+        let mut neutral_mid_3d_n = 0usize;
+        let mut neutral_bright_unenc_n = 0usize;
+        let mut translucent_dark_band_n = 0usize;
         let mut light_n = 0usize;
         while head < queue.len() {
             let p = queue[head];
@@ -1704,8 +2032,37 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
             let y = p / w;
             if a >= 80 {
                 opaque_n += 1;
-                let (l_s, a_s, b_s) = srgb_to_cielab(samples[p * 4], samples[p * 4 + 1], samples[p * 4 + 2]);
-                let c_s = (a_s * a_s + b_s * b_s).sqrt();
+                let (l_s, _, _, c_s) = lab_cache[p];
+                if enclosed_bright[p] {
+                    enclosed_bright_n += 1;
+                }
+                if a >= 180 && c_s < 16.0 && !enclosed_bright[p] {
+                    if (42.0..74.0).contains(&l_s) {
+                        neutral_mid_3d_n += 1;
+                    } else if l_s >= 74.0 {
+                        neutral_bright_unenc_n += 1;
+                    }
+                }
+                if a >= 215 {
+                    solid_opaque_n += 1;
+                    if l_s > 45.0 && !enclosed_bright[p] {
+                        solid_light_unenc_n += 1;
+                    }
+                } else if c_s < 10.0 && l_s < 42.0 {
+                    translucent_dark_band_n += 1;
+                }
+                if (115..=215).contains(&a) && c_s < 14.0 && (28.0..76.0).contains(&l_s) {
+                    translucent_tile_n += 1;
+                }
+                if a >= 225 && (l_s >= 80.0 || c_s >= 24.0) {
+                    opaque_top_glyph_n += 1;
+                }
+                if l_s >= 68.0 && c_s < 34.0 {
+                    bright_pastel_n += 1;
+                }
+                if c_s >= 34.0 {
+                    strong_chrom_n += 1;
+                }
                 if l_s > 45.0 {
                     light_n += 1;
                 }
@@ -1713,8 +2070,6 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                     chrom_n += 1;
                 } else if l_s >= 84.0 {
                     bright_white_n += 1;
-                } else if (42.0..76.0).contains(&l_s) {
-                    mid_grey_n += 1;
                 } else if l_s < 34.0 {
                     dark_border_n += 1;
                 }
@@ -1733,29 +2088,78 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
             }
         }
 
-        let is_chromatic_comp = chrom_n * 100 >= comp.len().max(1) * 8;
-        let is_mostly_dark_lens = opaque_n > 0 && light_n * 100 < opaque_n * 45;
-        let has_keycap_contrast =
-            !is_chromatic_comp && !is_mostly_dark_lens && mid_grey_n * 100 >= comp.len().max(1) * 20 && bright_white_n > 0;
-        // Native white+dark-outlined cube/badge (e.g. Notion): keep white front face #FFFFFF and
-        // dark edges & enclosed "N" in #18181B without inverting the white cube into a black block.
+        // Pearlescent / iridescent bright glyphs (e.g. Siri ring: mostly L* >= 68 with soft pastel
+        // chroma C* < 34 and almost no saturated primary blocks C* >= 34) belong on the continuous
+        // CIELAB iridescent-metallic curve rather than primary-chromatic branching.
+        let is_iridescent_pastel = strong_chrom_n * 100 < opaque_n.max(1) * 8
+            && bright_pastel_n * 100 >= opaque_n.max(1) * 55;
+        let is_chromatic_comp = !is_iridescent_pastel && chrom_n * 100 >= comp.len().max(1) * 8;
+        // Opaque dark lenses & dark discs/badges (including dark badges enclosing white silhouettes
+        // like Contacts, since `solid_light_unenc_n` excludes topologically enclosed white cutouts!).
+        let is_mostly_dark_lens = solid_opaque_n > 0
+            && solid_opaque_n * 100 >= opaque_n.max(1) * 40
+            && solid_light_unenc_n * 100 < solid_opaque_n * 45;
+        let has_translucent_dark_band = !is_chromatic_comp
+            && !is_mostly_dark_lens
+            && translucent_dark_band_n * 100 >= opaque_n.max(1) * 35
+            && light_n > 0;
+        // Genuine frosted keycap grids (Gboard, Keys Cafe): >= 35% translucent mid-grey tile body
+        // (`115 <= alpha <= 215`) carrying opaque bright/chromatic letters (`alpha >= 225`).
+        // Never matches opaque 3D metallic rings or sculptures (`translucent_tile_n < 10%`).
+        let has_keycap_contrast = !is_chromatic_comp
+            && !is_mostly_dark_lens
+            && !has_translucent_dark_band
+            && translucent_tile_n * 100 >= opaque_n.max(1) * 35
+            && opaque_top_glyph_n > 0;
+        // Native white+dark-outlined cube/badge (e.g. Notion) where white art is EXPOSED (not enclosed inside a dark disc).
         let is_white_outlined_cube = !is_chromatic_comp
             && !is_mostly_dark_lens
+            && !has_translucent_dark_band
             && !has_keycap_contrast
+            && enclosed_bright_n * 100 < opaque_n.max(1) * 15
             && dark_border_n * 100 >= opaque_n.max(1) * 14
             && bright_white_n * 100 >= opaque_n.max(1) * 35;
+
+        let has_3d_neutral_volume = neutral_mid_3d_n * 100
+            >= (neutral_mid_3d_n + neutral_bright_unenc_n).max(1) * 24;
 
         for &idx in &comp {
             let px = &mut samples[idx * 4..idx * 4 + 4];
             if px[3] == 0 {
                 continue;
             }
-            let (l_star, a_star, b_star) = srgb_to_cielab(px[0], px[1], px[2]);
-            let chroma = (a_star * a_star + b_star * b_star).sqrt();
+            let (l_star, a_star, b_star, chroma) = lab_cache[idx];
             if is_chromatic_comp || is_mostly_dark_lens {
-                // Keep chromatic icons & dark camera lenses intact, while giving exposed pale-grey
-                // outer sheets (e.g. Google Translate right paper) gentle contrast against #F6F6F8.
-                if is_chromatic_comp && !is_mostly_dark_lens && chroma < 8.0 && l_star > 82.0 && px[3] >= 200 {
+                if enclosed_bright[idx] {
+                    // Enclosed white cutouts/highlights inside dark discs or chromatic badges stay crisp 1:1 white.
+                    continue;
+                }
+                if is_chromatic_comp && chroma < 8.0 && l_star < 18.0 && px[3] <= 145 {
+                    // Strip translucent dark plate backdrop on full-bleed chromatic icons (e.g. Maps).
+                    px[3] = 0;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && has_3d_neutral_volume && chroma < 24.0 && l_star > 50.0 {
+                    // 3D shaded neutral volumes attached to chromatic accents (e.g. Weather silver-white cloud
+                    // in front of yellow moon): gently compress top highlights into [50..84] so the 3D silver
+                    // shading stays upright, seamless, and clearly visible on #F6F6F8.
+                    let w_neu = ((24.0 - chroma) / 16.0).clamp(0.0, 1.0);
+                    let vol_l = 50.0 + (l_star - 50.0) * 0.68;
+                    let target_l = l_star * (1.0 - w_neu) + vol_l * w_neu;
+                    let [gr, gg, gb] = cielab_to_srgb(target_l, a_star, b_star);
+                    px[0] = gr;
+                    px[1] = gg;
+                    px[2] = gb;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && exposed_pure_white[idx] && bright_white_n > chrom_n / 2 {
+                    // Exposed flat pure-white strokes touching chromatic accents (e.g. Clock hands):
+                    // darken smoothly across the stroke & its anti-aliased shoulder with zero halo ring.
+                    let u_c = ((16.0 - chroma) / 16.0).clamp(0.0, 1.0);
+                    let dark_l = 18.0 + 14.0 * ((100.0 - l_star) / 52.0).clamp(0.0, 1.0);
+                    let target_l = l_star * (1.0 - u_c) + dark_l * u_c;
+                    let [gr, gg, gb] = cielab_to_srgb(target_l, a_star * (1.0 - u_c), b_star * (1.0 - u_c));
+                    px[0] = gr;
+                    px[1] = gg;
+                    px[2] = gb;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && chroma < 8.0 && l_star > 82.0 && px[3] >= 180 {
+                    // Exposed pale-grey cards (e.g. Google Translate right sheet at L* ~ 85): subtle separation from #F6F6F8.
                     let [gr, gg, gb] = cielab_to_srgb(79.0, 0.0, 0.0);
                     px[0] = gr;
                     px[1] = gg;
@@ -1763,30 +2167,81 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                 }
                 continue;
             } else if is_white_outlined_cube {
-                // Notion: skip any glyph colour remapping/inversion (keep original white cube & light grey faces intact)
+                let value = 255u8.saturating_sub(px[0]);
+                px[0] = value;
+                px[1] = value;
+                px[2] = value;
                 continue;
-            } else if has_keycap_contrast {
-                // Gboard: keep keycaps soft grey (#A2A2A8) and letters crisp dark (#141416).
-                if chroma < 25.0 && l_star > 32.0 {
-                    let u_letter = ((l_star - 68.0) / 20.0).clamp(0.0, 1.0);
-                    let w_letter = u_letter * u_letter * (3.0 - 2.0 * u_letter);
-                    let cap_l = 66.0 - ((l_star - 32.0) / 36.0).clamp(0.0, 1.0) * 14.0;
-                    let dark_l = 12.0;
-                    let target_l = cap_l * (1.0 - w_letter) + dark_l * w_letter;
+            } else if has_translucent_dark_band {
+                // Planet of Lana: preserve the horizontal grey backdrop band as a distinct soft-grey
+                // band on light plates while rendering the white title & subtitle in crisp dark ink.
+                if l_star < 46.0 && px[3] < 210 {
+                    px[0] = 166;
+                    px[1] = 166;
+                    px[2] = 174;
+                    px[3] = (px[3] as f32 * 0.78).round().clamp(48.0, 156.0) as u8;
+                } else {
+                    let u = ((l_star - 46.0) / 34.0).clamp(0.0, 1.0);
+                    let target_l = 74.0 * (1.0 - u) + 16.0 * u;
                     let [dr, dg, db] = cielab_to_srgb(target_l, 0.0, 0.0);
                     px[0] = dr;
                     px[1] = dg;
                     px[2] = db;
+                    if u > 0.35 && px[3] >= 70 && px[3] < 238 {
+                        px[3] = 238;
+                    }
                 }
-            } else if chroma <= 22.0 && (px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2])) <= 28 {
-                // Linear luminance tonal curve (20..88) preserving metallic gradients on CapCut, Grok, GitHub
-                let lum = (0.299 * px[0] as f32 + 0.587 * px[1] as f32 + 0.114 * px[2] as f32) / 255.0;
-                let out_val = (20.0 + lum * 68.0).clamp(18.0, 95.0) as u8;
-                px[0] = out_val;
-                px[1] = out_val;
-                px[2] = out_val.saturating_add(2);
-                if px[3] >= 120 && px[3] < 245 {
-                    px[3] = 245;
+            } else if has_keycap_contrast {
+                // Gboard / Keys Cafe: map ALL neutral keycap luminances (including shaded bottom bevels L* <= 32)
+                // into clean light-grey keycaps while keeping letters crisp dark (#18181B) and blending
+                // chromatic letters (Keys Cafe 'K') smoothly without a grey border.
+                if chroma < 25.0 {
+                    let u_letter = ((l_star - 74.0) / 16.0).clamp(0.0, 1.0);
+                    let w_letter = u_letter * u_letter * (3.0 - 2.0 * u_letter);
+                    let cap_l = 85.0 - ((l_star - 20.0) / 54.0).clamp(0.0, 1.0) * 7.0;
+                    let dark_l = 14.0;
+                    let neu_l = cap_l * (1.0 - w_letter) + dark_l * w_letter;
+                    let u_chr = ((chroma - 10.0) / 15.0).clamp(0.0, 1.0);
+                    let w_chr = u_chr * u_chr * (3.0 - 2.0 * u_chr);
+                    let target_l = neu_l * (1.0 - w_chr) + l_star.min(68.0) * w_chr;
+                    let [dr, dg, db] = cielab_to_srgb(target_l, a_star * w_chr, b_star * w_chr);
+                    px[0] = dr;
+                    px[1] = dg;
+                    px[2] = db;
+                    if w_letter < 0.15 && w_chr < 0.25 && px[3] < 215 {
+                        px[3] = (px[3] as f32 * 0.55).round().clamp(28.0, 128.0) as u8;
+                    }
+                }
+            } else if comp.len() <= 250 && chroma <= 18.0 && l_star >= 55.0 {
+                // Small isolated bright details (e.g. thin subtitles) need strong dark ink on light plates.
+                px[0] = 28;
+                px[1] = 28;
+                px[2] = 32;
+                if px[3] >= 70 && px[3] < 235 {
+                    px[3] = 235;
+                }
+            } else if chroma <= 42.0 {
+                // Single C^1-continuous CIELAB surface for metallic & iridescent glyphs (CapCut, Grok,
+                // GitHub, Roblox, Seal, Siri): zero luminance cliffs, zero salt-and-pepper noise,
+                // and preserves smooth Lanczos3 anti-aliased alpha.
+                let t_l = (l_star / 100.0).clamp(0.0, 1.0);
+                let l_neu = 15.0 + 24.0 * t_l;
+                let l_irid = (24.0 + 0.42 * l_star).clamp(24.0, 56.0);
+                let u_c = ((chroma - 4.0) / 28.0).clamp(0.0, 1.0);
+                let w_irid = u_c * u_c * (3.0 - 2.0 * u_c);
+                let target_l = l_neu * (1.0 - w_irid) + l_irid * w_irid;
+                let c_scale = 0.25 + 0.88 * w_irid;
+                let [r, g, b] = cielab_to_srgb(target_l, a_star * c_scale, b_star * c_scale);
+                px[0] = r;
+                px[1] = g;
+                px[2] = if w_irid < 0.25 { b.saturating_add(1) } else { b };
+            } else {
+                // High-chroma accents (C* > 42) inside an iridescent component: keep hue, ensure contrast on #F6F6F8.
+                if l_star > 66.0 {
+                    let [r, g, b] = cielab_to_srgb(66.0, a_star, b_star);
+                    px[0] = r;
+                    px[1] = g;
+                    px[2] = b;
                 }
             }
         }
@@ -1856,6 +2311,20 @@ mod tests {
     use super::*;
     use image::Rgba;
 
+    #[test]
+    fn light_mode_inverts_connected_white_art_and_dark_inset() {
+        let mut icon = RgbaImage::from_pixel(20, 20, Rgba([245, 245, 245, 255]));
+        for y in 0..20 {
+            for x in 0..8 {
+                icon.put_pixel(x, y, Rgba([35, 35, 35, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut icon);
+        assert!(icon.get_pixel(15, 10)[0] < 30, "light lettering must become dark");
+        assert!(icon.get_pixel(3, 10)[0] > 200, "dark inset must become light");
+        assert_eq!(icon.get_pixel(3, 10)[3], 255);
+    }
+
     fn make_plated_icon(size: u32, plate_margin: u32, symbol_ratio: f32) -> RgbaImage {
         let mut img = RgbaImage::new(size, size);
         let p0 = plate_margin;
@@ -1922,6 +2391,8 @@ mod tests {
         // 100% full-bleed pack
         let lock_100 = measure_ratio_lock((10, 10, 110, 110), (10, 10, 110, 110));
         assert!(lock_100.is_full_bleed);
+        let thin_line = measure_ratio_lock((0, 0, 100, 100), (25, 0, 27, 100));
+        assert!(!thin_line.is_full_bleed, "a thin line must never be expanded to cover the plate");
         let mut canvas_100 = RgbaImage::new(512, 512);
         place_with_ratio_lock(&mut canvas_100, &glyph, &lock_100, plate_box, &plate_alpha, &Placement::default());
         let out_bbox_100 = alpha_bbox(&canvas_100, ALPHA_TRIM_THRESHOLD).unwrap();
@@ -1943,5 +2414,254 @@ mod tests {
         remove_noise_islands(&mut img, MIN_NOISE_ISLAND_PX);
         assert_eq!(img.get_pixel(2, 2)[3], 0);
         assert_eq!(img.get_pixel(32, 32)[3], 255);
+    }
+
+    #[test]
+    fn full_bleed_neutral_keys_keep_their_shape_without_the_original_plate() {
+        let mut img = RgbaImage::new(128, 128);
+        for y in 8..120 {
+            for x in 8..120 {
+                let key = ((40..88).contains(&x) && !(26..101).contains(&y))
+                    || (x < 27 && (44..94).contains(&y));
+                let pixel = if key {
+                    Rgba([94, 94, 94, 220])
+                } else {
+                    Rgba([0, 0, 0, 104 + (y / 2) as u8])
+                };
+                img.put_pixel(x, y, pixel);
+            }
+        }
+        img.put_pixel(104, 64, Rgba([3, 3, 3, 255]));
+
+        let (glyph, bbox, lock) = extract_preplated_1_to_1(&img, (8, 8, 120, 120))
+            .expect("neutral edge-to-edge glyph");
+        assert!(lock.is_full_bleed);
+        assert_eq!(bbox, (8, 8, 120, 120));
+        assert_eq!(*glyph.get_pixel(32, 8), Rgba([94, 94, 94, 220]));
+        assert_eq!(*glyph.get_pixel(56, 56), Rgba([0, 0, 0, 0]));
+        assert_eq!(*glyph.get_pixel(96, 56), Rgba([3, 3, 3, 255]));
+    }
+
+    #[test]
+    fn extract_preplated_strips_translucent_dark_plate_glow_and_keeps_opaque_dots() {
+        let mut img = RgbaImage::new(128, 128);
+        for y in 8..120 {
+            for x in 8..120 {
+                // Smooth radial violet plate glow (TouchTunes-like) fading gently from center
+                let dx = (x as f32 - 64.0).abs();
+                let dy = (y as f32 - 64.0).abs();
+                let d = (dx.max(dy) / 36.0).clamp(0.0, 1.0);
+                let g_t = 1.0 - d;
+                let r = (26.0 * g_t).round() as u8;
+                let g = (6.0 * g_t).round() as u8;
+                let b = (40.0 * g_t).round() as u8;
+                let a = (144.0 + 9.0 * g_t).round() as u8;
+                img.put_pixel(x, y, Rgba([r, g, b, a]));
+            }
+        }
+        // Opaque purple foreground dot
+        for y in 54..74 {
+            for x in 54..74 {
+                img.put_pixel(x, y, Rgba([181, 49, 255, 255]));
+            }
+        }
+        let info = detect_existing_plate(&img, false).expect("plate detected");
+        let (glyph, glyph_bbox, lock) = extract_preplated_1_to_1(&img, info).expect("extracted");
+        assert!(!lock.is_full_bleed, "cut-out dot must stay 1:1, never full_bleed");
+        assert_eq!(glyph_bbox, (54, 54, 74, 74));
+        assert_eq!(glyph.dimensions(), (20, 20));
+        assert_eq!(glyph.get_pixel(10, 10)[3], 255);
+
+        // Discrete sharp-edged translucent circle (SayIt-like) MUST be preserved intact
+        let mut sayit_like = RgbaImage::new(128, 128);
+        for y in 8..120 {
+            for x in 8..120 {
+                sayit_like.put_pixel(x, y, Rgba([0, 0, 0, 140]));
+            }
+        }
+        for y in 30..98 {
+            for x in 30..98 {
+                sayit_like.put_pixel(x, y, Rgba([53, 16, 28, 155]));
+            }
+        }
+        for y in 48..80 {
+            for x in 48..80 {
+                sayit_like.put_pixel(x, y, Rgba([206, 11, 78, 255]));
+            }
+        }
+        let info2 = detect_existing_plate(&sayit_like, false).expect("plate detected");
+        let (_, bbox2, lock2) = extract_preplated_1_to_1(&sayit_like, info2).expect("extracted");
+        assert!(!lock2.is_full_bleed);
+        assert_eq!(bbox2, (30, 30, 98, 98), "sharp-edged translucent circle must not be clipped");
+    }
+
+    #[test]
+    fn remap_light_glyph_darkens_white_hands_touching_accent_and_small_subtitles() {
+        let mut img = RgbaImage::new(64, 64);
+        // White stroke touching a yellow accent (clock hands)
+        for y in 20..40 {
+            for x in 20..26 {
+                img.put_pixel(x, y, Rgba([248, 248, 248, 255]));
+            }
+        }
+        for y in 36..44 {
+            for x in 24..34 {
+                img.put_pixel(x, y, Rgba([255, 210, 0, 255]));
+            }
+        }
+        // Small isolated bright subtitle component
+        for y in 52..55 {
+            for x in 10..20 {
+                img.put_pixel(x, y, Rgba([230, 230, 230, 160]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        let hand_px = img.get_pixel(22, 24);
+        assert!(hand_px[0] < 80 && hand_px[1] < 80, "expected dark hand, got {:?}", hand_px);
+        let accent_px = img.get_pixel(30, 40);
+        assert!(accent_px[0] > 180, "expected preserved yellow accent, got {:?}", accent_px);
+        let sub_px = img.get_pixel(15, 53);
+        assert!(sub_px[0] < 60 && sub_px[3] >= 235, "expected crisp dark subtitle, got {:?}", sub_px);
+    }
+
+    #[test]
+    fn remap_light_glyph_keeps_gboard_keycap_backdrop_light_and_letters_dark() {
+        let mut img = RgbaImage::new(64, 64);
+        // Translucent mid-grey keycap backdrop (Gboard-like)
+        for y in 4..60 {
+            for x in 4..60 {
+                img.put_pixel(x, y, Rgba([149, 149, 149, 180]));
+            }
+        }
+        // Bright white letter on top
+        for y in 20..44 {
+            for x in 24..40 {
+                img.put_pixel(x, y, Rgba([250, 250, 250, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        let backdrop_px = img.get_pixel(10, 10);
+        assert!(
+            backdrop_px[0] >= 185 && backdrop_px[3] <= 128,
+            "expected light translucent keycap backdrop, got {:?}",
+            backdrop_px
+        );
+        let letter_px = img.get_pixel(32, 32);
+        assert!(letter_px[0] < 60, "expected dark keycap letter, got {:?}", letter_px);
+    }
+
+    #[test]
+    fn remap_light_glyph_strips_translucent_dark_backdrop_on_chromatic_maps() {
+        let mut img = RgbaImage::new(64, 64);
+        // Translucent dark plate backdrop (Maps-like)
+        for y in 0..64 {
+            for x in 0..64 {
+                img.put_pixel(x, y, Rgba([0, 0, 0, 116]));
+            }
+        }
+        // Grey road
+        for y in 20..44 {
+            for x in 0..64 {
+                img.put_pixel(x, y, Rgba([97, 97, 97, 154]));
+            }
+        }
+        // Blue highway
+        for y in 0..64 {
+            for x in 28..36 {
+                img.put_pixel(x, y, Rgba([20, 115, 255, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        assert_eq!(img.get_pixel(10, 10)[3], 0, "expected translucent dark backdrop stripped");
+        assert_eq!(img.get_pixel(10, 32)[3], 154, "expected road kept");
+        assert_eq!(img.get_pixel(32, 10)[2], 255, "expected blue highway kept");
+    }
+
+    #[test]
+    fn remap_light_glyph_preserves_enclosed_white_silhouette_inside_dark_disc() {
+        let mut img = RgbaImage::new(96, 96);
+        // Opaque dark-grey disc (Contacts-like)
+        for y in 12..84 {
+            for x in 12..68 {
+                img.put_pixel(x, y, Rgba([71, 71, 68, 255]));
+            }
+        }
+        // Enclosed pure-white person silhouette inside the dark disc
+        for y in 28..68 {
+            for x in 28..52 {
+                img.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+            }
+        }
+        // Vivid chromatic side tab (even if touching via 1px bridge)
+        for y in 16..80 {
+            for x in 68..84 {
+                img.put_pixel(x, y, Rgba([224, 129, 7, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        let disc = img.get_pixel(18, 48);
+        assert!(disc[0] < 95 && disc[3] == 255, "dark disc must remain dark, got {:?}", disc);
+        let silhouette = img.get_pixel(40, 48);
+        assert!(
+            silhouette[0] >= 245 && silhouette[1] >= 245 && silhouette[2] >= 245,
+            "enclosed white silhouette must stay crisp white, got {:?}",
+            silhouette
+        );
+    }
+
+    #[test]
+    fn remap_light_glyph_renders_iridescent_ring_smoothly_without_keycap_split() {
+        let mut img = RgbaImage::new(80, 80);
+        // Opaque iridescent ribbon grading from bright silver (L* 94) through mid-pearl (L* 73) to cyan (C* 29)
+        for x in 8..72 {
+            let t = (x - 8) as f32 / 63.0;
+            let r = (232.0 * (1.0 - t) + 112.0 * t).round() as u8;
+            let g = (240.0 * (1.0 - t) + 195.0 * t).round() as u8;
+            let b = (244.0 * (1.0 - t) + 213.0 * t).round() as u8;
+            for y in 24..40 {
+                img.put_pixel(x, y, Rgba([r, g, b, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        let mut prev_l = srgb_to_cielab(img.get_pixel(8, 32)[0], img.get_pixel(8, 32)[1], img.get_pixel(8, 32)[2]).0;
+        for x in 9..72 {
+            let p = img.get_pixel(x, 32);
+            let cur_l = srgb_to_cielab(p[0], p[1], p[2]).0;
+            assert!(
+                (cur_l - prev_l).abs() < 4.0,
+                "iridescent ring had discontinuous L* jump at x={x}: {prev_l} -> {cur_l}"
+            );
+            prev_l = cur_l;
+        }
+        assert!(prev_l < 65.0, "ring must maintain contrast against #F6F6F8");
+    }
+
+    #[test]
+    fn extract_preplated_strips_full_specular_rim_slope_and_keeps_flat_band() {
+        let mut img = RgbaImage::new(128, 128);
+        for y in 7..121 {
+            for x in 7..121 {
+                let d_edge = (x - 7).min(120 - x).min(y - 7).min(120 - y);
+                let px = match d_edge {
+                    0 => Rgba([133, 133, 133, 151]),
+                    1 => Rgba([103, 103, 103, 138]),
+                    2 => Rgba([50, 50, 50, 118]),
+                    3 => Rgba([16, 16, 16, 110]),
+                    _ => Rgba([8, 8, 8, 110]),
+                };
+                img.put_pixel(x, y, px);
+            }
+        }
+        // Flat interior translucent grey band (Planet of Lana-like)
+        for y in 48..80 {
+            for x in 10..118 {
+                img.put_pixel(x, y, Rgba([61, 61, 61, 158]));
+            }
+        }
+        let pbox = detect_existing_plate(&img, false).expect("plate detected");
+        let (_, gbox, lock) = extract_preplated_1_to_1(&img, pbox).expect("extracted");
+        assert!(!lock.is_full_bleed);
+        assert_eq!(gbox.1, 48, "top container rim slope must be 100% removed, got {:?}", gbox);
+        assert_eq!(gbox.3, 80, "bottom container rim slope must be 100% removed, got {:?}", gbox);
     }
 }

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,6 +12,7 @@ import '../app/models.dart';
 import '../app/state.dart';
 import '../app/theme.dart';
 import '../services/import_service.dart';
+import '../services/platform_service.dart';
 import '../services/premium_service.dart';
 import 'premium_screen.dart';
 import '../src/rust/api/engine.dart';
@@ -97,10 +99,17 @@ class BasesScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpace.lg),
-            for (final b in st.bases)
-              _BaseTile(b: b, selected: st.selectedBase?.id == b.id),
+            NSectionHeader(S.baseIcons),
             if (st.bases.isEmpty)
-              Text(S.nessunBaseIcon, style: TextStyle(color: Palette.text3)),
+              Text(S.nessunBaseIcon, style: TextStyle(color: Palette.text3))
+            else
+              NGroupedCard(
+                children: [
+                  for (final b in st.bases)
+                    _BaseTile(b: b, selected: st.selectedBase?.id == b.id),
+                ],
+              ),
+            if (Platform.isAndroid) const _PackCleanupSection(),
           ],
         );
         if (embedded) return content;
@@ -118,6 +127,121 @@ class BasesScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// This uses the same exclusions as Pack Builder's automatic update checks.
+class _PackCleanupSection extends StatefulWidget {
+  const _PackCleanupSection();
+
+  @override
+  State<_PackCleanupSection> createState() => _PackCleanupSectionState();
+}
+
+class _PackCleanupSectionState extends State<_PackCleanupSection> {
+  Map<String, dynamic>? _status;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  Future<void> _run({String? restore, bool restoreAll = false, bool calendar = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (calendar) {
+        final response = await PlatformService.calendarRefreshNow();
+        if (!mounted) return;
+        final status = response['state'];
+        showMsg(
+          context,
+          switch (status) {
+            'updated' => S.calAggiornato(response['changed'] ?? 0),
+            'current' => S.calGiaOggi,
+            'no_shizuku' => S.calServeShizuku,
+            'error' => S.errore(response['message'] ?? ''),
+            _ => S.calNessuno,
+          },
+          error: status == 'error' || status == 'no_shizuku',
+        );
+      }
+      var status = await PlatformService.autoSyncStatus();
+      if (restoreAll || restore != null) {
+        final current = _ignored(status);
+        final remaining = restoreAll
+            ? <String>[]
+            : current.where((item) => item != restore).toList();
+        if (remaining.length != current.length) {
+          status = await PlatformService.autoSyncIgnoredSet(remaining);
+        }
+      }
+      if (mounted) setState(() => _status = status);
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  List<String> _ignored(Map<String, dynamic> status) =>
+      (status['ignored'] as List? ?? const []).whereType<String>().toList();
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    final ignored = status == null ? const <String>[] : _ignored(status);
+    final hasCalendar = (status?['calendar'] as Map?)?['has'] == true;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpace.lg),
+        NGroupedCard(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.calendar_today_outlined),
+              title: Text(S.calGiornaliero),
+              subtitle: Text(hasCalendar ? S.calGiornalieroInfo : S.calNessuno),
+              trailing: IconButton(
+                tooltip: S.calAggiornaOra,
+                onPressed: _busy || !hasCalendar ? null : () => _run(calendar: true),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.md),
+        NSectionHeader(S.androidIgnorateTitolo),
+        if (status == null)
+          NSecondaryButton(
+            label: S.asControllaOra,
+            onPressed: _busy ? null : _run,
+          )
+        else if (ignored.isEmpty)
+          Text(S.androidIgnorateNessuna, style: TextStyle(color: context.tokens.text2))
+        else ...[
+          NGroupedCard(
+            children: [
+              for (final package in ignored)
+                ListTile(
+                  title: Text(package),
+                  trailing: TextButton(
+                    onPressed: _busy ? null : () => _run(restore: package),
+                    child: Text(S.ripristina),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.sm),
+          NSecondaryButton(
+            label: S.baseRestoreIgnored,
+            onPressed: _busy ? null : () => _run(restoreAll: true),
+          ),
+        ],
+      ],
     );
   }
 }

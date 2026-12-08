@@ -12,9 +12,8 @@ import '../services/export_service.dart';
 import '../services/premium_service.dart';
 import '../widgets/color_picker.dart';
 import '../widgets/hex_color.dart' show hexOfColor;
-import '../widgets/common.dart'
-    show SliderRow, dockPadding, kTouchMin, showMsg;
-import '../widgets/liquid_glass.dart' show showAppSheet;
+import '../widgets/common.dart' show ChoicePill, SliderRow, kTouchMin, showMsg;
+import '../widgets/liquid_glass.dart' show GlassInsets, showAppSheet;
 import '../widgets/n_components.dart';
 import 'wallpaper_painters.dart';
 import 'wallpaper_store.dart';
@@ -32,7 +31,7 @@ bool _isProWallStyle(WallStyle s) => switch (s) {
   _ => false,
 };
 
-/// Wallpaper Generator: six looks, colours picked with the shared HEX picker,
+/// Wallpaper Generator: procedural looks, colours picked with the shared HEX picker,
 /// the look's own sliders, a live preview at the phone's proportions, saved
 /// styles, then "Set as wallpaper" (home, lock or both) or "Save PNG".
 /// Everything is drawn on the phone; nothing is sent anywhere.
@@ -50,11 +49,13 @@ class _WallpaperPageState extends State<WallpaperPage> {
   WallSpec _spec = const WallSpec(
     primary: kNothingBlack,
     secondary: kNothingRed,
-    style: WallStyle.linear,
+    style: WallStyle.concentric,
   );
   String _target = 'home';
   bool _busy = false;
   bool _showIcons = false;
+  List<Uint8List> _previewIcons = const [];
+  int _previewRequest = 0;
   late final WallStyleStore _store = widget.store ?? WallStyleStore.I;
 
   @override
@@ -76,7 +77,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
 
   void _set(WallSpec next) => setState(() => _spec = next);
 
-  List<Uint8List> _packPreviewIcons() {
+  Future<List<Uint8List>> _packPreviewIcons() async {
     final items = AppState.I.projectItems?.call() ?? const [];
     final out = <Uint8List>[];
     for (final it in items) {
@@ -85,7 +86,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
       if (p != null) {
         try {
           final f = File(p);
-          if (f.existsSync()) out.add(f.readAsBytesSync());
+          out.add(await f.readAsBytes());
         } catch (_) {}
       } else if (it.bytes != null) {
         out.add(it.bytes!);
@@ -96,7 +97,8 @@ class _WallpaperPageState extends State<WallpaperPage> {
 
   Future<void> _matchPack() async {
     final l = AppState.I.lucent.toSettings();
-    final icons = _packPreviewIcons();
+    final icons = await _packPreviewIcons();
+    if (!mounted) return;
     Color primary = Color(l.backdrop).withAlpha(255);
     Color secondary = Color(l.ink).withAlpha(255);
     Color? tertiary;
@@ -128,7 +130,8 @@ class _WallpaperPageState extends State<WallpaperPage> {
                 data.getUint8(i + 2),
               );
               final hsl = HSLColor.fromColor(c);
-              final score = hsl.saturation * 2.0 + (1.0 - (hsl.lightness - 0.5).abs());
+              final score =
+                  hsl.saturation * 2.0 + (1.0 - (hsl.lightness - 0.5).abs());
               if (score > bestScore) {
                 bestScore = score;
                 best = c;
@@ -158,49 +161,83 @@ class _WallpaperPageState extends State<WallpaperPage> {
     showMsg(context, S.wallMatchedPack);
   }
 
-  /// Full-size render at the screen's physical pixels (the preview is only a scale-down).
-  Future<Uint8List> _renderFull() {
-    final px = View.of(context).physicalSize;
-    final w = px.width > 0 ? px.width.round() : 1080;
-    final h = px.height > 0 ? px.height.round() : 2340;
-    return renderWallpaperPng(_spec, width: w, height: h);
+  Future<void> _toggleIcons(bool value) async {
+    final request = ++_previewRequest;
+    setState(() {
+      _showIcons = value;
+      _previewIcons = const [];
+    });
+    if (!value) return;
+    final icons = await _packPreviewIcons();
+    if (mounted && request == _previewRequest) {
+      setState(() => _previewIcons = icons);
+    }
   }
 
-  Future<void> _setWallpaper() async {
+  Size _wallpaperScreen(BuildContext context) {
+    final view = View.of(context).physicalSize;
+    if (view.isEmpty) return const Size(1080, 2400);
+    return Size(view.shortestSide, view.longestSide);
+  }
+
+  Future<void> _outputWallpaper({required bool save}) async {
+    if (_busy) return;
+    final (width, height) = wallpaperPixels(
+      _wallpaperScreen(context),
+      highResolution: save,
+    );
+    final target = _target;
+    final spec = _spec;
     setState(() => _busy = true);
     try {
-      final png = await _renderFull();
-      await _nativeChannel.invokeMethod<bool>('setWallpaper', {
-        'bytes': png,
-        'target': _target,
-      });
-      if (mounted) showMsg(context, S.wallSetDone);
-    } on PlatformException {
-      if (mounted) showMsg(context, S.wallSetFailed);
-    } on MissingPluginException {
-      if (mounted) showMsg(context, S.wallSetFailed);
+      final png = await renderWallpaperPng(spec, width: width, height: height);
+      if (!mounted) return;
+      if (save) {
+        final res = await ExportService.saveSingle(
+          png,
+          'n-studio-wallpaper.png',
+        );
+        if (res != null && mounted) showMsg(context, res.message);
+      } else {
+        final applied = await _nativeChannel.invokeMethod<bool>(
+          'setWallpaper',
+          {'bytes': png, 'target': target},
+        );
+        if (mounted) {
+          showMsg(
+            context,
+            applied == true ? S.wallSetDone : S.wallSetFailed,
+            error: applied != true,
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        showMsg(
+          context,
+          save ? S.esportazioneNonRiuscita : S.wallSetFailed,
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _save() async {
-    final png = await _renderFull();
-    final res = await ExportService.saveSingle(png, 'wallpaper-nothing.png');
-    if (res != null && mounted) showMsg(context, res.message);
-  }
-
-  Future<void> _pick(
+  Future<Color?> _pick(
     String title,
     Color current,
     ValueChanged<Color> onPick,
   ) async {
-    await showColorPicker(
+    final picked = await showColorPicker(
       context,
       initial: current.toARGB32(),
       title: title,
-      onChanged: (v) => onPick(Color(v)),
+      onChanged: (v) {
+        if (mounted) onPick(Color(v));
+      },
     );
+    return picked == null ? null : Color(picked);
   }
 
   Future<void> _saveStyle() async {
@@ -231,15 +268,18 @@ class _WallpaperPageState extends State<WallpaperPage> {
     WallStyle.dots => S.wallDots,
     WallStyle.aurora => S.wallAurora,
     WallStyle.glass => S.wallGlass,
-    WallStyle.fluid => 'Fluido',
-    WallStyle.smoke => 'Smoke',
-    WallStyle.slime => 'Melma',
+    WallStyle.fluid => S.wallFluid,
+    WallStyle.smoke => S.wallSmoke,
+    WallStyle.slime => S.wallSlime,
     WallStyle.mesh => S.wallMesh,
     WallStyle.topo => S.wallTopo,
     WallStyle.fluted => S.wallFluted,
     WallStyle.matrix => S.wallMatrix,
     WallStyle.bauhaus => S.wallBauhaus,
     WallStyle.orbital => S.wallOrbital,
+    WallStyle.concentric => S.wallConcentric,
+    WallStyle.grid => S.wallGrid,
+    WallStyle.dotWave => S.wallDotWave,
   };
 
   String _builtinName(String id) => switch (id) {
@@ -259,10 +299,12 @@ class _WallpaperPageState extends State<WallpaperPage> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final spec = _spec;
-    final media = MediaQuery.sizeOf(context);
-    // the preview has the phone's proportions (the file is rendered at the screen's)
-    final aspect = (media.width / media.height).clamp(0.4, 0.7);
+    final screen = _wallpaperScreen(context);
+    final aspect = screen.aspectRatio;
+    final (width, height) = wallpaperPixels(screen, highResolution: true);
     final look = spec.style;
+    const geometry = [WallStyle.concentric, WallStyle.grid, WallStyle.dotWave];
+    final geometric = geometry.contains(look);
     // the body scrolls; the two actions stay in a bar above the dock
     return Column(
       children: [
@@ -275,53 +317,103 @@ class _WallpaperPageState extends State<WallpaperPage> {
               AppSpace.lg,
             ),
             children: [
-              Text(S.xtWallSub, style: TextStyle(color: t.text2)),
-              const SizedBox(height: AppSpace.lg),
-              Center(
-                child: SizedBox(
-                  height: 220,
-                  child: AspectRatio(
-                    aspectRatio: aspect.toDouble(),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(AppRadius.xl),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          CustomPaint(
-                            key: const ValueKey('wall-preview'),
-                            painter: WallpaperPainter(spec),
-                            size: Size.infinite,
-                          ),
-                          if (_showIcons) _PreviewIconsOverlay(icons: _packPreviewIcons()),
-                        ],
+              Stack(
+                alignment: Alignment.topCenter,
+                children: [
+                  SizedBox(
+                    height: 220,
+                    child: AspectRatio(
+                      aspectRatio: aspect,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            CustomPaint(
+                              key: const ValueKey('wall-preview'),
+                              painter: WallpaperPainter(spec),
+                              size: Size.infinite,
+                            ),
+                            if (_showIcons)
+                              _PreviewIconsOverlay(icons: _previewIcons),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  Align(
+                    alignment: AlignmentDirectional.topEnd,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('wall-show-icons'),
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size(kTouchMin, kTouchMin),
+                            visualDensity: VisualDensity.standard,
+                          ),
+                          tooltip: S.wallShowIcons,
+                          isSelected: _showIcons,
+                          onPressed: () => _toggleIcons(!_showIcons),
+                          icon: const Icon(Icons.apps_rounded),
+                        ),
+                        if (look != WallStyle.solid &&
+                            look != WallStyle.linear &&
+                            look != WallStyle.radial &&
+                            look != WallStyle.dots)
+                          IconButton(
+                            key: const ValueKey('wall-seed'),
+                            style: IconButton.styleFrom(
+                              minimumSize: const Size(kTouchMin, kTouchMin),
+                              visualDensity: VisualDensity.standard,
+                            ),
+                            tooltip: S.wallShuffle,
+                            onPressed: () =>
+                                _set(spec.copyWith(seed: spec.seed + 1)),
+                            icon: const Icon(Icons.shuffle_rounded),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpace.xs),
               Text(
-                S.wallPreviewHint,
+                '$width × $height',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: t.text3, fontSize: AppType.caption),
               ),
               const SizedBox(height: AppSpace.xs),
-              NToggleTile(
-                key: const ValueKey('wall-show-icons'),
-                title: S.wallShowIcons,
-                value: _showIcons,
-                onChanged: (v) => setState(() => _showIcons = v),
-              ),
-              const SizedBox(height: AppSpace.lg),
+              const SizedBox(height: AppSpace.sm),
               _Label(S.wallStyle),
+              Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                children: [
+                  for (final style in geometry)
+                    ChoicePill(
+                      key: ValueKey('wall-style-${style.name}'),
+                      label: _styleName(style),
+                      on: look == style,
+                      onTap: () => _set(spec.copyWith(style: style)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpace.md),
+              _Label(S.wallPaletteHex),
+              _FourColorHexBar(spec: spec, onPickColor: _pick, onChanged: _set),
+              const SizedBox(height: AppSpace.md),
               SizedBox(
+                key: const ValueKey('wall-other-styles'),
                 height: 92,
                 // a row that scrolls sideways: every look is built, so each is reachable
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final s in WallStyle.values)
+                      for (final s in WallStyle.values.where(
+                        (style) => !geometry.contains(style),
+                      ))
                         Padding(
                           padding: const EdgeInsets.only(right: AppSpace.sm),
                           child: _StyleTile(
@@ -346,14 +438,66 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpace.md),
-              _Label('Colori (fino a 4 · HEX)'),
-              _FourColorHexBar(
-                spec: spec,
-                onPickColor: _pick,
-                onChanged: _set,
-              ),
-              const SizedBox(height: AppSpace.md),
+              if (geometric) ...[
+                SliderRow(
+                  key: const ValueKey('wall-density'),
+                  label: S.wallDensity,
+                  defaultValue: 1,
+                  value: spec.scale,
+                  min: 0.5,
+                  max: 2,
+                  format: (v) => _percent((v - 0.5) / 1.5),
+                  onChanged: (v) => _set(spec.copyWith(scale: v)),
+                ),
+                SliderRow(
+                  key: const ValueKey('wall-glow'),
+                  label: S.wallGlow,
+                  defaultValue: 0.5,
+                  value: spec.blur,
+                  format: _percent,
+                  onChanged: (v) => _set(spec.copyWith(blur: v)),
+                ),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    _Chip(
+                      label: S.wallRedAccent,
+                      onTap: () => _set(
+                        spec.copyWith(
+                          primary: kNothingBlack,
+                          secondary: kNothingRed,
+                          clearTertiary: true,
+                          clearQuaternary: true,
+                        ),
+                      ),
+                    ),
+                    _Chip(
+                      label: S.wallWhiteAccent,
+                      onTap: () => _set(
+                        spec.copyWith(
+                          primary: kNothingBlack,
+                          secondary: Colors.white,
+                          clearTertiary: true,
+                          clearQuaternary: true,
+                        ),
+                      ),
+                    ),
+                    _Chip(
+                      label: S.wallBiMono,
+                      onTap: () => _set(
+                        spec.copyWith(
+                          primary: kNothingBlack,
+                          secondary: const Color(0xFF777777),
+                          clearTertiary: true,
+                          clearQuaternary: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.md),
+              ],
               // the sliders of the chosen look, then grain for all of them
               if (look == WallStyle.linear ||
                   look == WallStyle.fluid ||
@@ -407,7 +551,8 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   format: _percent,
                   onChanged: (v) => _set(spec.copyWith(opacity: v)),
                 ),
-              if (look != WallStyle.solid &&
+              if (!geometric &&
+                  look != WallStyle.solid &&
                   look != WallStyle.linear &&
                   look != WallStyle.radial)
                 SliderRow(
@@ -473,19 +618,6 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   ),
                 ],
               ),
-              if (look != WallStyle.solid &&
-                  look != WallStyle.linear &&
-                  look != WallStyle.radial &&
-                  look != WallStyle.dots) ...[
-                const SizedBox(height: AppSpace.sm),
-                NSecondaryButton(
-                  key: const ValueKey('wall-seed'),
-                  label: S.wallShuffle,
-                  icon: Icons.shuffle_rounded,
-                  expand: true,
-                  onPressed: () => _set(spec.copyWith(seed: spec.seed + 1)),
-                ),
-              ],
               const SizedBox(height: AppSpace.lg),
               _Label(S.wallStarting),
               Wrap(
@@ -556,7 +688,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
             AppSpace.lg,
             AppSpace.sm,
             AppSpace.lg,
-            dockPadding(context).bottom,
+            GlassInsets.of(context) + AppSpace.sm,
           ),
           child: Row(
             children: [
@@ -565,10 +697,12 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   height: NPrimaryButton.height,
                   child: NSecondaryButton(
                     key: const ValueKey('wall-save'),
-                    label: S.wallSavePng,
+                    label: S.wallSave4K,
                     icon: Icons.save_alt_rounded,
                     expand: true,
-                    onPressed: _save,
+                    onPressed: _busy
+                        ? null
+                        : () => _outputWallpaper(save: true),
                   ),
                 ),
               ),
@@ -578,7 +712,8 @@ class _WallpaperPageState extends State<WallpaperPage> {
                   key: const ValueKey('wall-set'),
                   label: S.wallSetWallpaper,
                   icon: Icons.wallpaper_rounded,
-                  onPressed: _busy ? null : _setWallpaper,
+                  busy: _busy,
+                  onPressed: _busy ? null : () => _outputWallpaper(save: false),
                 ),
               ),
             ],
@@ -680,11 +815,12 @@ class _FourColorHexBar extends StatelessWidget {
   });
 
   final WallSpec spec;
-  final Future<void> Function(
+  final Future<Color?> Function(
     String title,
     Color current,
     ValueChanged<Color> onPick,
-  ) onPickColor;
+  )
+  onPickColor;
   final ValueChanged<WallSpec> onChanged;
 
   @override
@@ -785,7 +921,7 @@ class _FourColorHexBar extends StatelessWidget {
       children: [
         slot(
           keyId: 'wall-color-1',
-          title: 'Colore 1',
+          title: S.wallPrimary,
           color: spec.primary,
           onTap: () => onPickColor(
             S.wallPrimary,
@@ -796,7 +932,7 @@ class _FourColorHexBar extends StatelessWidget {
         const SizedBox(width: AppSpace.xs),
         slot(
           keyId: 'wall-color-2',
-          title: 'Colore 2',
+          title: S.wallSecondary,
           color: spec.secondary,
           onTap: () => onPickColor(
             S.wallSecondary,
@@ -807,18 +943,19 @@ class _FourColorHexBar extends StatelessWidget {
         const SizedBox(width: AppSpace.xs),
         slot(
           keyId: 'wall-color-3',
-          title: '+ Col. 3',
+          title: S.wallThirdColour,
           color: spec.tertiary,
-          onTap: () {
-            final start = spec.tertiary ?? kNothingGreyDark;
-            if (spec.tertiary == null) {
-              onChanged(spec.copyWith(tertiary: start));
-            }
-            onPickColor(
+          onTap: () async {
+            final picked = await onPickColor(
               S.wallThirdColour,
-              start,
-              (c) => onChanged(spec.copyWith(tertiary: c)),
+              spec.tertiary ?? kNothingGreyDark,
+              (color) => onChanged(spec.copyWith(tertiary: color)),
             );
+            if (context.mounted) {
+              onChanged(
+                picked == null ? spec : spec.copyWith(tertiary: picked),
+              );
+            }
           },
           onRemove: spec.tertiary == null
               ? null
@@ -829,20 +966,21 @@ class _FourColorHexBar extends StatelessWidget {
         const SizedBox(width: AppSpace.xs),
         slot(
           keyId: 'wall-color-4',
-          title: '+ Col. 4',
+          title: S.wallFourthColour,
           color: spec.quaternary,
-          onTap: () {
-            final start = spec.quaternary ?? const Color(0xFF4B6BFB);
-            if (spec.tertiary == null) {
-              onChanged(spec.copyWith(tertiary: kNothingGreyDark, quaternary: start));
-            } else if (spec.quaternary == null) {
-              onChanged(spec.copyWith(quaternary: start));
-            }
-            onPickColor(
-              'Colore 4',
-              start,
-              (c) => onChanged(spec.copyWith(quaternary: c)),
+          onTap: () async {
+            WallSpec withFourth(Color color) => spec.copyWith(
+              tertiary: spec.tertiary ?? kNothingGreyDark,
+              quaternary: color,
             );
+            final picked = await onPickColor(
+              S.wallFourthColour,
+              spec.quaternary ?? const Color(0xFF4B6BFB),
+              (color) => onChanged(withFourth(color)),
+            );
+            if (context.mounted) {
+              onChanged(picked == null ? spec : withFourth(picked));
+            }
           },
           onRemove: spec.quaternary == null
               ? null

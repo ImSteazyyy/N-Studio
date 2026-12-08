@@ -22,7 +22,7 @@ import '../services/gemini_settings.dart';
 import '../widgets/common.dart'
     show
         Checkerboard,
-        ChipSurface,
+        ChoicePill,
         confirm,
         kButtonHeight,
         kPageGutter,
@@ -62,12 +62,14 @@ class GeminiPage extends StatefulWidget {
     this.settings,
     this.pickReference,
     this.saveForStudio,
+    this.onOpenStudio,
   });
 
   final GeminiClient? client;
   final GeminiSettings? settings;
   final GeminiPickReference? pickReference;
   final GeminiSaveForStudio? saveForStudio;
+  final VoidCallback? onOpenStudio;
 
   @override
   State<GeminiPage> createState() => GeminiPageState();
@@ -89,6 +91,7 @@ class GeminiPageState extends State<GeminiPage> {
   String? _maskedKey;
   Uint8List? _ref;
   int _count = 1;
+  int? _style;
   bool _busy = false;
   GeminiCancel? _cancel;
   List<Uint8List> _results = const [];
@@ -266,17 +269,13 @@ class GeminiPageState extends State<GeminiPage> {
 
   // ---- prompt
 
-  /// Adds a starter sentence after what is already written (or replaces an
-  /// empty prompt), keeping the limit of [_kMaxPrompt] characters.
-  void _insertStarter(String sentence) {
-    final current = _prompt.text.trimRight();
-    var next = current.isEmpty ? sentence : '$current $sentence';
-    if (next.length > _kMaxPrompt) next = next.substring(0, _kMaxPrompt);
-    _prompt.value = TextEditingValue(
-      text: next,
-      selection: TextSelection.collapsed(offset: next.length),
-    );
-  }
+  List<(String, String)> get _styles => [
+    (S.gemGlassStyle, S.gemGlassStylePrompt),
+    (S.gemPresetOutline, S.gemPresetOutlineText),
+    (S.gemPresetGlyph, S.gemPresetGlyphText),
+    (S.gemPresetBadge, S.gemPresetBadgeText),
+    (S.gemPresetRound, S.gemPresetRoundText),
+  ];
 
   // ---- reference
 
@@ -321,6 +320,7 @@ class GeminiPageState extends State<GeminiPage> {
   // ---- generate
 
   Future<void> _generate() async {
+    if (_busy) return;
     final text = _prompt.text.trim();
     if (text.isEmpty) {
       showMsg(context, S.gemNeedPrompt, error: true);
@@ -330,8 +330,10 @@ class GeminiPageState extends State<GeminiPage> {
       showMsg(context, S.gemNeedKey, error: true);
       return;
     }
-    if (!await _ensureConsent() || !mounted) return;
+    if (!await _ensureConsent() || !mounted || _busy) return;
 
+    final style = _style;
+    final styledPrompt = style == null ? text : '$text\n${_styles[style].$2}';
     final cancel = GeminiCancel();
     setState(() {
       _busy = true;
@@ -349,7 +351,7 @@ class GeminiPageState extends State<GeminiPage> {
       final images = await _client.generateCandidates(
         apiKey: key,
         model: _settings.model,
-        prompt: text,
+        prompt: styledPrompt,
         count: _count,
         reference: _ref,
         cancel: cancel,
@@ -395,7 +397,13 @@ class GeminiPageState extends State<GeminiPage> {
     try {
       final path = await (widget.saveForStudio ?? _defaultSaveForStudio)(png);
       AppState.I.pendingGeneratedImages.add(path);
-      if (mounted) showMsg(context, S.gemSentStudio);
+      if (!mounted) return;
+      final openStudio = widget.onOpenStudio;
+      if (openStudio == null) {
+        showMsg(context, S.gemSentStudio);
+      } else {
+        openStudio();
+      }
     } catch (_) {
       if (mounted) showMsg(context, S.gemErrUnknown, error: true);
     }
@@ -609,15 +617,9 @@ class GeminiPageState extends State<GeminiPage> {
     );
   }
 
-  /// Prompt, starter chips, reference and count. Dimmed until ready.
+  /// Prompt, style choices, reference and count. Dimmed until ready.
   Widget _generatorCard(BuildContext context, bool ready) {
     final t = context.tokens;
-    final starters = <(String, String)>[
-      (S.gemPresetGlyph, S.gemPresetGlyphText),
-      (S.gemPresetBadge, S.gemPresetBadgeText),
-      (S.gemPresetOutline, S.gemPresetOutlineText),
-      (S.gemPresetRound, S.gemPresetRoundText),
-    ];
     return Opacity(
       opacity: ready ? 1 : 0.45,
       child: IgnorePointer(
@@ -642,29 +644,20 @@ class GeminiPageState extends State<GeminiPage> {
               decoration: InputDecoration(hintText: S.gemPromptHint),
             ),
             const SizedBox(height: AppSpace.sm),
-            // one row that scrolls sideways, so the chips never wrap
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final s in starters)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpace.sm),
-                      child: ChipSurface(
-                        onTap: () => _insertStarter(s.$2),
-                        color: t.control,
-                        child: Text(
-                          s.$1,
-                          style: TextStyle(
-                            fontSize: AppType.body,
-                            fontWeight: FontWeight.w600,
-                            color: t.text,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            Wrap(
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                for (final (index, style) in _styles.indexed)
+                  ChoicePill(
+                    key: ValueKey('gem-style-$index'),
+                    label: style.$1,
+                    on: _style == index,
+                    onTap: () {
+                      if (!_busy) setState(() => _style = _style == index ? null : index);
+                    },
+                  ),
+              ],
             ),
             const SizedBox(height: AppSpace.lg),
             _RefCard(
@@ -923,23 +916,20 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Container(
-      width: double.infinity,
+    return NGroupedCard(
       padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: t.card,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (title != null) ...[
-            Text(title!, style: _titleStyle(t)),
-            const SizedBox(height: AppSpace.sm),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title != null) ...[
+              Text(title!, style: _titleStyle(t)),
+              const SizedBox(height: AppSpace.sm),
+            ],
+            ...children,
           ],
-          ...children,
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

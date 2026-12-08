@@ -11,6 +11,7 @@ import '../services/gemini_settings.dart';
 import '../services/premium_service.dart';
 import '../widgets/common.dart' show dockPadding, pageWithHeader, showMsg;
 import '../widgets/n_components.dart';
+import '../widgets/tour2_visibility.dart' show requestedTab;
 import '../workspace/adjust_panel.dart' show openShapeStudio;
 import 'dock_view.dart';
 import 'gemini_page.dart';
@@ -88,7 +89,13 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
                   context,
                   _Page(
                     title: S.xtGemTitle,
-                    body: GeminiPage(key: gemini),
+                    body: GeminiPage(
+                      key: gemini,
+                      onOpenStudio: () {
+                        Navigator.of(context).pop();
+                        requestedTab.value = 'studio';
+                      },
+                    ),
                     corner: IconButton(
                       key: const ValueKey('gem-key'),
                       tooltip: S.gemManage,

@@ -4,16 +4,19 @@ N-Studio (formerly Icon Formatter) turns app icons into one consistent style and
 
 > **Disclaimer:** N-Studio is an independent, community-made open-source project and is not affiliated with, endorsed, or sponsored by Nothing Technology Limited.
 
-[![License](https://img.shields.io/github/license/ImSteazyyy/icon-formatter)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/ImSteazyyy/icon-formatter)](https://github.com/ImSteazyyy/icon-formatter/releases/latest)
+[![License](https://img.shields.io/github/license/ImSteazyyy/N-Studio)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/ImSteazyyy/N-Studio)](https://github.com/ImSteazyyy/N-Studio/releases/latest)
 [![Platform: Android](https://img.shields.io/badge/platform-Android-3DDC84)](#install)
 [![Built with Flutter and Rust](https://img.shields.io/badge/built%20with-Flutter%20%2B%20Rust-02569B)](#build-from-source)
 
 ![N-Studio Showcase](docs/media/showcase-hero.png)
 
-## What is new in 1.1.0
+## What's new in 1.1.1
 
-Version 1.1.0 brings the **N-Studio** design system across the whole app: a redesigned **Icons** tab with a 2-column grid, filter chips, pack summary card, and live Shizuku apply progress; **2-layer plate recomposition** (`22%` dark default) that reuses cached level-1 glyphs; **instant image imports** in Studio; the restored single-icon editor with manual brush cut-out; **15 procedural Wallpaper Generator styles** (including **Fluid**, **Smoke**, **Slime**, and **Glass**) with up to 4 HEX colours; and a **Widgets** builder tab.
+- Refined plate removal, glyph scaling and edge finishing for dark and light icon packs.
+- Wallpaper Generator adds Concentric, Grid and Dot Wave, with up to four HEX colours and 4K PNG export.
+- Widget Editor improves layer controls and undo. Pack Inspector adds rescanning and a text report. QR Share can save a PNG.
+- Generated icons can open directly in Studio. System settings show Shizuku status, and Base Icons includes calendar refresh and excluded-app controls.
 
 ### Studio & Cut-out Flow
 
@@ -120,14 +123,14 @@ Processed results and cut-outs are cached inside the app, so reprocessing an ico
 
 ## Install
 
-Download the APK that matches your phone's processor from the [Releases](https://github.com/ImSteazyyy/icon-formatter/releases) page:
+Download the APK that matches your phone's processor from the [Releases](https://github.com/ImSteazyyy/N-Studio/releases) page:
 
 | File | Processor | Note |
 |---|---|---|
-| `N-Studio-1.1.0-arm64-v8a.apk` | 64-bit ARM | Most modern phones (recommended) |
-| `N-Studio-1.1.0-armeabi-v7a.apk` | 32-bit ARM | Older phones |
-| `N-Studio-1.1.0-x86_64.apk` | x86_64 | Emulators and ChromeOS devices |
-| `N-Studio-1.1.0-universal.apk` | All | Larger file, works everywhere |
+| `N-Studio-<version>-arm64-v8a.apk` | 64-bit ARM | Most modern phones (recommended) |
+| `N-Studio-<version>-armeabi-v7a.apk` | 32-bit ARM | Older phones |
+| `N-Studio-<version>-x86_64.apk` | x86_64 | Emulators and ChromeOS devices |
+| `N-Studio-<version>-universal.apk` | All | Larger file, works everywhere |
 
 ### Upgrading from a build before 1.0.0+5
 
@@ -135,7 +138,7 @@ Builds starting with 1.0.0+5 are signed with a permanent release key. Builds bef
 
 1. Open the app, go to **Settings › Backup** and export your settings and presets.
 2. Uninstall N-Studio. The icon pack installed on your phone stays where it is.
-3. Install `N-Studio-1.1.0-arm64-v8a.apk` (or the APK for your device).
+3. Install `N-Studio-<version>-arm64-v8a.apk` (or the APK for your device).
 4. Restore your settings from the backup.
 
 Future updates will install directly over this version.
@@ -163,8 +166,8 @@ On Android, the pack keeps itself up to date when you install, remove or change 
 Prerequisites: Flutter 3.47.9 or later, the Android SDK, and a stable Rust toolchain (1.75+).
 
 ```bash
-git clone https://github.com/ImSteazyyy/icon-formatter.git
-cd icon-formatter/icon_formatter
+git clone https://github.com/ImSteazyyy/N-Studio.git
+cd N-Studio/icon_formatter
 
 # Install Flutter dependencies
 flutter pub get
@@ -176,7 +179,10 @@ flutter analyze --no-fatal-infos
 flutter test test
 
 # Build release APKs (one per ABI)
-flutter build apk --release --split-per-abi
+flutter build apk --release --flavor github --split-per-abi
+
+# Build the Google Play bundle
+flutter build appbundle --release --flavor gplay
 ```
 
 Rust compiles automatically as part of the Flutter build via [Cargokit](https://github.com/nickel-lang/cargokit); no separate `cargo build` step is needed for a normal build.
@@ -238,7 +244,7 @@ icon-formatter/
 
 N-Studio is free. If you find it useful, you can buy the developer a coffee on [Ko-fi](https://ko-fi.com/imsteazyy). The link is also in the **Support the project** card in Settings.
 
-To report a problem, open an issue on [GitHub](https://github.com/ImSteazyyy/icon-formatter/issues) and attach the output of **Copy info** from Settings › System.
+To report a problem, open an issue on [GitHub](https://github.com/ImSteazyyy/N-Studio/issues) and attach the output of **Copy info** from Settings › System.
 
 ## Licence and credits
 

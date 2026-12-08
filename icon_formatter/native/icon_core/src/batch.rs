@@ -378,8 +378,8 @@ pub fn isolate_base(
     // Passaggio 2 & 3: Layer 1 transparent symbol extraction (NO forced full-bleed zoom bypass!)
     let mut handled_special = false;
     let mut res = if !keep_alpha && seg.mode == SegmentMode::Auto {
-        if let Some(pbox) = pre_plate_bbox {
-            if let Some((glyph_1to1, gbox, lock)) = crate::ratio_lock::extract_preplated_1_to_1(img, pbox) {
+        let preplated_res = pre_plate_bbox.and_then(|pbox| {
+            crate::ratio_lock::extract_preplated_1_to_1(img, pbox).map(|(glyph_1to1, gbox, lock)| {
                 handled_special = true;
                 SegmentResult {
                     glyph: glyph_1to1,
@@ -391,16 +391,10 @@ pub fn isolate_base(
                     notes: vec!["ratio_lock:1_to_1".into()],
                     ratio_lock: Some(lock),
                 }
-            } else {
-                match ai {
-                    None => isolate(img, &eff),
-                    Some(AiUse::Explicit(model, opt)) => crate::ai::isolate_ai(img, model, *opt)?.seg,
-                    Some(AiUse::Auto(a)) => isolate_auto(img, &eff, &|| {
-                        let m = crate::ai::model(&a.path, a.kind)?;
-                        crate::ai::isolate_ai(img, &m, a.opt).map(|r| r.seg)
-                    }),
-                }
-            }
+            })
+        });
+        if let Some(r) = preplated_res {
+            r
         } else {
             let mut r = match ai {
                 None => isolate(img, &eff),
@@ -466,7 +460,7 @@ pub fn isolate_base(
         // before the store, so cached glyphs are already decontaminated (opaque sources only)
         crate::segment::decontaminate_edges(&mut res.glyph);
     }
-    if let Some(pbox) = pre_plate_bbox {
+    if let Some(pbox) = pre_plate_bbox.filter(|_| res.ratio_lock.is_none()) {
         if let Some((gx0, gy0, gx1, gy1)) = crate::imageops::alpha_bbox(&res.glyph, crate::ratio_lock::ALPHA_TRIM_THRESHOLD) {
             let glyph_in_src = (
                 res.bbox.0 + gx0,
@@ -613,10 +607,22 @@ pub fn compose_canvas(
                 let _ = crate::enhancer::rescue_extreme_polarity(&mut res.glyph, dark_plate);
             }
         }
-        let enhance_mode = crate::enhancer::EnhanceMode::from_sharpen(fx.sharpen);
-        if enhance_mode != crate::enhancer::EnhanceMode::Off {
-            res.glyph = crate::enhancer::enhance_glyph(&res.glyph, enhance_mode);
-        }
+    }
+    // Run the in-app edge-aware upscaler AFTER cut-out (including 1:1 ratio-locked cut-outs,
+    // where ratio_lock keeps exact 1:1 target dimensions). Avoid double-resampling medium icons
+    // unless the user enabled the enhancer or the cut-out glyph is very low-res (< 96px).
+    let is_full_bleed = res.ratio_lock.as_ref().is_some_and(|l| l.is_full_bleed);
+    let was_cut_out = res.method != "alpha" && !is_full_bleed;
+    let user_mode = crate::enhancer::EnhanceMode::from_sharpen(fx.sharpen);
+    let enhance_mode = if user_mode != crate::enhancer::EnhanceMode::Off {
+        user_mode
+    } else if was_cut_out && cfg.size >= 256 && res.glyph.width() < 96 && res.glyph.height() < 96 {
+        crate::enhancer::EnhanceMode::Subtle
+    } else {
+        crate::enhancer::EnhanceMode::Off
+    };
+    if enhance_mode != crate::enhancer::EnhanceMode::Off && !is_full_bleed {
+        res.glyph = crate::enhancer::enhance_glyph(&res.glyph, enhance_mode);
     }
     if let Some(rgb) = fx.recolor {
         effects::recolor(&mut res.glyph, rgb);

@@ -3083,4 +3083,38 @@ class StringsDe extends Strings {
   String get pbResetPackDone => 'Pack auf Anfangszustand zurückgesetzt';
   @override
   String get cutManualBtn => 'Manueller Zuschnitt (Radierer)';
+  @override
+  String get xtInspDuplicates => "Doppelte Komponenten";
+  @override
+  String get gemGlassStyle => "Glas";
+  @override
+  String get gemGlassStylePrompt => "Durchscheinende Glasoberfläche mit weichen Reflexen und klaren Kanten.";
+  @override
+  String get baseRestoreIgnored => "Alle ausgeschlossenen Apps wiederherstellen";
+  @override
+  String get wallFluid => "Flüssig";
+  @override
+  String get wallSmoke => "Rauch";
+  @override
+  String get wallSlime => "Schleim";
+  @override
+  String get wallConcentric => "Ringe";
+  @override
+  String get wallGrid => "Raster";
+  @override
+  String get wallDotWave => "Punktwelle";
+  @override
+  String get wallPaletteHex => "HEX-Palette · bis zu 4 Farben";
+  @override
+  String get wallDensity => "Dichte";
+  @override
+  String get wallGlow => "Leuchten";
+  @override
+  String get wallRedAccent => "Nothing-Rot";
+  @override
+  String get wallWhiteAccent => "Reines Weiß";
+  @override
+  String get wallSave4K => "4K speichern";
+  @override
+  String get wallFourthColour => "Vierte Farbe";
 }

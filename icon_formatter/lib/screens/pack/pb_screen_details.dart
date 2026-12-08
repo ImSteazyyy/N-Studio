@@ -37,8 +37,6 @@ extension _PbScreenDetails on _PackBuilderScreenState {
           final hasSource = r.original.path != null || r.original.bytes != null;
           // secondary actions grouped in compact rounded cards with subtle dividers
           final excluded = r.excluded;
-          final doubtful =
-              r.state == PbState.missing || r.state == PbState.doubtful;
           Widget actionCard(List<Widget> rows) {
             final clean = [for (final w in rows) w];
             if (clean.isEmpty) return const SizedBox.shrink();
@@ -457,80 +455,6 @@ extension _PbScreenDetails on _PackBuilderScreenState {
     ConflictKind.emptyDrawable => S.pack3ConflittoVuoto,
     ConflictKind.emptyPackage => S.pack3ConflittoPacchetto,
   };
-
-  /// "Suggerisci": the three best icons that no other app uses.
-  Future<void> _suggest(PbRow r) async {
-    final used = {
-      for (final o in c.rows)
-        if (o != r && o.generatedId != null) o.generatedId!,
-    };
-    final free = freeCandidates(
-      icons: [
-        for (final g in c.generated)
-          CandidateIcon(
-            id: g.id,
-            label: g.title,
-            package: g.package,
-            file: g.file,
-          ),
-      ],
-      usedIds: used,
-      ownId: r.generatedId,
-    );
-    final picks = suggestIcons(
-      label: c.nameOf(r),
-      package: r.original.package,
-      candidates: free,
-    );
-    if (picks.isEmpty) {
-      showMsg(context, S.pack3NessunSuggerimento);
-      return;
-    }
-    final byId = {for (final g in c.generated) g.id: g};
-    final picked = await showAppDialog<PbIcon>(
-      context: context,
-      builder: (ctx) => AppDialog(
-        title: S.pack3SuggerimentiTitolo,
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            for (final s in picks)
-              InkWell(
-                onTap: () => Navigator.pop(ctx, byId[s.candidate.id]),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Checkerboard(
-                      cell: 5,
-                      child: byId[s.candidate.id]!.image(size: 72),
-                    ),
-                    SizedBox(
-                      width: 96,
-                      child: Text(
-                        byId[s.candidate.id]!.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: AppType.caption),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(S.annulla),
-          ),
-        ],
-      ),
-    );
-    // same call as the manual pick
-    if (picked != null) c.assign(r, picked);
-  }
 
   /// "Importa abbinamenti da un pack": the icons of another pack matched to
   /// the apps without an icon. The matches are listed; "Applica" assigns them.

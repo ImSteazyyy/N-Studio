@@ -3083,4 +3083,38 @@ class StringsEs extends Strings {
   String get pbResetPackDone => 'Pack restablecido al estado inicial';
   @override
   String get cutManualBtn => 'Recorte manual (Borrador)';
+  @override
+  String get xtInspDuplicates => "Componentes duplicados";
+  @override
+  String get gemGlassStyle => "Cristal";
+  @override
+  String get gemGlassStylePrompt => "Superficie de vidrio translúcido con reflejos suaves y bordes limpios.";
+  @override
+  String get baseRestoreIgnored => "Restaurar todas las apps excluidas";
+  @override
+  String get wallFluid => "Fluido";
+  @override
+  String get wallSmoke => "Humo";
+  @override
+  String get wallSlime => "Gel";
+  @override
+  String get wallConcentric => "Anillos";
+  @override
+  String get wallGrid => "Cuadrícula";
+  @override
+  String get wallDotWave => "Onda de puntos";
+  @override
+  String get wallPaletteHex => "Paleta HEX · hasta 4 colores";
+  @override
+  String get wallDensity => "Densidad";
+  @override
+  String get wallGlow => "Resplandor";
+  @override
+  String get wallRedAccent => "Rojo Nothing";
+  @override
+  String get wallWhiteAccent => "Blanco puro";
+  @override
+  String get wallSave4K => "Guardar 4K";
+  @override
+  String get wallFourthColour => "Cuarto color";
 }

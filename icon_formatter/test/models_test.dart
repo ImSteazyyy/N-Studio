@@ -34,6 +34,7 @@ void main() {
       'ciMono',
       'nothingSq',
       'nothingCi',
+      'plateReplace',
     ]);
     final pr = StylePreset.fromJson(ps[1].toJson(), t0);
     expect(pr.lucent!.monochrome, ps[1].lucent!.monochrome);

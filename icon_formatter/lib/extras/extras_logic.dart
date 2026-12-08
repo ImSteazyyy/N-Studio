@@ -122,6 +122,18 @@ String packageOfComponent(String component) {
   return pkg.trim();
 }
 
+/// Appfilter components that occur more than once.
+Map<String, List<String>> duplicateComponents(Iterable<AppfilterItem> items) {
+  final groups = <String, List<String>>{};
+  for (final item in items) {
+    final component = item.component.trim();
+    if (component.isEmpty) continue;
+    groups.putIfAbsent(component, () => []).add(item.drawable);
+  }
+  groups.removeWhere((_, drawables) => drawables.length < 2);
+  return groups;
+}
+
 /// Entries whose app is not among [installed] (package names).
 List<AppfilterItem> unmatchedEntries(
   List<AppfilterItem> items,

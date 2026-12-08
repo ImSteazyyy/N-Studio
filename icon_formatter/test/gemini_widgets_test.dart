@@ -117,6 +117,7 @@ void main() {
     double textScale = 1.0,
     Size? size,
     String lang = 'it',
+    VoidCallback? onOpenStudio,
   }) async {
     S.current = stringsFor(lang);
     tester.view.devicePixelRatio = 1;
@@ -138,6 +139,7 @@ void main() {
             child: GeminiPage(
               client: client,
               settings: settings,
+              onOpenStudio: onOpenStudio,
               saveForStudio: (png) async {
                 savedForStudio.add(png);
                 return 'studio/test.png';
@@ -317,7 +319,7 @@ void main() {
     },
   );
 
-  testWidgets('starter chips insert a sentence after the typed text', (
+  testWidgets('style reaches Gemini without rewriting the text field', (
     tester,
   ) async {
     makeReady();
@@ -331,15 +333,19 @@ void main() {
           .widget<TextField>(find.byKey(const ValueKey('gem-prompt')))
           .controller!
           .text,
-      'a fox ${S.gemPresetRoundText}',
+      'a fox',
     );
+    await tester.tap(find.text(S.gemGenerate));
+    await tester.pumpAndSettle();
+    expect(client.lastPrompt, 'a fox\n${S.gemPresetRoundText}');
   });
 
   testWidgets('results: pick the second candidate and send it to the Studio', (
     tester,
   ) async {
     makeReady();
-    await pumpPage(tester);
+    var studioOpened = false;
+    await pumpPage(tester, onOpenStudio: () => studioOpened = true);
     await tester.tap(find.text('2'));
     await tester.pump();
     await generate(tester);
@@ -351,6 +357,7 @@ void main() {
     expect(savedForStudio.length, 1);
     expect(AppState.I.pendingGeneratedImages, ['studio/test.png']);
     await tester.pump(const Duration(seconds: 8));
+    expect(studioOpened, isTrue);
   });
 
   testWidgets('use as pack icon with an empty Pack shows the empty message', (

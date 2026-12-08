@@ -3083,4 +3083,38 @@ class StringsPt extends Strings {
   String get pbResetPackDone => 'Pack redefinido para o estado inicial';
   @override
   String get cutManualBtn => 'Recorte manual (Borracha)';
+  @override
+  String get xtInspDuplicates => "Componentes duplicados";
+  @override
+  String get gemGlassStyle => "Vidro";
+  @override
+  String get gemGlassStylePrompt => "Superfície de vidro translúcido com reflexos suaves e bordas limpas.";
+  @override
+  String get baseRestoreIgnored => "Restaurar todos os apps excluídos";
+  @override
+  String get wallFluid => "Fluido";
+  @override
+  String get wallSmoke => "Fumo";
+  @override
+  String get wallSlime => "Gosma";
+  @override
+  String get wallConcentric => "Anéis";
+  @override
+  String get wallGrid => "Grelha";
+  @override
+  String get wallDotWave => "Onda de pontos";
+  @override
+  String get wallPaletteHex => "Paleta HEX · até 4 cores";
+  @override
+  String get wallDensity => "Densidade";
+  @override
+  String get wallGlow => "Brilho";
+  @override
+  String get wallRedAccent => "Vermelho Nothing";
+  @override
+  String get wallWhiteAccent => "Branco puro";
+  @override
+  String get wallSave4K => "Guardar em 4K";
+  @override
+  String get wallFourthColour => "Quarta cor";
 }

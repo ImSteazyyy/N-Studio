@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1
+
+I’ve refined how N-Studio cuts out icons. The Icons tab now starts from the original icon when it generates a light or dark version. That prevents a second cut-out pass on an already processed image. I also fixed the extra background that made Gboard look darker than the other icons in the pack.
+
+- **Wallpaper Generator.** Try three new styles, Concentric, Grid, and Dot Wave. Pick up to four HEX colors, tweak density and glow, and export your wallpaper as a 4K PNG.
+- **Pack Inspector.** Rescan a pack, spot duplicate app assignments, and export a TXT report.
+- **Widget Editor and QR Share.** Edit widget layers, undo changes, and save preset QR codes as PNG images.
+- **Studio and Settings.** Open generated icons directly in Studio, check Shizuku status, and restore excluded apps.
+- **Calendar.** Refresh dynamic calendar icons from Settings.
+
+### Looking ahead to 1.1.2
+
+I’ll focus on light icons. Their cut-outs and edges still need work to match the consistency of the dark versions.
+
 ## 1.1.0 — 2026-12-03
 This release introduces the N-Studio visual overhaul, 2-layer cached plate recomposition, instant Studio imports, expanded Wallpaper Generator styles, and the custom Widget builder.
 

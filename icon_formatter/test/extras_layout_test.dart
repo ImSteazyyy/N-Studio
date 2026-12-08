@@ -70,9 +70,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        for (final style in ['aurora', 'glass', 'dots']) {
-          await _show(tester, ValueKey('wall-style-$style'));
-          await tester.tap(find.byKey(ValueKey('wall-style-$style')));
+        for (final style in ['concentric', 'grid', 'dotWave', 'aurora', 'glass', 'dots']) {
+          final styleKey = ValueKey('wall-style-$style');
+          if (['aurora', 'glass', 'dots'].contains(style)) {
+            await _show(tester, const ValueKey('wall-other-styles'));
+          }
+          await _show(tester, styleKey);
+          await tester.tap(find.byKey(styleKey));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: style);
         }

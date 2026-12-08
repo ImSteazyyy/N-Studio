@@ -1549,6 +1549,23 @@ void main() {
         S.pbResetPackBody,
         S.pbResetPackDone,
         S.cutManualBtn,
+        S.xtInspDuplicates,
+        S.gemGlassStyle,
+        S.gemGlassStylePrompt,
+        S.baseRestoreIgnored,
+        S.wallFluid,
+        S.wallSmoke,
+        S.wallSlime,
+        S.wallConcentric,
+        S.wallGrid,
+        S.wallDotWave,
+        S.wallPaletteHex,
+        S.wallDensity,
+        S.wallGlow,
+        S.wallRedAccent,
+        S.wallWhiteAccent,
+        S.wallSave4K,
+        S.wallFourthColour,
       ];
       for (final s in all) {
         expect(s.trim(), isNotEmpty);

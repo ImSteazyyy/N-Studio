@@ -59,11 +59,13 @@ class CwEditorController extends ChangeNotifier {
 
   /// One discrete change, recorded as one step.
   void apply(CwWidget next) {
+    endEdit();
     update(next);
     endEdit();
   }
 
   void undo() {
+    endEdit();
     if (_undo.isEmpty) return;
     _redo.add(_w);
     _w = _undo.removeLast();
@@ -72,6 +74,7 @@ class CwEditorController extends ChangeNotifier {
   }
 
   void redo() {
+    endEdit();
     if (_redo.isEmpty) return;
     _undo.add(_w);
     _w = _redo.removeLast();
@@ -81,6 +84,7 @@ class CwEditorController extends ChangeNotifier {
 
   void select(String? id) {
     if (selectedId == id) return;
+    endEdit();
     selectedId = id;
     notifyListeners();
   }

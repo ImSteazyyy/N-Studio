@@ -935,6 +935,7 @@ Widget pageWithHeader(
   String title,
   Widget body, {
   Widget? corner,
+  String? subtitle,
   // false on a bottom tab: the tab has no back arrow
   bool back = true,
 }) => Scaffold(
@@ -953,6 +954,7 @@ Widget pageWithHeader(
             title,
             onBack: back ? () => Navigator.of(context).maybePop() : null,
             corner: corner,
+            subtitle: subtitle,
           ),
         ),
         Expanded(child: body),

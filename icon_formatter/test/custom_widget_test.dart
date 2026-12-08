@@ -249,8 +249,10 @@ void main() {
       ));
       await tester.pump();
       expect(find.text(S.cwNoLayers), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('cw-add-layer')));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(S.cwAddText));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text(S.cwNoLayers), findsNothing);
       expect(find.byKey(const ValueKey('cw-handle')), findsOneWidget);
     });

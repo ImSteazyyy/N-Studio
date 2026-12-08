@@ -7,7 +7,6 @@ import 'package:icon_formatter/l10n/strings.dart';
 import 'package:icon_formatter/services/import_service.dart';
 import 'package:icon_formatter/src/rust/api/engine.dart';
 import 'package:icon_formatter/widgets/import_sheet.dart';
-import 'package:icon_formatter/widgets/menu_sheet.dart';
 
 CalendarIconInfo _day(String pkg, int day) => CalendarIconInfo(
   component: '$pkg/main',

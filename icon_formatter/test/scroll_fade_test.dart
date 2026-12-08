@@ -11,8 +11,8 @@ import 'package:icon_formatter/widgets/scroll_fade.dart';
 import 'package:icon_formatter/workspace/studio_top_zone.dart';
 
 void main() {
-  test('kScrollFadeH is tight (12..16 dp)', () {
-    expect(kScrollFadeH, inInclusiveRange(12, 16));
+  test('kScrollFadeH keeps the 24 dp transition', () {
+    expect(kScrollFadeH, 24);
   });
 
   for (final light in [false, true]) {

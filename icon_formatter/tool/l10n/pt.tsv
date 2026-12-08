@@ -1535,3 +1535,20 @@ pbResetPackTitle	'Redefinir o pack?'
 pbResetPackBody	'Todos os ícones gerados, importados e correções do pack serão removidos. Os apps instalados permanecem.'
 pbResetPackDone	'Pack redefinido para o estado inicial'
 cutManualBtn	'Recorte manual (Borracha)'
+xtInspDuplicates	"Componentes duplicados"
+gemGlassStyle	"Vidro"
+gemGlassStylePrompt	"Superfície de vidro translúcido com reflexos suaves e bordas limpas."
+baseRestoreIgnored	"Restaurar todos os apps excluídos"
+wallFluid	"Fluido"
+wallSmoke	"Fumo"
+wallSlime	"Gosma"
+wallConcentric	"Anéis"
+wallGrid	"Grelha"
+wallDotWave	"Onda de pontos"
+wallPaletteHex	"Paleta HEX · até 4 cores"
+wallDensity	"Densidade"
+wallGlow	"Brilho"
+wallRedAccent	"Vermelho Nothing"
+wallWhiteAccent	"Branco puro"
+wallSave4K	"Guardar em 4K"
+wallFourthColour	"Quarta cor"

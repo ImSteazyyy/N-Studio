@@ -182,9 +182,6 @@ class _IconEditPageState extends State<IconEditPage> {
   double? _tolerance;
   double _feather = 0;
 
-  /// Bumped on paste so the cut-out editor reopens with the pasted style.
-  int _editRev = 0;
-
   /// Erase or Restore is selected in the cut-out editor: the page holds still.
   bool _drawing = false;
 
@@ -207,7 +204,6 @@ class _IconEditPageState extends State<IconEditPage> {
       treatment = c.treatment;
       _tolerance = c.tolerance;
       _feather = c.feather;
-      _editRev++;
       _drawing = false;
     });
     await _render();

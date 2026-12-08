@@ -979,26 +979,37 @@ extension PbControllerGenerate on PackBuilderController {
     final settings = _lookSettings(dark);
     final done = <String, String>{};
     final items = <BatchItem>[];
+    final originalsById = {for (final icon in originals) icon.id: icon};
     for (final r in rows) {
       final g = generatedById(r.generatedId);
+      final generatedId = g?.id;
+      final generatedFrom = generatedId?.startsWith('gen:') == true
+          ? originalsById[generatedId!.substring('gen:'.length)]
+          : null;
       final importedPack =
           g != null &&
+          generatedFrom == null &&
           (g.id.startsWith('pk') || g.id.startsWith('g')) &&
           g.path != null &&
           File(g.path!).existsSync();
       // Option B: imported packs (e.g. iPrismos Dark) also go through the core
       // cutout + Plate-to-Plate Ratio Lock pipeline so Dark and Light share the
       // exact N-Studio plate while preserving original symbol proportions.
-      final src = importedPack
+      // Reusing the original also preserves the ratio metadata in the native
+      // cut cache, which is not stored in a flattened foreground PNG.
+      final original = generatedFrom ?? r.original;
+      final src = generatedFrom != null
+          ? (path: original.path, cutOut: !original.alphaForeground)
+          : importedPack
           ? (path: g.sourcePath ?? g.path, cutOut: true)
-          : _lookSource(r.original);
-      if (src.path == null && r.original.bytes == null) continue;
+          : _lookSource(original);
+      if (src.path == null && original.bytes == null) continue;
       items.add(
         BatchItem(
           id: r.original.id,
           name: r.original.title,
           path: src.path,
-          bytes: src.path == null ? r.original.bytes : null,
+          bytes: src.path == null ? original.bytes : null,
           output: p.join(
             out,
             '${sanitizeDrawableName(name: r.original.package.isNotEmpty ? r.original.package : r.original.title)}_${r.original.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
@@ -1006,7 +1017,7 @@ extension PbControllerGenerate on PackBuilderController {
           // a stored master or imported pack icon is placed as it is; otherwise the per-app choice
           segment: !src.cutOut
               ? keepAlphaSegment()
-              : st.packCorrections[r.original.key]?['keepWhite'] == true
+              : st.packCorrections[original.key]?['keepWhite'] == true
               ? copySegment(st.packSegment, removeHoles: false)
               : null,
           skipIsolation: !src.cutOut,

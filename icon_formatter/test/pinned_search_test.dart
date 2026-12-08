@@ -95,12 +95,9 @@ void main() {
         // not scrolled: the first row starts at or below the band's bottom
         expect(firstRow.top, greaterThanOrEqualTo(band.bottom));
         expect(band.width, _screen.width);
-        final color = (tester
-                .widget<Container>(
-                  find.byKey(const ValueKey('pinned-search-band')),
-                )
-                .decoration as BoxDecoration)
-            .color!;
+        final color = tester.widget<ColoredBox>(
+          find.byKey(const ValueKey('pinned-search-surface')),
+        ).color;
         expect(color.a, 1.0);
         expect(color, AppTokens.of(brightness).page);
       });
@@ -137,12 +134,9 @@ void main() {
         expect(hidden, greaterThan(0));
         // the band itself is opaque and spans the screen width
         expect(band.width, _screen.width);
-        final color = (tester
-                .widget<Container>(
-                  find.byKey(const ValueKey('pinned-search-band')),
-                )
-                .decoration as BoxDecoration)
-            .color!;
+        final color = tester.widget<ColoredBox>(
+          find.byKey(const ValueKey('pinned-search-surface')),
+        ).color;
         expect(color.a, 1.0);
       });
 

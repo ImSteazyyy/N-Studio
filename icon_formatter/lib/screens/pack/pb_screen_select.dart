@@ -86,22 +86,6 @@ extension _PbScreenSelect on _PackBuilderScreenState {
     c.setExcludedMany(rows, v);
   }
 
-  String _sourceLabel(PbRow r) {
-    if (r.generatedId == null) return S.ux3uSrcNone;
-    if (r.custom) return S.ux3uSrcManual;
-    return (r.generatedId!.startsWith('pk'))
-        ? S.ux3uSrcPack
-        : S.ux3uSrcGenerated;
-  }
-
-  IconData _sourceIcon(PbRow r) {
-    if (r.generatedId == null) return Icons.remove_circle_outline_rounded;
-    if (r.custom) return Icons.edit_outlined;
-    return (r.generatedId!.startsWith('pk'))
-        ? Icons.inventory_2_outlined
-        : Icons.auto_fix_high_outlined;
-  }
-
   /// The bottom bar while selecting: count and select-all on the left, the
   /// main action in the middle, the rest in "Altro".
   Widget _selectionBar(List<PbRow> shown) {

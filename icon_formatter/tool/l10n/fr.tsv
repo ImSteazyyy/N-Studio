@@ -1536,3 +1536,20 @@ pbResetPackTitle	'Réinitialiser le pack ?'
 pbResetPackBody	'Toutes les icônes générées, importées et les corrections du pack seront supprimées. Les applis installées restent.'
 pbResetPackDone	'Pack réinitialisé à l\'état initial'
 cutManualBtn	'Découpe manuelle (Gomme)'
+xtInspDuplicates	"Composants en double"
+gemGlassStyle	"Verre"
+gemGlassStylePrompt	"Surface en verre translucide aux reflets doux et aux bords nets."
+baseRestoreIgnored	"Rétablir toutes les applis exclues"
+wallFluid	"Fluide"
+wallSmoke	"Fumée"
+wallSlime	"Gel"
+wallConcentric	"Anneaux"
+wallGrid	"Grille"
+wallDotWave	"Vague de points"
+wallPaletteHex	"Palette HEX · jusqu’à 4 couleurs"
+wallDensity	"Densité"
+wallGlow	"Lueur"
+wallRedAccent	"Rouge Nothing"
+wallWhiteAccent	"Blanc pur"
+wallSave4K	"Enregistrer en 4K"
+wallFourthColour	"Quatrième couleur"

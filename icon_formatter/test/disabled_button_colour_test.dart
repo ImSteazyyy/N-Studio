@@ -65,7 +65,7 @@ void main() {
       );
     });
 
-    testWidgets('enabled NPrimaryButton ($name): label is onOn on the primary fill', (
+    testWidgets('enabled NPrimaryButton ($name): accent paper on red', (
       tester,
     ) async {
       await _pump(
@@ -73,7 +73,12 @@ void main() {
         light: light,
         button: NPrimaryButton(label: 'Apply in pack', onPressed: () {}),
       );
-      expect(_labelColour(tester, 'Apply in pack'), tokens.onOn);
+      final label = _labelColour(tester, 'Apply in pack');
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      final fill = button.style!.backgroundColor!.resolve({})!;
+      expect(label, tokens.accentPaper);
+      expect(fill, tokens.accentRed);
+      expect(_contrast(label, fill), greaterThanOrEqualTo(4.5));
     });
 
     testWidgets('disabled theme FilledButton ($name): same grey label, not black', (

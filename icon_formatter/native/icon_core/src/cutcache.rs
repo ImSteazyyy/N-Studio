@@ -34,7 +34,8 @@ pub const CACHE_VERSION: u32 = 17;
 /// when it moves, and hand edits saved under an earlier value are still found, because
 /// `batch::isolate_cached` tries the earlier (version, pipeline) pairs. 0 keeps the keys of
 /// `CACHE_VERSION` alone, so entries made before this constant existed stay valid.
-pub const PIPELINE_VERSION: u32 = 0;
+// 1 removes the old translucent plate from neutral edge-to-edge glyphs.
+pub const PIPELINE_VERSION: u32 = 1;
 
 /// Default size budget of the cut-out cache, in bytes (see `prune`).
 pub const DEFAULT_MAX_BYTES: u64 = 256 * 1024 * 1024;
@@ -560,7 +561,7 @@ mod tests {
         let seg = SegmentOptions::default();
         let k = Key { image: image_hash(&a), segment: &seg, ai: None };
         let base = key_for_pipeline(&k, CACHE_VERSION, 0);
-        assert_eq!(base, key(&k), "pipeline 0 keeps the cache keys");
+        assert_eq!(key(&k), key_for_pipeline(&k, CACHE_VERSION, PIPELINE_VERSION));
         assert_ne!(base, key_for_pipeline(&k, CACHE_VERSION, 1), "a pipeline bump changes every key");
     }
 

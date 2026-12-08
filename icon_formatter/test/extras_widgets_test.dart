@@ -179,13 +179,15 @@ void main() {
           );
           await tester.pump();
           expect(find.text('fake_pack.zip'), findsOneWidget);
+          await _showKey(tester, const ValueKey('density-xxhdpi'));
           expect(find.byKey(const ValueKey('density-xxhdpi')), findsOneWidget);
+          await _showKey(tester, const ValueKey('inspector-entry-0-com.missing/.Main'));
           expect(
-            find.byKey(const ValueKey('inspector-entry-com.missing/.Main')),
+            find.byKey(const ValueKey('inspector-entry-0-com.missing/.Main')),
             findsOneWidget,
           );
           expect(
-            find.byKey(const ValueKey('inspector-entry-com.installed/.A')),
+            find.byKey(const ValueKey('inspector-entry-0-com.installed/.A')),
             findsNothing,
           );
 
@@ -195,7 +197,7 @@ void main() {
           );
           await tester.pump();
           expect(
-            find.byKey(const ValueKey('inspector-entry-com.missing/.Main')),
+            find.byKey(const ValueKey('inspector-entry-0-com.missing/.Main')),
             findsNothing,
           );
           expect(find.text(S.xtInspNoResult), findsOneWidget);

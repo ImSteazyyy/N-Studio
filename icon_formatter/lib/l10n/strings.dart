@@ -1588,4 +1588,21 @@ class S {
   static String get pbResetPackBody => current.pbResetPackBody;
   static String get pbResetPackDone => current.pbResetPackDone;
   static String get cutManualBtn => current.cutManualBtn;
+  static String get xtInspDuplicates => current.xtInspDuplicates;
+  static String get gemGlassStyle => current.gemGlassStyle;
+  static String get gemGlassStylePrompt => current.gemGlassStylePrompt;
+  static String get baseRestoreIgnored => current.baseRestoreIgnored;
+  static String get wallFluid => current.wallFluid;
+  static String get wallSmoke => current.wallSmoke;
+  static String get wallSlime => current.wallSlime;
+  static String get wallConcentric => current.wallConcentric;
+  static String get wallGrid => current.wallGrid;
+  static String get wallDotWave => current.wallDotWave;
+  static String get wallPaletteHex => current.wallPaletteHex;
+  static String get wallDensity => current.wallDensity;
+  static String get wallGlow => current.wallGlow;
+  static String get wallRedAccent => current.wallRedAccent;
+  static String get wallWhiteAccent => current.wallWhiteAccent;
+  static String get wallSave4K => current.wallSave4K;
+  static String get wallFourthColour => current.wallFourthColour;
 }

@@ -2958,4 +2958,21 @@ class S {
       'Tutte le icone generate, importate e le correzioni del pack verranno eliminate per ripartire da zero. Le app installate restano.';
   static const pbResetPackDone = 'Pack resettato allo stato iniziale';
   static const cutManualBtn = 'Scontorno manuale (Gomma)';
+  static const xtInspDuplicates = "Componenti duplicati";
+  static const gemGlassStyle = "Vetro";
+  static const gemGlassStylePrompt = "Superficie traslucida con riflessi morbidi e bordi puliti.";
+  static const baseRestoreIgnored = "Ripristina tutte le app escluse";
+  static const wallFluid = "Fluido";
+  static const wallSmoke = "Fumo";
+  static const wallSlime = "Melma";
+  static const wallConcentric = "Anelli";
+  static const wallGrid = "Griglia";
+  static const wallDotWave = "Onda di punti";
+  static const wallPaletteHex = "Palette HEX · fino a 4 colori";
+  static const wallDensity = "Densità";
+  static const wallGlow = "Bagliore";
+  static const wallRedAccent = "Rosso Nothing";
+  static const wallWhiteAccent = "Bianco puro";
+  static const wallSave4K = "Salva 4K";
+  static const wallFourthColour = "Quarto colore";
 }

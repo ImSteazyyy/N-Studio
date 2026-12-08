@@ -752,36 +752,6 @@ class _StudioScreenState extends State<StudioScreen>
     }
   }
 
-  Future<void> _applyCorrections() async {
-    final done = await c.applySelectionCorrections();
-    if (mounted) {
-      showMsg(
-        context,
-        done == 0 ? S.studioNessunaCorrezione : S.studioCorrezioniApplicate(done),
-      );
-    }
-  }
-
-  /// Runs the automatic cleaning again on the picked icons, one by one.
-  Future<void> _restorePicked() async {
-    for (final it in c.selectedItems) {
-      await c.restoreAutomatic(it);
-    }
-  }
-
-  Future<void> _removePicked() async {
-    final n = c.selection.length;
-    if (await confirm(
-      context,
-      S.studioRimuoviSelezioneTitolo(n),
-      S.studioRimuoviSelezioneSub,
-      ok: S.studioRimuovi,
-      destructive: true,
-    )) {
-      c.removeSelected();
-    }
-  }
-
   Future<void> _clearAll() async {
     if (c.items.isNotEmpty &&
         await confirm(
@@ -793,11 +763,6 @@ class _StudioScreenState extends State<StudioScreen>
         )) {
       c.clear();
     }
-  }
-
-  Future<void> _matchPlate() async {
-    final r = await c.matchPlateAll();
-    if (mounted) showMsg(context, plateMatchMessage(r), error: r == null);
   }
 
   @override

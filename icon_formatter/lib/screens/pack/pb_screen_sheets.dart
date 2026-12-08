@@ -272,32 +272,6 @@ extension _PbScreenSheets on _PackBuilderScreenState {
     PbProblem.lowContrast => S.pack2ProbContrasto,
   };
 
-  /// Coverage of the installed apps as a compact pill "n/total · p%" in the
-  /// first card's title row. A tap shows only the installed apps still without an icon.
-  Widget _coverBadge() => InkWell(
-    key: const ValueKey('pb-coverage'),
-    borderRadius: BorderRadius.circular(AppRadius.md),
-    onTap: () => rebuildScreen(() => installedMissing = !installedMissing),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 4),
-      decoration: BoxDecoration(
-        color: installedMissing
-            ? Palette.warn.withValues(alpha: 0.18)
-            : Palette.fg.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Text(
-        '${c.coverDone}/${c.coverTotal} · ${c.coverPercent}%',
-        maxLines: 1,
-        style: TextStyle(
-          fontSize: AppType.label,
-          fontWeight: FontWeight.w600,
-          color: installedMissing ? Palette.warn : Palette.text,
-        ),
-      ),
-    ),
-  );
-
   /// "Pack log": what happened, copied as release notes.
   Future<void> _logSheet() async {
     await showAppSheet<void>(

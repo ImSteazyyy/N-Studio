@@ -12,12 +12,10 @@ import '../../app/state.dart';
 import '../../app/theme.dart';
 import '../../l10n/strings.dart';
 import '../../services/export_service.dart';
-import '../../services/pack3_logic.dart';
 import '../../services/pack_conflicts.dart';
 import '../../widgets/import_sheet.dart';
 import '../../services/pack_mapping_import.dart';
 import '../../services/pack_quality.dart';
-import '../../services/pack_suggest.dart';
 import '../../services/platform_service.dart';
 import '../../widgets/app_search.dart';
 import 'pb_preview_toggle.dart';
@@ -1086,14 +1084,12 @@ class _CompactCardButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.active = false,
-    this.trailingInfo,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
   final bool active;
-  final VoidCallback? trailingInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -1133,19 +1129,6 @@ class _CompactCardButton extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailingInfo != null)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: trailingInfo,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Icon(
-                      Icons.info_outline_rounded,
-                      size: 14,
-                      color: t.text2,
-                    ),
-                  ),
-                ),
             ],
           ),
         ),

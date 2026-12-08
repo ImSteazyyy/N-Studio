@@ -378,6 +378,7 @@ class SolidSearchHeader extends SliverPersistentHeaderDelegate {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ColoredBox(
+            key: const ValueKey('pinned-search-surface'),
             color: color,
             child: SizedBox(height: kStudioSearchRowHeight, child: child),
           ),
@@ -431,10 +432,13 @@ class _PinnedFadeState extends State<_PinnedFade> {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: SizedBox.expand(
-        child: DecoratedBox(
+        child: Opacity(
           key: const ValueKey('pinned-search-fade'),
-          decoration: BoxDecoration(
-            gradient: scrollFadeGradient(widget.color, fromTop: true),
+          opacity: _show ? 1 : 0,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: scrollFadeGradient(widget.color, fromTop: true),
+            ),
           ),
         ),
       ),

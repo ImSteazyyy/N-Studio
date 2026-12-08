@@ -3083,4 +3083,38 @@ class StringsFr extends Strings {
   String get pbResetPackDone => 'Pack réinitialisé à l\'état initial';
   @override
   String get cutManualBtn => 'Découpe manuelle (Gomme)';
+  @override
+  String get xtInspDuplicates => "Composants en double";
+  @override
+  String get gemGlassStyle => "Verre";
+  @override
+  String get gemGlassStylePrompt => "Surface en verre translucide aux reflets doux et aux bords nets.";
+  @override
+  String get baseRestoreIgnored => "Rétablir toutes les applis exclues";
+  @override
+  String get wallFluid => "Fluide";
+  @override
+  String get wallSmoke => "Fumée";
+  @override
+  String get wallSlime => "Gel";
+  @override
+  String get wallConcentric => "Anneaux";
+  @override
+  String get wallGrid => "Grille";
+  @override
+  String get wallDotWave => "Vague de points";
+  @override
+  String get wallPaletteHex => "Palette HEX · jusqu’à 4 couleurs";
+  @override
+  String get wallDensity => "Densité";
+  @override
+  String get wallGlow => "Lueur";
+  @override
+  String get wallRedAccent => "Rouge Nothing";
+  @override
+  String get wallWhiteAccent => "Blanc pur";
+  @override
+  String get wallSave4K => "Enregistrer en 4K";
+  @override
+  String get wallFourthColour => "Quatrième couleur";
 }

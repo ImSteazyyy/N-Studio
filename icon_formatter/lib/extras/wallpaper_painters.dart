@@ -25,6 +25,9 @@ enum WallStyle {
   matrix,
   bauhaus,
   orbital,
+  concentric,
+  grid,
+  dotWave,
 }
 
 /// What to paint. Every length is a fraction of the picture (its shortest side
@@ -58,12 +61,7 @@ class WallSpec {
   final Color? quaternary;
 
   /// Active colours in order (2 to 4).
-  List<Color> get activeColors => [
-    primary,
-    secondary,
-    ?tertiary,
-    ?quaternary,
-  ];
+  List<Color> get activeColors => [primary, secondary, ?tertiary, ?quaternary];
 
   /// 0 to 1: how soft the blobs of aurora and glass are.
   final double blur;
@@ -204,6 +202,7 @@ void paintWallpaper(ui.Canvas canvas, Size size, WallSpec spec) {
     case WallStyle.radial:
       // AMOLED black with a soft halo of the primary colour at the centre
       canvas.drawRect(rect, ui.Paint()..color = kNothingBlack);
+      final halo = spec.primary == kNothingBlack ? spec.secondary : spec.primary;
       final radius = size.shortestSide * 0.62;
       canvas.drawRect(
         rect,
@@ -212,9 +211,9 @@ void paintWallpaper(ui.Canvas canvas, Size size, WallSpec spec) {
             size.center(Offset.zero),
             radius,
             [
-              spec.primary,
-              spec.primary.withValues(alpha: 0.35),
-              spec.primary.withValues(alpha: 0),
+              halo,
+              halo.withValues(alpha: 0.35),
+              halo.withValues(alpha: 0),
             ],
             const [0, 0.45, 1],
           ),
@@ -231,6 +230,10 @@ void paintWallpaper(ui.Canvas canvas, Size size, WallSpec spec) {
           canvas.drawCircle(Offset(x, y), dot, paint);
         }
       }
+    case WallStyle.concentric:
+    case WallStyle.grid:
+    case WallStyle.dotWave:
+      _paintGeometry(canvas, size, spec);
     case WallStyle.aurora:
       canvas.drawRect(rect, ui.Paint()..color = spec.primary);
       _blobs(canvas, size, spec, [
@@ -430,7 +433,8 @@ void _paintSmoke(
     final cy = size.height * (0.12 + 0.76 * r.nextDouble());
     final rx = unit * (0.28 + 0.36 * r.nextDouble()) * spec.scale;
     final ry = unit * (0.12 + 0.22 * r.nextDouble()) * spec.scale;
-    final rot = (r.nextDouble() - 0.5) * math.pi + spec.angleDeg * math.pi / 180;
+    final rot =
+        (r.nextDouble() - 0.5) * math.pi + spec.angleDeg * math.pi / 180;
     canvas.save();
     canvas.translate(cx, cy);
     canvas.rotate(rot);
@@ -515,7 +519,10 @@ void _paintSlime(
       final wobble = rad * (0.76 + 0.42 * r.nextDouble());
       pts.add(Offset(cx + math.cos(a) * wobble, cy + math.sin(a) * wobble));
     }
-    final mid0 = Offset((pts.last.dx + pts.first.dx) / 2, (pts.last.dy + pts.first.dy) / 2);
+    final mid0 = Offset(
+      (pts.last.dx + pts.first.dx) / 2,
+      (pts.last.dy + pts.first.dy) / 2,
+    );
     blob.moveTo(mid0.dx, mid0.dy);
     for (var k = 0; k < lobes; k++) {
       final p0 = pts[k];
@@ -541,7 +548,10 @@ void _paintSlime(
     canvas.drawPath(blob, fill);
 
     canvas.drawArc(
-      Rect.fromCircle(center: Offset(cx - rad * 0.18, cy - rad * 0.18), radius: rad * 0.55),
+      Rect.fromCircle(
+        center: Offset(cx - rad * 0.18, cy - rad * 0.18),
+        radius: rad * 0.55,
+      ),
       math.pi * 1.05,
       math.pi * 0.55,
       false,
@@ -699,10 +709,10 @@ void _paintMatrix(ui.Canvas canvas, Size size, WallSpec spec) {
       final d2 = Offset(x - cx2, y - cy2).distance;
       final w = 0.5 + 0.25 * math.sin(d1 * freq) + 0.25 * math.cos(d2 * freq);
       final radius = cell * (0.07 + 0.33 * w);
-      final col = third != null ? Color.lerp(spec.secondary, third, w)! : spec.secondary;
-      paint.color = col.withValues(
-        alpha: (0.22 + 0.78 * w) * spec.opacity,
-      );
+      final col = third != null
+          ? Color.lerp(spec.secondary, third, w)!
+          : spec.secondary;
+      paint.color = col.withValues(alpha: (0.22 + 0.78 * w) * spec.opacity);
       canvas.drawCircle(Offset(x, y), radius, paint);
     }
   }
@@ -744,7 +754,10 @@ void _paintBauhaus(ui.Canvas canvas, Size size, WallSpec spec) {
   );
 
   canvas.save();
-  canvas.translate(size.width * (0.3 + 0.4 * r.nextDouble()), size.height * (0.3 + 0.4 * r.nextDouble()));
+  canvas.translate(
+    size.width * (0.3 + 0.4 * r.nextDouble()),
+    size.height * (0.3 + 0.4 * r.nextDouble()),
+  );
   canvas.rotate(rot);
   final pillW = unit * 0.68 * spec.scale;
   final pillH = unit * 0.16 * spec.scale;
@@ -778,7 +791,9 @@ void _paintOrbital(ui.Canvas canvas, Size size, WallSpec spec) {
         glowRadius,
         [
           spec.primary.withValues(alpha: 0.85 * spec.opacity),
-          spec.secondary.withValues(alpha: (0.28 + 0.30 * spec.blur) * spec.opacity),
+          spec.secondary.withValues(
+            alpha: (0.28 + 0.30 * spec.blur) * spec.opacity,
+          ),
           spec.primary.withValues(alpha: 0),
         ],
         const [0.0, 0.55, 1.0],
@@ -800,7 +815,10 @@ void _paintOrbital(ui.Canvas canvas, Size size, WallSpec spec) {
         ..style = ui.PaintingStyle.stroke
         ..strokeWidth = math.max(1.0, unit / (i % 3 == 0 ? 150 : 320))
         ..color = col.withValues(
-          alpha: ((0.18 + 0.55 * (1.0 - i / (rings + 1))) * spec.opacity).clamp(0.05, 1.0),
+          alpha: ((0.18 + 0.55 * (1.0 - i / (rings + 1))) * spec.opacity).clamp(
+            0.05,
+            1.0,
+          ),
         ),
     );
   }
@@ -917,6 +935,99 @@ void _grain(ui.Canvas canvas, Size size, WallSpec spec) {
   );
 }
 
+/// Geometric looks share density, accent strength and a repeatable seed.
+void _paintGeometry(Canvas canvas, Size size, WallSpec spec) {
+  final rect = Offset.zero & size;
+  canvas.drawRect(rect, Paint()..color = spec.primary);
+  if (size.isEmpty) return;
+  final random = math.Random(spec.seed);
+  final center = Offset(
+    size.width * (0.25 + 0.5 * random.nextDouble()),
+    size.height * (0.32 + 0.38 * random.nextDouble()),
+  );
+  final step = size.shortestSide / (8 + 16 * (spec.scale - 0.5) / 1.5);
+  final glowRadius = size.shortestSide * 0.9;
+  canvas.drawRect(
+    rect,
+    Paint()
+      ..shader = ui.Gradient.radial(center, glowRadius, [
+        spec.secondary.withValues(alpha: spec.blur * spec.opacity * 0.48),
+        spec.secondary.withValues(alpha: 0),
+      ]),
+  );
+  final palette = [spec.secondary, ?spec.tertiary, ?spec.quaternary];
+  final paint = Paint()..strokeWidth = (step * 0.10).clamp(0.65, 16);
+  switch (spec.style) {
+    case WallStyle.concentric:
+      paint.style = PaintingStyle.stroke;
+      final reach = math.sqrt(
+        size.width * size.width + size.height * size.height,
+      );
+      for (var index = 1; index * step < reach; index++) {
+        paint.color = palette[(index - 1) % palette.length].withValues(
+          alpha: spec.opacity * (index % 4 == 0 ? 0.72 : 0.35),
+        );
+        canvas.drawCircle(center, index * step, paint);
+      }
+    case WallStyle.grid:
+      final xStart = center.dx % step;
+      final yStart = center.dy % step;
+      for (var index = 0; xStart + index * step < size.width; index++) {
+        final x = xStart + index * step;
+        paint.color = palette[index % palette.length].withValues(
+          alpha: spec.opacity * (index % 4 == 0 ? 0.60 : 0.24),
+        );
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      }
+      for (var index = 0; yStart + index * step < size.height; index++) {
+        final y = yStart + index * step;
+        paint.color = palette[index % palette.length].withValues(
+          alpha: spec.opacity * (index % 4 == 0 ? 0.60 : 0.24),
+        );
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      }
+    case WallStyle.dotWave:
+      final phase = random.nextDouble() * math.pi * 2;
+      for (var y = step / 2; y < size.height; y += step) {
+        for (var x = step / 2; x < size.width; x += step) {
+          final wave =
+              (math.sin(
+                    x / size.width * math.pi * 3 +
+                        y / size.height * math.pi * 5 +
+                        phase,
+                  ) +
+                  1) /
+              2;
+          paint.color =
+              palette[(wave * palette.length).floor().clamp(
+                    0,
+                    palette.length - 1,
+                  )]
+                  .withValues(alpha: spec.opacity * (0.14 + wave * 0.74));
+          canvas.drawCircle(Offset(x, y), step * (0.08 + wave * 0.18), paint);
+        }
+      }
+    default:
+      break;
+  }
+}
+
+/// Output geometry uses the same proportions for the preview and both exports.
+(int, int) wallpaperPixels(Size screen, {required bool highResolution}) {
+  final valid =
+      screen.width.isFinite &&
+      screen.height.isFinite &&
+      screen.width > 0 &&
+      screen.height > 0;
+  final size = valid ? screen : const Size(1080, 2400);
+  final longest = size.longestSide;
+  final factor = (highResolution ? 3840.0 : math.min(longest, 3840)) / longest;
+  return (
+    math.max(1, (size.width * factor).round()),
+    math.max(1, (size.height * factor).round()),
+  );
+}
+
 /// Renders [spec] to PNG bytes at [width] x [height] physical pixels. The
 /// rasterising runs on the engine, not on the widget build.
 Future<Uint8List> renderWallpaperPng(
@@ -925,7 +1036,7 @@ Future<Uint8List> renderWallpaperPng(
   required int height,
 }) async {
   final data = await rasterWallpaper(spec, width: width, height: height);
-  return data.buffer.asUint8List();
+  return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
 }
 
 /// Pixels of [spec]: PNG by default for the export, raw RGBA for the pixel tests.

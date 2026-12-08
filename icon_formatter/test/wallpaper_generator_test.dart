@@ -116,6 +116,61 @@ void main() {
     },
   );
 
+  testWidgets('radial uses the accent when the background color is black', (tester) async {
+    final data = (await tester.runAsync(() => _raw(const WallSpec(
+      primary: kNothingBlack,
+      secondary: red,
+      style: WallStyle.radial,
+    ))))!;
+    _expectNear(_px(data, _w ~/ 2, _h ~/ 2), red, tol: 6);
+  });
+
+  test('4K keeps the screen proportions and uses 3840 px on the long edge', () {
+    expect(wallpaperPixels(const Size(1080, 2400), highResolution: true), (
+      1728,
+      3840,
+    ));
+    expect(wallpaperPixels(const Size(1080, 2400), highResolution: false), (
+      1080,
+      2400,
+    ));
+    expect(wallpaperPixels(Size.zero, highResolution: false), (1080, 2400));
+  });
+
+  testWidgets('geometric looks respond to density, glow and seed', (
+    tester,
+  ) async {
+    for (final style in [
+      WallStyle.concentric,
+      WallStyle.grid,
+      WallStyle.dotWave,
+    ]) {
+      final spec = WallSpec(
+        primary: kNothingBlack,
+        secondary: red,
+        style: style,
+      );
+      final samples = (await tester.runAsync(() async {
+        return [
+          for (final variant in [
+            spec,
+            spec.copyWith(scale: 1.8),
+            spec.copyWith(blur: 0.9),
+            spec.copyWith(seed: 9),
+          ])
+            (await renderWallpaperPng(variant, width: 120, height: 240)),
+        ];
+      }))!;
+      for (final changed in samples.skip(1)) {
+        expect(
+          changed,
+          isNot(orderedEquals(samples.first)),
+          reason: style.name,
+        );
+      }
+    }
+  });
+
   testWidgets('the PNG export starts with the PNG signature', (tester) async {
     final png = (await tester.runAsync(
       () => renderWallpaperPng(
@@ -175,6 +230,8 @@ void main() {
       expect(args['target'], 'both');
       final bytes = args['bytes'] as Uint8List;
       expect(bytes.sublist(0, 4), [0x89, 0x50, 0x4E, 0x47]);
+      final header = ByteData.sublistView(bytes);
+      expect((header.getUint32(16), header.getUint32(20)), (400, 2400));
     },
   );
 
@@ -214,43 +271,44 @@ void main() {
     expect(find.byKey(const ValueKey('wall-set')), findsOneWidget);
   });
 
-  testWidgets('every wallpaper style rasterizes and unique generator varies by seed', (
-    tester,
-  ) async {
-    for (final style in WallStyle.values) {
-      final d = (await tester.runAsync(
-        () => _raw(
-          WallSpec(
-            primary: kNothingBlack,
-            secondary: red,
-            tertiary: white,
-            style: style,
-            grain: 0.1,
-            seed: 7,
+  testWidgets(
+    'every wallpaper style rasterizes and unique generator varies by seed',
+    (tester) async {
+      for (final style in WallStyle.values) {
+        final d = (await tester.runAsync(
+          () => _raw(
+            WallSpec(
+              primary: kNothingBlack,
+              secondary: red,
+              tertiary: white,
+              style: style,
+              grain: 0.1,
+              seed: 7,
+            ),
           ),
+        ))!;
+        expect(d.lengthInBytes, _w * _h * 4, reason: style.name);
+        expect(_px(d, _w ~/ 2, _h ~/ 2)[3], 255, reason: style.name);
+      }
+
+      final a = generateUniqueWallSpec(42);
+      final b = generateUniqueWallSpec(43);
+      expect(a, isNot(equals(b)));
+      expect(generateUniqueWallSpec(42), equals(a));
+
+      final locked = generateUniqueWallSpec(
+        99,
+        current: const WallSpec(
+          primary: kNothingBlack,
+          secondary: red,
+          tertiary: white,
+          style: WallStyle.solid,
         ),
-      ))!;
-      expect(d.lengthInBytes, _w * _h * 4, reason: style.name);
-      expect(_px(d, _w ~/ 2, _h ~/ 2)[3], 255, reason: style.name);
-    }
-
-    final a = generateUniqueWallSpec(42);
-    final b = generateUniqueWallSpec(43);
-    expect(a, isNot(equals(b)));
-    expect(generateUniqueWallSpec(42), equals(a));
-
-    final locked = generateUniqueWallSpec(
-      99,
-      current: const WallSpec(
-        primary: kNothingBlack,
-        secondary: red,
-        tertiary: white,
-        style: WallStyle.solid,
-      ),
-      lockColors: true,
-    );
-    expect(locked.primary, kNothingBlack);
-    expect(locked.secondary, red);
-    expect(locked.tertiary, white);
-  });
+        lockColors: true,
+      );
+      expect(locked.primary, kNothingBlack);
+      expect(locked.secondary, red);
+      expect(locked.tertiary, white);
+    },
+  );
 }

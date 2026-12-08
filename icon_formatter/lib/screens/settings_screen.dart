@@ -18,6 +18,7 @@ import '../app/design_tokens.dart';
 import '../services/bg_removal_service.dart';
 import '../services/haptics.dart';
 import '../services/nip_service.dart' show kNipExtension;
+import '../services/platform_service.dart';
 import '../src/rust/api/engine.dart';
 import '../widgets/ai_mask.dart';
 import '../widgets/common.dart';
@@ -1061,48 +1062,53 @@ class _AppearancePage extends StatelessWidget {
         ),
         const _NavSizePreview(),
         const SizedBox(height: AppSpace.md),
-        // off while power saving is on: its value is put back when it goes off
-        SettingSwitch(
-          icon: Icons.animation_rounded,
-          title: S.animazioni,
-          subtitle: S.animazioniSub,
-          value: a.animations,
-          onChanged: a.powerSaving
-              ? null
-              : (v) => st.update(() => a.animations = v),
-        ),
-        SettingSwitch(
-          icon: Icons.battery_saver_rounded,
-          title: S.comodoRisparmio,
-          subtitle: S.comodoRisparmioSub,
-          value: a.powerSaving,
-          onChanged: (v) => st.setPowerSaving(v),
-        ),
-        // optional looks, off by default; the glow also stops with power saving
-        SettingSwitch(
-          icon: Icons.grid_view_rounded,
-          title: S.dotMatrixTitle,
-          subtitle: S.dotMatrixSub,
-          value: a.dotMatrix,
-          onChanged: (v) => st.update(() => a.dotMatrix = v),
-        ),
-        SettingSwitch(
-          icon: Icons.blur_on_rounded,
-          title: S.glyphGlowTitle,
-          subtitle: S.glyphGlowSub,
-          value: a.glyphGlow,
-          onChanged: (v) => st.update(() => a.glyphGlow = v),
-        ),
-        // follows the phone's touch feedback setting; off while power saving is on
-        SettingSwitch(
-          key: const ValueKey('settings-haptics'),
-          icon: Icons.vibration_rounded,
-          title: S.hapticsTitle,
-          subtitle: a.powerSaving ? S.hapticsOffPowerSaving : S.hapticsSub,
-          value: a.haptics,
-          onChanged: a.powerSaving
-              ? null
-              : (v) => st.update(() => a.haptics = v),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+          children: [
+            // off while power saving is on: its value is put back when it goes off
+            SettingSwitch(
+              icon: Icons.animation_rounded,
+              title: S.animazioni,
+              subtitle: S.animazioniSub,
+              value: a.animations,
+              onChanged: a.powerSaving
+                  ? null
+                  : (v) => st.update(() => a.animations = v),
+            ),
+            SettingSwitch(
+              icon: Icons.battery_saver_rounded,
+              title: S.comodoRisparmio,
+              subtitle: S.comodoRisparmioSub,
+              value: a.powerSaving,
+              onChanged: (v) => st.setPowerSaving(v),
+            ),
+            // optional looks, off by default; the glow also stops with power saving
+            SettingSwitch(
+              icon: Icons.grid_view_rounded,
+              title: S.dotMatrixTitle,
+              subtitle: S.dotMatrixSub,
+              value: a.dotMatrix,
+              onChanged: (v) => st.update(() => a.dotMatrix = v),
+            ),
+            SettingSwitch(
+              icon: Icons.blur_on_rounded,
+              title: S.glyphGlowTitle,
+              subtitle: S.glyphGlowSub,
+              value: a.glyphGlow,
+              onChanged: (v) => st.update(() => a.glyphGlow = v),
+            ),
+            // follows the phone's touch feedback setting; off while power saving is on
+            SettingSwitch(
+              key: const ValueKey('settings-haptics'),
+              icon: Icons.vibration_rounded,
+              title: S.hapticsTitle,
+              subtitle: a.powerSaving ? S.hapticsOffPowerSaving : S.hapticsSub,
+              value: a.haptics,
+              onChanged: a.powerSaving
+                  ? null
+                  : (v) => st.update(() => a.haptics = v),
+            ),
+          ],
         ),
       ],
     );
@@ -1582,6 +1588,8 @@ class _SystemPage extends StatefulWidget {
 }
 
 class _SystemPageState extends State<_SystemPage> {
+  String? _shizuku;
+  bool _checkingShizuku = false;
   int? cache;
   int? outputs;
   int? cutouts;
@@ -1590,7 +1598,62 @@ class _SystemPageState extends State<_SystemPage> {
   void initState() {
     super.initState();
     _refresh();
+    if (Platform.isAndroid) _checkShizuku();
   }
+
+  Future<void> _checkShizuku({bool request = false}) async {
+    if (_checkingShizuku) return;
+    setState(() => _checkingShizuku = true);
+    try {
+      if (request) await PlatformService.shizukuRequest();
+      final state = await PlatformService.shizukuState();
+      if (mounted) setState(() => _shizuku = state);
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => _checkingShizuku = false);
+    }
+  }
+
+  Widget _shizukuCard() => NGroupedCard(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+    children: [
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.security_rounded),
+        title: Text(S.setupShizuku),
+        subtitle: Text(switch (_shizuku) {
+          'granted' => S.dpShizukuOk,
+          'denied' => S.dpShizukuPermesso,
+          'stopped' => S.dpShizukuNonAttivo,
+          'old' => S.dpShizukuVecchioBreve,
+          'missing' => S.dpShizukuNonInstallato,
+          _ => S.asMai,
+        }),
+        trailing: IconButton(
+          tooltip: S.asControllaOra,
+          onPressed: _checkingShizuku ? null : _checkShizuku,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ),
+      if (_shizuku == 'denied')
+        ListTile(
+          title: Text(S.dpConcedi),
+          onTap: _checkingShizuku ? null : () => _checkShizuku(request: true),
+        ),
+      if (_shizuku == 'stopped')
+        ListTile(
+          title: Text(S.dpApriShizuku),
+          onTap: () async {
+            try {
+              await PlatformService.openShizuku();
+            } catch (e) {
+              if (mounted) showErr(context, e);
+            }
+          },
+        ),
+    ],
+  );
 
   Future<void> _backupRestore() async {
     final r = await FilePicker.platform.pickFiles(
@@ -1671,103 +1734,114 @@ class _SystemPageState extends State<_SystemPage> {
   Widget build(BuildContext context) {
     return SettingsList(
       children: [
+        if (Platform.isAndroid) _shizukuCard(),
         SectionTitle(S.bkTitolo),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          key: const ValueKey('backup-save'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.save_alt_rounded),
-          title: Text(S.bkSalva),
-          subtitle: Text(S.bkSalvaSub),
-          onTap: () => backupSave(context),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          children: [
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              key: const ValueKey('backup-save'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.save_alt_rounded),
+              title: Text(S.bkSalva),
+              subtitle: Text(S.bkSalvaSub),
+              onTap: () => backupSave(context),
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              key: const ValueKey('backup-restore'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.settings_backup_restore_rounded),
+              title: Text(S.bkRipristina),
+              subtitle: Text(S.bkRipristinaSub),
+              onTap: _backupRestore,
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              key: const ValueKey('backup-save-project'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: Text(S.nipSaveTitle),
+              subtitle: Text(S.nipSaveSub),
+              onTap: () => saveProjectFlow(context),
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              key: const ValueKey('backup-open-project'),
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_open_rounded),
+              title: Text(S.nipOpenTitle),
+              subtitle: Text(S.nipOpenSub),
+              onTap: () => projectOpenPick(context),
+            ),
+            const SettingsAutoBackupTile(),
+            const SettingsWatchFolderTile(),
+          ],
         ),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          key: const ValueKey('backup-restore'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.settings_backup_restore_rounded),
-          title: Text(S.bkRipristina),
-          subtitle: Text(S.bkRipristinaSub),
-          onTap: _backupRestore,
-        ),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          key: const ValueKey('backup-save-project'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.inventory_2_outlined),
-          title: Text(S.nipSaveTitle),
-          subtitle: Text(S.nipSaveSub),
-          onTap: () => saveProjectFlow(context),
-        ),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          key: const ValueKey('backup-open-project'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.folder_open_rounded),
-          title: Text(S.nipOpenTitle),
-          subtitle: Text(S.nipOpenSub),
-          onTap: () => projectOpenPick(context),
-        ),
-        const SettingsAutoBackupTile(),
-        const SettingsWatchFolderTile(),
         SectionTitle(S.cache),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          contentPadding: EdgeInsets.zero,
-          title: Text(S.fileTemporaneiImportZipEstratti),
-          subtitle: Text(cache == null ? '…' : formatBytes(cache!)),
-          trailing: _clearButton(
-            'cache',
-            cache,
-            () => AppPaths.I.clearCache(),
-            confirmTitle: S.eliminare(S.cache),
-            confirmBody: S.fileOriginaliNonVengonoToccati,
-          ),
-        ),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          contentPadding: EdgeInsets.zero,
-          title: Text(S.ux3cCutoutTitle),
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                cutouts == null
-                    ? '…'
-                    : cutouts == 0
-                    ? S.ux1a2RitagliVuoto
-                    : formatBytes(cutouts!),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          children: [
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              contentPadding: EdgeInsets.zero,
+              title: Text(S.fileTemporaneiImportZipEstratti),
+              subtitle: Text(cache == null ? '…' : formatBytes(cache!)),
+              trailing: _clearButton(
+                'cache',
+                cache,
+                () => AppPaths.I.clearCache(),
+                confirmTitle: S.eliminare(S.cache),
+                confirmBody: S.fileOriginaliNonVengonoToccati,
               ),
-              Text(
-                S.ux3cCutoutSub,
-                style: TextStyle(
-                  fontSize: AppType.label,
-                  color: context.tokens.text3,
-                ),
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              contentPadding: EdgeInsets.zero,
+              title: Text(S.ux3cCutoutTitle),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    cutouts == null
+                        ? '…'
+                        : cutouts == 0
+                        ? S.ux1a2RitagliVuoto
+                        : formatBytes(cutouts!),
+                  ),
+                  Text(
+                    S.ux3cCutoutSub,
+                    style: TextStyle(
+                      fontSize: AppType.label,
+                      color: context.tokens.text3,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          trailing: _clearButton(
-            'cutouts',
-            cutouts,
-            () => cutoutCacheClear(dir: AppPaths.I.cutouts),
-            confirmTitle: S.eliminare(S.ux3cCutoutTitle),
-            confirmBody: S.fileOriginaliNonVengonoToccati,
-          ),
-        ),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          contentPadding: EdgeInsets.zero,
-          title: Text(S.risultatiDelleSessioni),
-          subtitle: Text(outputs == null ? '…' : formatBytes(outputs!)),
-          trailing: _clearButton(
-            'outputs',
-            outputs,
-            () => AppPaths.I.clearOutputs(),
-            confirmTitle: S.eliminareRisultatiInterni,
-            confirmBody: S.esportazioniGiaSalvateAltroveNon,
-          ),
+              trailing: _clearButton(
+                'cutouts',
+                cutouts,
+                () => cutoutCacheClear(dir: AppPaths.I.cutouts),
+                confirmTitle: S.eliminare(S.ux3cCutoutTitle),
+                confirmBody: S.fileOriginaliNonVengonoToccati,
+              ),
+            ),
+            ListTile(
+              minTileHeight: kRowMinHeight,
+              contentPadding: EdgeInsets.zero,
+              title: Text(S.risultatiDelleSessioni),
+              subtitle: Text(outputs == null ? '…' : formatBytes(outputs!)),
+              trailing: _clearButton(
+                'outputs',
+                outputs,
+                () => AppPaths.I.clearOutputs(),
+                confirmTitle: S.eliminareRisultatiInterni,
+                confirmBody: S.esportazioniGiaSalvateAltroveNon,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpace.lg),
         SectionTitle(S.performance),

@@ -57,11 +57,11 @@ pub fn upscale_edge_aware_2x(img: &RgbaImage) -> RgbaImage {
             let p01 = sample(x0, y0 + 1);
             let p11 = sample(x0 + 1, y0 + 1);
 
-            // Edge-directed weights: reduce blending across high-contrast edges
+            // Edge-directed weights: sharpen transitions across high-contrast edges
             let gx = (lum(p10) - lum(p00)).abs() + (lum(p11) - lum(p01)).abs();
             let gy = (lum(p01) - lum(p00)).abs() + (lum(p11) - lum(p10)).abs();
-            let sharpen_x = if gx > 35.0 { (fx - 0.5) * 1.45 + 0.5 } else { fx }.clamp(0.0, 1.0);
-            let sharpen_y = if gy > 35.0 { (fy - 0.5) * 1.45 + 0.5 } else { fy }.clamp(0.0, 1.0);
+            let sharpen_x = if gx > 28.0 { (fx - 0.5) * 1.65 + 0.5 } else { fx }.clamp(0.0, 1.0);
+            let sharpen_y = if gy > 28.0 { (fy - 0.5) * 1.65 + 0.5 } else { fy }.clamp(0.0, 1.0);
 
             let mut acc = [0.0f32; 4];
             let weights = [
@@ -114,35 +114,10 @@ pub fn enhance_glyph(img: &RgbaImage, mode: EnhanceMode) -> RgbaImage {
         img.clone()
     };
 
-    // Sub-pixel alpha contour smoothing (reduces stair-stepping without blurring interior)
-    let (w, h) = work.dimensions();
-    if w >= 4 && h >= 4 {
-        let orig = work.clone();
-        let blend = match mode {
-            EnhanceMode::Off => 0.0,
-            EnhanceMode::Subtle => 0.30,
-            EnhanceMode::Crisp => 0.45,
-        };
-        for y in 1..h - 1 {
-            for x in 1..w - 1 {
-                let a = orig.get_pixel(x, y)[3];
-                if a > 8 && a < 248 {
-                    let avg = (orig.get_pixel(x - 1, y)[3] as f32
-                        + orig.get_pixel(x + 1, y)[3] as f32
-                        + orig.get_pixel(x, y - 1)[3] as f32
-                        + orig.get_pixel(x, y + 1)[3] as f32)
-                        * 0.25;
-                    let na = (a as f32 * (1.0 - blend) + avg * blend).round().clamp(0.0, 255.0) as u8;
-                    work.get_pixel_mut(x, y)[3] = na;
-                }
-            }
-        }
-    }
-
     let amount = match mode {
         EnhanceMode::Off => 0.0,
-        EnhanceMode::Subtle => 0.28,
-        EnhanceMode::Crisp => 0.60,
+        EnhanceMode::Subtle => 0.32,
+        EnhanceMode::Crisp => 0.65,
     };
     unsharp(&mut work, amount);
     work
