@@ -419,11 +419,11 @@ void main() {
       onSaveNamed: (_, _) {},
     ),
   };
+  // extra-gemini is intentionally hidden unless the user saves a personal API key.
   const hubPages = [
     'extra-qr',
     'extra-wallpaper',
     'extra-shapes',
-    'extra-gemini',
   ];
   for (final scale in _scales) {
     for (final theme in _themes.entries) {

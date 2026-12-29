@@ -6,11 +6,17 @@ extension PbControllerSources on PackBuilderController {
   /// Formatter and its packs included) becomes a row; icons are cached on
   /// disk and only re-rendered when an app is updated.
   Future<void> loadCatalog({bool force = false}) async {
-    if (!Platform.isAndroid || busy || (catalogLoaded && !force)) return;
+    if ((!Platform.isAndroid && appCatalogOverride == null) ||
+        busy ||
+        (catalogLoaded && !force)) {
+      return;
+    }
     _set(S.pbLetturaApp, running: true);
     final sw = Stopwatch()..start();
     try {
-      final (apps, visible) = await PlatformService.appCatalog(_catalogDir);
+      final (apps, visible) = appCatalogOverride != null
+          ? await appCatalogOverride!(_catalogDir)
+          : await PlatformService.appCatalog(_catalogDir);
       debugPrint(
         'pack: catalogue ${apps.length} apps ${sw.elapsedMilliseconds} ms',
       );
@@ -38,23 +44,33 @@ extension PbControllerSources on PackBuilderController {
       _set(S.pbCatalogo(apps.length, visible), running: false);
       final fresh = [
         for (final o in originals)
-          if (addedNow && o.id.startsWith('app:') && !before.contains(o.id)) o,
+          if (addedNow &&
+              o.id.startsWith('app:') &&
+              !before.contains(o.id) &&
+              !isKeyUserCustomized(o.key))
+            o,
       ];
       for (final o in fresh) {
         _setFresh(o, true);
       }
       await match();
-      // added apps are rendered now from their own launcher icon, never reused
+      // added apps are rendered now from their own launcher icon, never reused,
+      // while never overwriting user-customized icons
       final freshRows = [
         for (final r in rows)
-          if (r.original.isFresh) r,
+          if (r.original.isFresh && !isUserCustomized(r)) r,
       ];
       if (freshRows.isNotEmpty) {
-        await generateFromOriginals(only: freshRows);
+        await generateFromOriginals(
+          only: freshRows,
+          forceFromApp: true,
+          overwriteCustom: false,
+        );
         freshNotice = freshRows.length;
       }
       debugPrint('pack: catalogue + match ${sw.elapsedMilliseconds} ms');
       unawaited(checkChangedOriginals());
+      unawaited(syncCustomPackages());
     } catch (e) {
       _set(S.errore(e), running: false);
     }
@@ -128,6 +144,91 @@ extension PbControllerSources on PackBuilderController {
     return best;
   }
 
+  Future<void> _maybeRestoreProjectJson(PackInfo info) async {
+    final candidates = <String>[
+      if (info.appfilter != null)
+        p.join(p.dirname(info.appfilter!), 'nstudio_pack_project.json'),
+      if (info.images.isNotEmpty)
+        p.join(p.dirname(info.images.first.abs), 'nstudio_pack_project.json'),
+    ];
+    File? found;
+    for (final c in candidates) {
+      final f = File(c);
+      if (f.existsSync()) {
+        found = f;
+        break;
+      }
+    }
+    if (found == null) return;
+    try {
+      final j = jsonDecode(await found.readAsString());
+      if (j is! Map) return;
+      final st = AppState.I;
+      st.update(() {
+        final name = j['packName'];
+        if (name is String && name.trim().isNotEmpty) {
+          st.export.packName = name;
+        }
+        final modeName = j['packMode'];
+        if (modeName is String) {
+          st.packMode = StudioMode.values.firstWhere(
+            (m) => m.name == modeName,
+            orElse: () => st.packMode,
+          );
+        }
+        final preset = j['packPresetId'];
+        if (preset is String && preset.isNotEmpty) {
+          st.packPresetId = migratePresetId(
+            preset,
+            st.presets.map((e) => e.id),
+          );
+        }
+        if (j['lightDarkIcons'] is bool) {
+          st.export.lightDarkIcons = j['lightDarkIcons'] as bool;
+        }
+        final corr = j['packCorrections'];
+        if (corr is Map) {
+          for (final entry in corr.entries) {
+            if (entry.key is String && entry.value is Map) {
+              st.packCorrections[entry.key as String] =
+                  Map<String, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+        final customMeta = j['customMeta'];
+        if (customMeta is Map) {
+          for (final entry in customMeta.entries) {
+            if (entry.key is String && entry.value is Map) {
+              final k = entry.key as String;
+              final meta = entry.value as Map;
+              final existing = st.packCorrections[k] ?? {};
+              st.packCorrections[k] = {
+                ...existing,
+                'customLocked': meta['locked'] != false,
+                if (meta['origin'] is String)
+                  'customOrigin': meta['origin'] as String,
+                if (meta['atMs'] is num)
+                  'customAtMs': (meta['atMs'] as num).toInt(),
+                if (meta['treatment'] is String)
+                  'customTreatment': meta['treatment'] as String,
+              };
+            }
+          }
+        }
+      });
+      _migrateCustomLocks();
+      unawaited(syncCustomPackages());
+      final pl = j['plate'];
+      if (pl is Map) {
+        final op = (pl['opacity'] as num?)?.toDouble();
+        final md = pl['mode'];
+        if (op != null && md is String) {
+          plate = PlateOverride(opacity: op.clamp(0.0, 1.0), mode: md);
+        }
+      }
+    } catch (_) {}
+  }
+
   /// Folder, ZIP or APK. Uses appfilter.xml (text or binary) when present to
   /// recover package and activity of each drawable.
   /// The icons of [input]; the flag tells whether it is an icon pack (its
@@ -147,6 +248,19 @@ extension PbControllerSources on PackBuilderController {
       if (m != null)
         comp[it.drawable.toLowerCase()] = (m.group(1)!, m.group(2) ?? '');
     }
+    if (AppPaths.ready) {
+      final store = ForegroundStore.shared;
+      for (final img in info.images) {
+        final norm = img.rel.replaceAll('\\', '/');
+        if (!norm.startsWith('cutouts/')) continue;
+        final key = p.basenameWithoutExtension(norm);
+        if (key.isEmpty) continue;
+        try {
+          await store.save(key, await File(img.abs).readAsBytes());
+        } catch (_) {}
+      }
+    }
+    await _maybeRestoreProjectJson(info);
     final rels = [for (final img in info.images) img.rel];
     final launcherImg = _pickPackLauncherImage(info.images);
     if (launcherImg != null) {
@@ -347,6 +461,7 @@ extension PbControllerSources on PackBuilderController {
         running: false,
       );
       if (rows.isNotEmpty || original) await match();
+      unawaited(maybeRunPostImportConsistencyCheck());
     } catch (e) {
       _set(S.errore(e), running: false);
     }
@@ -430,22 +545,32 @@ extension PbControllerSources on PackBuilderController {
     generated.addAll(icons);
     _reindex();
     // Studio wins over what was there: older hand associations and hand-made
-    // icons of the same apps step aside (the hand-made files stay on disk)
+    // icons of the same apps step aside (the hand-made files stay on disk),
+    // and the Studio icon is protected with a persistent custom lock.
     final corr = AppState.I.packCorrections;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     for (final o in originals) {
       if (_studioFor(o, among: icons) == null) continue;
       o.isFresh = false;
+      _changedKeys.remove(o.key);
       final c = corr[o.key];
-      if (c != null && (c['generated'] != null || c['fresh'] == true)) {
-        AppState.I.update(
-          () => corr[o.key] = {...c, 'generated': null, 'fresh': false},
-        );
-      }
+      AppState.I.update(
+        () => corr[o.key] = {
+          ...?c,
+          'generated': null,
+          'fresh': false,
+          'customLocked': true,
+          'customOrigin': 'studio',
+          'customAtMs': nowMs,
+        },
+      );
       custom.remove(o.key);
       for (final r in rows) {
         if (r.original.id == o.id) {
           r.manual = false;
           r.custom = false;
+          r.customLocked = true;
+          r.changedOriginal = false;
           if (r.generatedId?.startsWith('gen:') ?? false) {
             r.generatedId = null;
           }
@@ -469,6 +594,9 @@ extension PbControllerSources on PackBuilderController {
       }
     }
     notifyListeners();
+    await flushPersist();
+    await syncCustomPackages();
+    unawaited(maybeRunPostImportConsistencyCheck());
     return all.length;
   }
 
@@ -543,6 +671,7 @@ extension PbControllerSources on PackBuilderController {
     _reindex();
     _set(S.pbPackAperto(list.length), running: false);
     await match();
+    unawaited(maybeRunPostImportConsistencyCheck());
     return list.length;
   }
 
@@ -562,6 +691,8 @@ extension PbControllerSources on PackBuilderController {
       r.baseGeneratedId = null;
       r.manual = false;
       r.custom = false;
+      r.variant = false;
+      r.customLocked = false;
       r.excluded = false;
       r.changedOriginal = false;
       r.auto = MatchState.missing;
@@ -573,10 +704,17 @@ extension PbControllerSources on PackBuilderController {
     darkVariantByKey.clear();
     calendarLightVariantByKey.clear();
     calendarDarkVariantByKey.clear();
+    consistencyReport = ConsistencyReport.empty;
+    consistencyByKey.clear();
+    _lastConsistencyUndo = null;
+    await _clearPersistedConsistencyUndo();
+    await _clearAllThemePairs();
     AppState.I.update(() {
       AppState.I.processedPackages.clear();
       AppState.I.packCorrections.clear();
       AppState.I.packLog.clear();
+      AppState.I.packConsistencyIgnored.clear();
+      AppState.I.consistencyLastFingerprint = '';
     });
     for (final dirPath in [
       _customDir,
@@ -590,8 +728,9 @@ extension PbControllerSources on PackBuilderController {
     final sig = File(p.join(AppPaths.I.root.path, 'match_signatures.bin'));
     if (await sig.exists()) await sig.delete();
     _recount();
-    _persist();
     _set(S.pbResetPackDone, running: false);
     notifyListeners();
+    await flushPersist();
+    await syncCustomPackages();
   }
 }

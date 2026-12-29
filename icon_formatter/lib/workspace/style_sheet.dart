@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
+import '../screens/pack/pb_theme_sheet.dart' show ShapeRiskDisclaimerBanner;
 import '../services/preset_share.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/n_components.dart';
@@ -74,6 +75,15 @@ Future<void> showStyleSheet(
                           ),
                           child: modeChooser(setSheet),
                         ),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpace.lg,
+                          AppSpace.xs,
+                          AppSpace.lg,
+                          AppSpace.sm,
+                        ),
+                        child: ShapeRiskDisclaimerBanner(),
+                      ),
                       // icons waiting to be processed: the four looks are one tap away
                       if (c.active.isNotEmpty && c.processed.isEmpty)
                         ImportStyleCard(c: c),

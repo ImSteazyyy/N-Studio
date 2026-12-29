@@ -97,12 +97,12 @@ class PresetTile extends StatelessWidget {
               if (preset.id == 'plateReplace') ...[
                 const SizedBox(height: 2),
                 Text(
-                  'Rimuove bordi lucidi e sfondi bianchi su plate Lucent',
+                  S.wsPresetLucentHint,
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: AppType.caption,
                     height: 1.15,
                     color: Palette.text3,
                   ),

@@ -32,6 +32,7 @@ class PremiumService extends ChangeNotifier {
   bool _pro = false;
   bool _isGithubBuild = true;
   bool _isProUnlockedByDefault = true;
+  bool _isBetaBuild = const bool.fromEnvironment('BETA_BUILD');
   bool _busy = false;
   String? _statusMessage;
   String? _productPrice;
@@ -46,6 +47,7 @@ class PremiumService extends ChangeNotifier {
 
   bool get isGithubBuild => _isGithubBuild;
   bool get isProUnlockedByDefault => _isProUnlockedByDefault;
+  bool get isBetaBuild => _isBetaBuild;
   bool get isPro => _pro || _isProUnlockedByDefault || testUnlock;
   bool get busy => _busy;
   String? get statusMessage => _statusMessage;
@@ -65,6 +67,7 @@ class PremiumService extends ChangeNotifier {
     final fl = await PlatformService.buildFlavor();
     _isGithubBuild = fl['isGithubEdition'] == true || fl['isGithubBuild'] == true;
     _isProUnlockedByDefault = fl['isProUnlockedByDefault'] == true || _isGithubBuild;
+    _isBetaBuild = fl['isBetaBuild'] == true || const bool.fromEnvironment('BETA_BUILD');
     final f = _stateFile();
     if (f != null) {
       try {

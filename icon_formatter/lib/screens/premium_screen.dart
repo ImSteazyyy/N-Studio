@@ -38,7 +38,6 @@ class ProBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.accentRed.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: t.accentRed.withValues(alpha: 0.4)),
       ),
       child: Text(
         S.proBadge,

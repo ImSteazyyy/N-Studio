@@ -389,7 +389,7 @@ class StringsPt extends Strings {
   @override
   String get animazioni => 'Animações';
   @override
-  String get animazioniSub => 'Transições suaves entre ecrãs e folhas. Desligado: mudanças imediatas.';
+  String get animazioniSub => 'Transições suaves entre ecrãs.';
   @override
   String get scalaPosizionePredefinite => 'Tamanho e posição predefinidos';
   @override
@@ -1612,7 +1612,7 @@ class StringsPt extends Strings {
   @override
   String get extra2BkAutoTitolo => 'Cópia de segurança automática';
   @override
-  String get extra2BkAutoSub => 'Depois de muitas alterações guarda uma cópia numa pasta, mantendo as últimas 3';
+  String get extra2BkAutoSub => 'Guarda automaticamente numa pasta (últimas 3).';
   @override
   String get extra2BkAutoCartella => 'Pasta da cópia';
   @override
@@ -2088,7 +2088,7 @@ class StringsPt extends Strings {
   @override
   String get ux3cCutoutTitle => 'Cache de recortes';
   @override
-  String get ux3cCutoutSub => 'Mantidos para que mudar o fundo ou a cor não recorte os ícones de novo. Esvaziar só deixa a próxima mudança mais lenta.';
+  String get ux3cCutoutSub => 'Evita recortar de novo ao mudar o fundo.';
   @override
   String get importFiles => 'Importar imagens';
   @override
@@ -2364,7 +2364,7 @@ class StringsPt extends Strings {
   @override
   String get hapticsTitle => 'Feedback háptico';
   @override
-  String get hapticsSub => 'Vibração leve ao selecionar, ao terminar e em erros. Segue a configuração do telemóvel.';
+  String get hapticsSub => 'Vibração leve em seleções e erros.';
   @override
   String get hapticsOffPowerSaving => 'Desligado com a poupança de energia';
   @override
@@ -3117,4 +3117,715 @@ class StringsPt extends Strings {
   String get wallSave4K => "Guardar em 4K";
   @override
   String get wallFourthColour => "Quarta cor";
+  @override
+  String get consSezione => "Consistência visual do conjunto";
+  @override
+  String get consManuale => "Verificação manual";
+  @override
+  String get consManualeSub => "Mostra o botão Verificar consistência na aba Pack";
+  @override
+  String get consDopoImport => "Após importar ou gerar";
+  @override
+  String get consDopoImportSub => "Sinaliza ícones diferentes do conjunto sem modificá-los";
+  @override
+  String get consPeriodico => "Verificação periódica automática";
+  @override
+  String get consPeriodicoSub => 'Avaliado ao abrir a aba Ícones se o conjunto mudou: sem gasto em segundo plano nem alterações automáticas';
+  @override
+  String get consCadenza => "Frequência da verificação";
+  @override
+  String get consOre12 => "12 horas";
+  @override
+  String get consOre24 => "24 horas";
+  @override
+  String get consGiorni7 => "7 dias";
+  @override
+  String get consControlloBtn => "Verificar consistência";
+  @override
+  String get consControlloSub => "Encontra ícones com fundo, escala ou forma diferentes do conjunto";
+  @override
+  String get consOk => "Todos os ícones do conjunto estão consistentes";
+  @override
+  String get consPocheIcone => "São necessários pelo menos 5 ícones para verificar consistência";
+  @override
+  String consBannerTitolo(Object? n) => n == 1 ? '1 ícone difere do resto do conjunto' : '$n ícones diferem do resto do conjunto';
+  @override
+  String get consBannerRivedi => "Revisar";
+  @override
+  String consChipFiltro(Object? n) => 'Inconsistentes · $n';
+  @override
+  String consFoglioTitolo(Object? n) => 'Consistência visual ($n)';
+  @override
+  String get consFoglioSottotitolo => "Nenhuma alteração automática: confira a prévia e o motivo antes de aplicar.";
+  @override
+  String get consAttuale => "Atual";
+  @override
+  String get consProposta => "Proposta";
+  @override
+  String get consMotivoSfondoAssente => "Fundo ausente num conjunto com base";
+  @override
+  String get consMotivoSfondoPieno => "Fundo sólido num conjunto transparente";
+  @override
+  String get consMotivoOpacita => "Opacidade da base diferente do conjunto";
+  @override
+  String get consMotivoScalaPadding => "Escala ou margens desalinhadas";
+  @override
+  String get consMotivoForma => "Forma ou bordas diferentes do conjunto";
+  @override
+  String get consFixStile => "Aplicar estilo e base do pack";
+  @override
+  String get consFixInquadratura => "Centralizar e ajustar enquadramento";
+  @override
+  String get consFixForma => "Adaptar forma à base do pack";
+  @override
+  String get consFixEditor => "Abrir editor manual";
+  @override
+  String get consApplica => "Aplicar";
+  @override
+  String consApplicaN(Object? n) => 'Aplicar ($n)';
+  @override
+  String get consIgnora => "Ignorar esta diferença";
+  @override
+  String get consAnnullaUltima => "Desfazer última correção";
+  @override
+  String get consAnnullataMsg => "Última correção desfeita";
+  @override
+  String consApplicataMsg(Object? n) => n == 1 ? '1 correção aplicada' : '$n correções aplicadas';
+  @override
+  String get consConfermaCustomTitolo => "Ícones personalizados selecionados";
+  @override
+  String consConfermaCustomCorpo(Object? n) => n == 1 ? 'A seleção inclui 1 ícone personalizado protegido. Sobrescrever mesmo assim?' : 'A seleção inclui $n ícones personalizados protegidos. Sobrescrever mesmo assim?';
+  @override
+  String get consProtettaBadge => 'Não tocado no automático';
+  @override
+  String get consSelezionaTutte => "Todos";
+  @override
+  String get pbCreaDallApp => 'Criar do app';
+  @override
+  String get pbCreaDallAppSub => 'Gera o ícone a partir do app instalado';
+  @override
+  String get pbRimuoviProtettaSub => 'Remove a personalização protegida';
+  @override
+  String get pbProtettaBadge => 'Não tocado no automático';
+  @override
+  String get pbRaffinaCutout => 'Refinar recorte';
+  @override
+  String get pbRaffinaCutoutSub => 'Apaga pequenos resíduos no recorte salvo';
+  @override
+  String get pbCreaDalleApp => 'Criar dos apps';
+  @override
+  String get pbOpacitaPiatto => 'Opacidade da base';
+  @override
+  String get pbApplicaUltimeBreve => 'Aplicar últimas';
+  @override
+  String get pbChiaroScuro => 'Claro & Escuro';
+  @override
+  String get pbIconeCustom => 'Ícones custom';
+  @override
+  String get pbChiaveCondivisa => 'Chave compartilhada';
+  @override
+  String get pbGuidaTooltip => 'Guia';
+  @override
+  String pbFiltroDaRivedere(Object? n) => 'Para revisar · $n';
+  @override
+  String pbFiltroTutte(Object? n) => 'Todos · $n';
+  @override
+  String pbFiltroDaControllare(Object? n) => 'Para verificar · $n';
+  @override
+  String get pbSharedPackTrovato => 'Pack atualizado encontrado na pasta compartilhada';
+  @override
+  String get pbCarica => 'Carregar';
+  @override
+  String pbContrastoBassoN(Object? n) => n == 1 ? '1 ícone com baixo contraste' : '$n ícones com baixo contraste';
+  @override
+  String get pbAutoSistema => 'Auto-corrigir';
+  @override
+  String pbContrastoCorrette(Object? n) => n == 1 ? '1 ícone de baixo contraste corrigido' : '$n ícones de baixo contraste corrigidos';
+  @override
+  String get pack2GiorniCalendario => 'Dias do calendário';
+  @override
+  String get pack2VariantiHint => 'Toque para escolher · segure para remover';
+  @override
+  String get studioVuotoNota => 'Prepare ou limpe ícones individuais aqui; ao enviar ao Pack eles têm prioridade e ficam protegidos.';
+  @override
+  String studioMandateAlPackProtette(Object? n) => n == 1 ? '1 ícone enviado ao Pack (protegido)' : '$n ícones enviados ao Pack (protegidos)';
+  @override
+  String get asAttivoConAuto => 'Ativo com verificação automática';
+  @override
+  String get asProtettaTag => 'Não tocado no automático';
+  @override
+  String asPreservateN(Object? n) => n == 1 ? '1 ícone personalizado preservado' : '$n ícones personalizados preservados';
+  @override
+  String asRiepilogoPending(Object? actionable, Object? protected) => protected == 0 ? '$actionable para atualizar' : actionable == 0 ? '$protected protegidos · nenhum para regerar' : '$actionable para atualizar · $protected protegidos';
+  @override
+  String get editRiprova => 'Tentar novamente';
+  @override
+  String get settingsComeFunziona => 'Como o N-Studio funciona';
+  @override
+  String get settingsComeFunzionaSub => 'Guia interativo de recursos novos e clássicos';
+  @override
+  String get settingsPrivacyPolicy => 'Política de Privacidade';
+  @override
+  String get settingsTermini => 'Termos de Serviço';
+  @override
+  String get settingsClosedBeta => 'Closed Beta · Enviar feedback';
+  @override
+  String get settingsCopiaDiag => 'Copiar relatório de diagnóstico';
+  @override
+  String get settingsDiagCopiato => 'Relatório de diagnóstico copiado';
+  @override
+  String get settingsLicenze => 'Licenças de código aberto';
+  @override
+  String consSezioneStandard(Object? n) => 'Para ajustar ($n)';
+  @override
+  String consSezioneProtette(Object? n) => 'Personalizadas protegidas ($n)';
+  @override
+  String get consSezioneProtetteSub => 'Desmarcadas por padrão · exigem confirmação separada';
+  @override
+  String get consSelezionaStandard => 'Selecionar padrão';
+  @override
+  String get consDeseleziona => 'Desmarcar';
+  @override
+  String get consIgnoraBreve => 'Ignorar';
+  @override
+  String get consDiffTrascurabile => 'Sem diferença visível entre atual e proposta';
+  @override
+  String get consApriEditorBreve => 'Abrir editor';
+  @override
+  String get consGuidaOverlay => 'Guia de margens';
+  @override
+  String get consZoomTitolo => 'Comparar prévia';
+  @override
+  String get consToccaPerZoom => 'Toque para ampliar';
+  @override
+  String consApplicaConProtette(Object? std, Object? prot) => 'Aplicar ($std + $prot protegidas)';
+  @override
+  String consApplicaSoloProtette(Object? prot) => prot == 1 ? 'Aplicar (1 protegida)' : 'Aplicar ($prot protegidas)';
+  @override
+  String consDeltaScala(Object? a, Object? b) => 'Escala $a% → $b%';
+  @override
+  String consDeltaMargine(Object? a, Object? b) => 'margem $a% → $b%';
+  @override
+  String consDeltaCentro(Object? px, Object? dir) => 'centro $px px $dir';
+  @override
+  String get consDirSinistra => 'à esquerda';
+  @override
+  String get consDirDestra => 'à direita';
+  @override
+  String get consDirAlto => 'acima';
+  @override
+  String get consDirBasso => 'abaixo';
+  @override
+  String get consCentrata => 'centralizada';
+  @override
+  String get consDeltaSfondoAggiunto => 'Sem fundo → base do pack';
+  @override
+  String get consDeltaSfondoRimosso => 'Fundo sólido → transparente';
+  @override
+  String consDeltaOpacita(Object? a, Object? b) => 'Opacidade da base $a% → $b%';
+  @override
+  String get consDeltaForma => 'Forma adaptada à base do pack';
+  @override
+  String consPixelDiff(Object? pct) => '$pct% pixels alterados';
+  @override
+  String get pbDettaglioPrincipali => 'Principais';
+  @override
+  String get pbDettaglioSostituzione => 'Substituição';
+  @override
+  String get pbDettaglioManutenzione => 'Manutenção';
+  @override
+  String get pbDettaglioRipristinoEscludi => 'Restaurar e excluir';
+  @override
+  String get pbApplicaLauncher => 'Aplicar no launcher';
+  @override
+  String get pbImportaStudioBreve => 'Importar Studio';
+  @override
+  String get pbPiattoBreve => 'Placa';
+  @override
+  String get pbFiltraBreve => 'Filtrar';
+  @override
+  String get pbMostraGenerate => 'Gerados';
+  @override
+  String get pbMostraOriginali => 'Originais';
+  @override
+  String get editPngTrasparenteChip => 'PNG transparente · recorte ignorado';
+  @override
+  String get editAreaSicura => 'Área segura';
+  @override
+  String get editPiattoScuro => 'Placa escura';
+  @override
+  String get editPiattoChiaro => 'Placa clara';
+  @override
+  String get editStileDelPack => 'Estilo do pack';
+  @override
+  String get editInquadraturaNota => 'Automático e Apenas posicionar mantêm o sujeito inteiro na área segura. Borda total e Estilo do pack deixam controle manual.';
+  @override
+  String get editSoloPosizioneConsigliato => 'Ideal para PNG transparente';
+  @override
+  String get settingsGruppoIconePack => 'Ícones e pack';
+  @override
+  String get settingsGruppoAppSistema => 'App e sistema';
+  @override
+  String get settingsScontornoAi => 'Recorte e IA';
+  @override
+  String get settingsPackCoerenza => 'Pack e coerência';
+  @override
+  String get aiEnhancerSezione => 'AI Icon Enhancer';
+  @override
+  String get aiEnhancerTitolo => 'Nitidez IA automática';
+  @override
+  String get aiEnhancerInfo => 'Refina bordas de ícones antigos ou granulados sem deformar o logo.';
+  @override
+  String get aiEnhancerSpento => 'Desligado';
+  @override
+  String get aiEnhancerNaturale => 'Natural';
+  @override
+  String get aiEnhancerNitido => 'Nítido';
+  @override
+  String get aiEnhancerSpentoSub => 'Mantém a imagem original sem alterações.';
+  @override
+  String get aiEnhancerNaturaleSub => 'Natural (recomendado): deixa as bordas mais nítidas e reduz o desfoque sem alterar o logo.';
+  @override
+  String get aiEnhancerNitidoSub => 'Nítido: reforça traços finos e aumenta a definição dos contornos.';
+  @override
+  String get aiEnhancerBassaRis => 'Melhorar ícones de baixa resolução';
+  @override
+  String get aiEnhancerBassaRisSub => 'Aumenta a nitidez de apps antigos ou atalhos web pixelados.';
+  @override
+  String get aiEnhancerTrattiSottili => 'Reforçar traços finos';
+  @override
+  String get aiEnhancerTrattiSottiliSub => 'Evita que linhas finas desapareçam em telas de alta densidade.';
+  @override
+  String get aiEnhancerPreservaProp => 'Preservar proporções dos icon packs';
+  @override
+  String get aiEnhancerPreservaPropSub => 'Mantém tamanho e posição nos packs importados.';
+  @override
+  String get settingsDisclaimerIndipendente => 'N-Studio é um projeto independente de personalização do Android. Não é afiliado, aprovado ou patrocinado pela Nothing Technology Limited.';
+  @override
+  String get tourSlide1Titolo => 'Recorte inteligente e 1:1';
+  @override
+  String get tourSlide1Sub => 'Isola cada símbolo removendo fundos sólidos ou degradês e mantém fiéis as proporções originais dos packs importados.';
+  @override
+  String get tourSlide2Titolo => 'AI Icon Enhancer';
+  @override
+  String get tourSlide2Sub => 'Refina bordas granuladas e traços finos em ícones de baixa resolução sem deformar nem inventar o logo.';
+  @override
+  String get tourSlide3Titolo => 'Nothing Launcher e Lucent';
+  @override
+  String get tourSlide3Sub => 'Escolha ícones coloridos ou glifos monocromáticos, ative Claro e Escuro e a placa fosca Lucent.';
+  @override
+  String get tourSlide4Titolo => 'Revisão rápida e packs parciais';
+  @override
+  String get tourSlide4Sub => 'Deslize os cartões na Revisão rápida ou use "Incluir apenas selecionadas" para montar um pack mesmo com poucos apps.';
+  @override
+  String get tourNotificheSoloPermessoDesc => 'Permite ao Android exibir avisos de progresso e atualização. A verificação automática continua desligada até você ativá-la na aba Ícones.';
+  @override
+  String get temaIconeTitolo => 'Tema dos ícones';
+  @override
+  String get temaIconeSeguiSistema => 'Seguir sistema';
+  @override
+  String get temaIconeScuro => 'Escuro';
+  @override
+  String get temaIconeChiaro => 'Claro';
+  @override
+  String temaIconeStato(Object? phone, Object? ready, Object? total) => 'Telefone: $phone · Pares prontos: $ready/$total';
+  @override
+  String get temaIconeGeneraBtn => 'Criar/atualizar contraparte';
+  @override
+  String get temaIconeAnteprimaTitolo => 'Prévia da contraparte';
+  @override
+  String get temaIconeAnteprimaSub => 'Cópia clara/escura criada do seu pack sem reimportar. Confira antes de aplicar.';
+  @override
+  String temaIconePronteN(Object? n) => 'Prontos ($n)';
+  @override
+  String temaIconeDaControllareN(Object? n) => 'Para revisar ($n)';
+  @override
+  String get temaIconeIncludiProtette => 'Incluir também ícones escolhidos manualmente';
+  @override
+  String get temaIconeIncludiProtetteSub => 'O ícone manual fica intacto: a contraparte é uma cópia separada.';
+  @override
+  String get temaIconeApplicaCoppie => 'Aplicar pares';
+  @override
+  String temaIconeApplicateMsg(Object? n) => 'Contrapartes aplicadas a $n ícones';
+  @override
+  String get temaIconeAnnullaMsg => 'Geração de contraparte desfeita';
+  @override
+  String get temaIconeCoppiaTitolo => 'Par Escuro / Claro';
+  @override
+  String get temaIconeRigeneraSingola => 'Regenerar contraparte';
+  @override
+  String get temaIconeRimuoviTutteBtn => 'Remover contrapartes';
+  @override
+  String get temaIconeRimuoviTutteTitolo => 'Remover as contrapartes?';
+  @override
+  String temaIconeRimuoviTutteMsg(Object? n, Object? m) => '$n pares gerados (claro/escuro) serão removidos. Os ícones originais e $m manuais ficam intactos.';
+  @override
+  String get temaIconeRimuoviTutteVuoto => 'Nenhuma contraparte gerada para remover.';
+  @override
+  String temaIconeRimuoviTutteFatto(Object? n, Object? m) => '$n contrapartes removidas ($m restantes)';
+  @override
+  String get temaIconeRimuoviTutteAnnullato => 'Contrapartes restauradas';
+  @override
+  String get formaSquircleDisclaimerTitolo => 'Aviso de forma';
+  @override
+  String get formaSquircleDisclaimerTesto => 'As formas squircle e quadradas foram pensadas para celulares e pacotes com essa forma. A partir de ícones redondos é muito provável haver cortes, deformações ou perda de detalhes: confira a prévia ícone por ícone antes de aplicar.';
+  @override
+  String get temaIconeModificaVariante => 'Editar variante';
+  @override
+  String get temaIconeRipristinaCoppia => 'Remover contraparte';
+  @override
+  String get temaIconeAttiva => 'Ativa';
+  @override
+  String get temaIconeQaContrasto => 'Contraste baixo na nova placa';
+  @override
+  String get temaIconeQaInvisibili => 'Detalhes pouco visíveis';
+  @override
+  String get temaIconeQaTinta => 'Desvio cromático detectado';
+  @override
+  String get temaIconeBgNotaTitolo => 'Tema de ícones automático (Seguir sistema)';
+  @override
+  String get temaIconeBgNotaSub => 'Sem verificação contínua em segundo plano: usa a checagem do sistema e troca o pack só quando o tema muda.';
+  @override
+  String get temaIconeNessunaDaGenerare => 'Nenhum ícone pronto no pack para criar a contraparte.';
+  @override
+  String temaIconeProgresso(Object? done, Object? total) => 'Gerando contraparte $done/$total…';
+  @override
+  String get temaIconeScuraLabel => 'Escura';
+  @override
+  String get temaIconeChiaraLabel => 'Clara';
+  @override
+  String temaIconeTabPronte(Object? n) => 'Prontas seguras ($n)';
+  @override
+  String temaIconeTabControllare(Object? n) => 'A revisar ($n)';
+  @override
+  String temaIconeTabFullImage(Object? n) => 'Imagem cheia ($n)';
+  @override
+  String temaIconeTabEscluse(Object? n) => 'Excluídas ($n)';
+  @override
+  String temaIconeRiepilogoTotale(Object? total, Object? sel) => 'Total do pack: $total · Selecionadas: $sel';
+  @override
+  String get temaIconeFullImageChip => 'Imagem cheia · só forma';
+  @override
+  String get temaIconeOrigineLabel => 'Origem';
+  @override
+  String get temaIconeNuovaLabel => 'Nova';
+  @override
+  String get temaIconeModoSoloPiatto => 'Só base';
+  @override
+  String get temaIconeModoInvertiNeutri => 'Inverter glifo neutro';
+  @override
+  String get temaIconeModoOriginale => 'Manter original';
+  @override
+  String get temaIconeModoEscludi => 'Excluir';
+  @override
+  String get temaIconeModoTitolo => 'Modo da contraparte';
+  @override
+  String get temaIconeQaCroma => 'Alteração nas cores de identidade';
+  @override
+  String get temaIconeQaDettagliInvertiti => 'Detalhes internos invertidos';
+  @override
+  String get temaIconeQaInternoNonRimosso => 'Interior do prato não removido';
+  @override
+  String get temaIconeQaForoGrigio => 'Buraco cinza preso';
+  @override
+  String get temaIconeQaInternoIncerto => 'Interior incerto para verificar';
+  @override
+  String get temaIconeQaIncerto => 'Classificação incerta · revisar visualmente';
+  @override
+  String get temaIconeEsclPack => 'Excluída do pack';
+  @override
+  String get temaIconeEsclMancante => 'Sem ícone associado';
+  @override
+  String get temaIconeEsclProtetta => 'Escolhido manualmente (não tocado no automático; ative acima para copiar)';
+  @override
+  String get temaIconeEsclGiaPronta => 'Par já presente';
+  @override
+  String get temaIconeEsclFile => 'Arquivo de ícone ausente';
+  @override
+  String get temaIconeEsclUtente => 'Excluída por sua escolha';
+  @override
+  String get temaIconeEsportaQa => 'Exportar registo QA';
+  @override
+  String get temaIconeQaCopiato => 'Registo QA copiado';
+  @override
+  String get temaIconeSelezioneMenu => 'Seleção';
+  @override
+  String get temaIconeSfondoNeutro => 'Neutro';
+  @override
+  String temaIconeRiepilogoBreve(Object? total, Object? sel) => '$total ícones · $sel selecionados';
+  @override
+  String get pbProgettoPackMod => 'Projeto Pack editável (.npack.zip)';
+  @override
+  String pbSalvaInCondiviso(Object? name) => 'Guardar em "$name"';
+  @override
+  String get pbRipristinaVersionePack => 'Restaurar versão do pack';
+  @override
+  String get pbCaricaCartellaCondivisa => 'Carregar da pasta partilhada';
+  @override
+  String get glyphRegenTitolo => 'Regenerar glifos';
+  @override
+  String get glyphRegenSub => 'Recria os glifos salvos a partir dos ícones do pack, sem reimportar';
+  @override
+  String glyphRegenProgresso(Object? done, Object? total) => 'Analisando glifos $done/$total…';
+  @override
+  String glyphRegenTabNuovi(Object? n) => 'Regenerados ($n)';
+  @override
+  String glyphRegenTabInvariati(Object? n) => 'Sem alterações ($n)';
+  @override
+  String glyphRegenTabControllare(Object? n) => 'A revisar ($n)';
+  @override
+  String glyphRegenTabSaltati(Object? n) => 'Ignorados ($n)';
+  @override
+  String get glyphRegenInvariatoNota => 'Diferença mínima · não pré-selecionado';
+  @override
+  String get glyphRegenAmbiguoNota => 'Extração ambígua · revisar antes de aplicar';
+  @override
+  String get glyphRegenFullImageNota => 'Imagem cheia · sem remoção de fundo';
+  @override
+  String get glyphRegenPrimaLabel => 'Salvo';
+  @override
+  String get glyphRegenDopoLabel => 'Novo';
+  @override
+  String get glyphRegenApplicaBtn => 'Salvar glifos';
+  @override
+  String glyphRegenApplicatiMsg(Object? n) => 'Glifos atualizados para $n ícones';
+  @override
+  String get glyphRegenAnnullaMsg => 'Regeneração de glifos desfeita';
+  @override
+  String get glyphRegenSaltataSorgente => 'Origem do ícone ausente';
+  @override
+  String get glyphRegenNessuno => 'Nenhum glifo para atualizar.';
+  @override
+  String get temaIconeSelLeggibili => 'Selecionar legíveis';
+  @override
+  String get temaIconeSelSoloPiatto => 'Todas Só base';
+  @override
+  String get temaIconeDeselIncerte => 'Desmarcar incertas';
+  @override
+  String get temaIconeQaSorgenteFullImage => 'Origem de imagem cheia não verificável';
+  @override
+  String get temaIconeSfondoControllo => 'Fundo de controlo';
+  @override
+  String get consSfondoScacchiera => 'Quadriculado';
+  @override
+  String get consSfondoScuro => 'Fundo escuro';
+  @override
+  String get consSfondoChiaro => 'Fundo claro';
+  @override
+  String consSezioneSoloInfo(Object? n) => 'Só info ($n)';
+  @override
+  String get consSoloInfoSub => 'Sem diferença visível: não requer Aplicar';
+  @override
+  String get consFullImageBadge => 'Full-image · só forma';
+  @override
+  String get pbControlloBtn => 'Controlo';
+  @override
+  String get pbTemaAutoBreve => 'Auto';
+  @override
+  String get pbOrigBreve => 'Orig.';
+  @override
+  String get pbCoperturaPack => 'Cobertura do pack';
+  @override
+  String get pbApplicaBreve => 'Aplicar';
+  @override
+  String get pbEsportaNipBtn => 'Exportar projeto (.nip)';
+  @override
+  String pbEsportaNipOk(Object? name, Object? mb, Object? n) => 'Exportado $name ($mb MB, $n ícones)';
+  @override
+  String pbEsportaNipOkParziale(
+    Object? name,
+    Object? mb,
+    Object? n,
+    Object? e,
+  ) => 'Exportado $name ($mb MB, $n ícones, $e avisos)';
+  @override
+  String get pbEsportaImportaPack => 'Exportar / Importar Pack';
+  @override
+  String get pbEsportaImportaPackSub => 'Inclui appfilter.xml, recortes prontos e definições';
+  @override
+  String get pbSezioneEsporta => 'Exportar';
+  @override
+  String get pbPackZipCompleto => 'Pack ZIP completo (.zip)';
+  @override
+  String get pbPackZipCompletoSub => 'PNG 512px, appfilter.xml e recortes prontos para mudar o fundo';
+  @override
+  String get pbProgettoPackModSub => 'Inclui definições, opacidade da base, aliases e correções';
+  @override
+  String get pbSezioneImporta => 'Importar';
+  @override
+  String get pbImportaPackZipOProgetto => 'Importar Pack ZIP ou Projeto';
+  @override
+  String get pbImportaPackZipOProgettoSub => 'Restaura ícones, associações e recortes guardados';
+  @override
+  String get pbCartellaCondivisaSezione => 'Pasta partilhada (Base ↔ Beta)';
+  @override
+  String get pbCollegaCartellaCondivisa => 'Ligar pasta partilhada';
+  @override
+  String get pbCollegaCartellaCondivisaSub => 'Partilha assinatura do pack e projeto editável entre Base e Beta';
+  @override
+  String get pbSalvaInCondivisoSub => 'Atualiza recortes, ícones e definições para a outra app';
+  @override
+  String get pbCaricaCartellaCondivisaSub => 'Restaura o projeto guardado pela outra app';
+  @override
+  String get pbScollegaCartellaCondivisa => 'Desligar pasta partilhada';
+  @override
+  String get pbChiaveCondivisaAttiva => 'Chave de assinatura partilhada ativa';
+  @override
+  String get pbToccaPerScollegare => 'Toque para desligar';
+  @override
+  String get pbCartellaCondivisaScollegata => 'Pasta partilhada desligada';
+  @override
+  String pbCartellaCondivisaCollegata(Object? name) => 'Pasta "$name" ligada para assinatura e sync';
+  @override
+  String get pbRollbackNessuna => 'Nenhuma versão anterior guardada';
+  @override
+  String pbRollbackUltimeBuild(Object? n) => 'Últimas $n compilações aplicadas neste dispositivo';
+  @override
+  String get pbTestGiornoCal => 'Teste do dia do calendário';
+  @override
+  String get pbGiornoSimulato => 'Dia simulado';
+  @override
+  String get pbTestGiornoCalMenu => 'Teste do dia do calendário (1..31)';
+  @override
+  String get pbTestGiornoCalSub => 'Verifica o aspeto do dia sem alterar a hora do sistema';
+  @override
+  String get pbRollbackTitolo => 'Restaurar versão anterior';
+  @override
+  String get pbRollbackSub => 'Rollback rápido para as últimas 3 compilações do pack';
+  @override
+  String get pbToccaPerConfrontare => 'Toque para comparar';
+  @override
+  String get pbGomma => 'Borracha';
+  @override
+  String get pbAnnullaTratto => 'Anular traço';
+  @override
+  String get pbSalvaERigenera => 'Guardar e regenerar';
+  @override
+  String get nipSheetTitolo => 'Projeto (.nip)';
+  @override
+  String get pbEsportaNipSub => 'Exporta o pack inteiro com originais e personalizações';
+  @override
+  String get pbPrevVersionRestored => 'Versão anterior restaurada';
+  @override
+  String get pbPhaseDark => 'Escuro';
+  @override
+  String get pbPhaseLight => 'Claro';
+  @override
+  String get pbPhaseCalDark => 'Calendário escuro';
+  @override
+  String get pbPhaseCalLight => 'Calendário claro';
+  @override
+  String get pbPlateSaveProfileTitle => 'Guardar perfil de fundo';
+  @override
+  String get pbPlateProfileNameHint => 'Nome do perfil';
+  @override
+  String get pbPlateSaveBtn => 'Guardar';
+  @override
+  String get pbPlateAddProfileChip => '+ Guardar perfil';
+  @override
+  String get pbPlateLightProtection => 'Proteção de ícones claros';
+  @override
+  String get pbPlateContactShadow => 'Micro-sombra de separação (claros)';
+  @override
+  String pbPlateScopeAll(Object? n) => 'Todas ($n)';
+  @override
+  String pbPlateScopeFiltered(Object? n) => 'Apenas filtradas ($n)';
+  @override
+  String pbPlateUseCutoutsCount(Object? n) => 'Usar $n recortes guardados (sem novo recorte)';
+  @override
+  String get pbPlateUseCutouts => 'Usar recortes guardados (sem novo recorte)';
+  @override
+  String get pbPreservedCustomOne => 'Preservado 1 ícone personalizado';
+  @override
+  String pbPreservedCustomMany(Object? n) => 'Preservados $n ícones personalizados';
+  @override
+  String get pbExportSelTitle => 'Exportar seleção (.npack.zip)';
+  @override
+  String get pbExportSelSub => 'Recortes e definições apenas das apps selecionadas';
+  @override
+  String pbSharedSyncedCount(Object? n) => 'Sincronizados $n ícones na pasta partilhada';
+  @override
+  String get pbVerifyPackSub => 'Qualidade, consistência, conflitos e registo';
+  @override
+  String get settingsAiLowResNone => 'Nenhum ícone de origem abaixo de 192 px';
+  @override
+  String settingsAiLowResDone(Object? n) => 'Melhorados $n ícones de baixa resolução';
+  @override
+  String get settingsAiSmallTitle => 'Nitidez IA em ícones pequenos (< 192px)';
+  @override
+  String get settingsAiSmallSub => 'Melhora apenas as origens de baixa resolução do pack';
+  @override
+  String get studioSelectOnly => 'Incluir apenas selecionadas';
+  @override
+  String get studioSelectAll => 'Selecionar todas';
+  @override
+  String get studioEditSelected => 'Editar ícone selecionado';
+  @override
+  String get studioExportZip => 'Exportar ZIP';
+  @override
+  String get studioClearList => 'Limpar lista';
+  @override
+  String get wsEditIcon => 'Editar ícone';
+  @override
+  String get wsCleanAgain => 'Limpar novamente';
+  @override
+  String get wsRemoveFromList => 'Remover da lista';
+  @override
+  String wsEditIconTitle(Object? name) => 'Editar ícone · $name';
+  @override
+  String get wsAiEnhancerNaturalDesc => 'Torna as bordas mais nítidas e remove o desfoque sem alterar o logótipo.';
+  @override
+  String get wsAiEnhancerSharpDesc => 'Reforça traços finos e maximiza a definição dos contornos.';
+  @override
+  String get wsAiEnhancerHint => 'O AI Icon Enhancer refina bordas serrilhadas e traços finos sem deformar o logótipo.';
+  @override
+  String wsVariantsLight(Object? n) => 'Variantes Claras ($n)';
+  @override
+  String wsVariantsDark(Object? n) => 'Variantes Escuras ($n)';
+  @override
+  String wsCalendarDay(Object? d) => 'Calendário $d';
+  @override
+  String wsPresetCopy(Object? name) => '$name cópia';
+  @override
+  String get wsPresetLucentHint => 'Remove bordas brilhantes e fundos brancos em placas Lucent';
+  @override
+  String get ptNoIcon => 'Sem ícone';
+  @override
+  String get ptEdit => 'Editar';
+  @override
+  String get pbMatchAppName => 'nome da app';
+  @override
+  String get pbMatchFileName => 'nome do ficheiro';
+  @override
+  String get qaDetailDarkenedOklch => 'Escurecido OKLCh';
+  @override
+  String get qaDetailNeutralInv => 'Neutro invertido';
+  @override
+  String get qaDetailMascotOutline => 'Mascote preservada com contorno';
+  @override
+  String get qaDetailLightNeutral => 'Variante clara neutra';
+  @override
+  String get qaDetailPreserved => 'Detalhes preservados';
+  @override
+  String get qaDetailPlateOnly => 'Apenas placa';
+  @override
+  String get qaDetailWeakMascot => 'Contorno de mascote fraco';
+  @override
+  String get qaDetailGreyInterior => 'Interior cinzento residual · use Apenas placa ou Editor';
+  @override
+  String get qaDetailHalo => 'Possível halo na borda cromática';
+  @override
+  String get navCreateTab => 'Criar';
+  @override
+  String get navLayoutTitolo => 'Barra de navegação';
+  @override
+  String get navLayout3 => '3 abas (padrão)';
+  @override
+  String get navLayout5 => '5 abas (estendido)';
+  @override
+  String get creaStudioSub => 'Limpe ou recorte ícones (prioridade no pacote)';
+  @override
+  String get creaWidgetSub => 'Crie ou gerencie widgets da tela inicial';
+  @override
+  String get creaStrumentiSez => 'Ferramentas';
 }

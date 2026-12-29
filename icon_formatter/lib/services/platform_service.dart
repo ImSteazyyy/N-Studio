@@ -52,6 +52,7 @@ class PlatformService {
       return _flavorCache = {
         'isGithubBuild': true,
         'isProUnlockedByDefault': true,
+        'isBetaBuild': const bool.fromEnvironment('BETA_BUILD'),
         'flavor': 'github',
       };
     }
@@ -62,6 +63,7 @@ class PlatformService {
     return _flavorCache = {
       'isGithubBuild': true,
       'isProUnlockedByDefault': true,
+      'isBetaBuild': const bool.fromEnvironment('BETA_BUILD'),
       'flavor': 'github',
     };
   }
@@ -126,6 +128,7 @@ class PlatformService {
     List<InstalledApp> apps, {
     int size = 432,
     bool glyphOnly = true,
+    bool unmasked = false,
     bool activePack = false,
   }) async {
     final r = await _ch.invokeListMethod<Object?>('getIcons', {
@@ -134,6 +137,7 @@ class PlatformService {
           .toList(),
       'size': size,
       'glyphOnly': glyphOnly,
+      'unmasked': unmasked,
       // display: the icon of the pack the launcher uses (stock when none)
       'activePack': activePack,
     });
@@ -232,18 +236,63 @@ class PlatformService {
               {})
           .cast<String, dynamic>();
 
+  /// Packages with user-customized icons (separate from ignored apps). Local only.
+  static Future<Map<String, dynamic>> autoSyncCustomSet(
+    List<String> packages,
+  ) async {
+    if (!isAndroid) return const {};
+    return ((await _ch.invokeMethod<Map>('autoSyncCustomSet', {
+              'packages': packages,
+            })) ??
+            {})
+        .cast<String, dynamic>();
+  }
+
+  static Future<bool> autoSyncClearNotification() =>
+      _ok('autoSyncClearNotification');
+
+  /// Posts a background consistency notification only if the app is backgrounded and [count] > 0.
+  static Future<bool> notifyConsistency(int count) =>
+      _ok('notifyConsistency', {'count': count});
+
+  static Future<bool> clearConsistencyNotification() =>
+      _ok('clearConsistencyNotification');
+
+  /// Swaps the installed dual light/dark device pack to [dark] polarity via Shizuku.
+  static Future<Map<String, dynamic>> devicePackRefreshTheme(bool dark) async {
+    if (!isAndroid) return const {'state': 'unsupported'};
+    try {
+      return ((await _ch.invokeMethod<Map>('devicePackRefreshTheme', {
+                'dark': dark,
+              })) ??
+              {})
+          .cast<String, dynamic>();
+    } catch (e) {
+      return {'state': 'error', 'message': '$e'};
+    }
+  }
+
+  /// Requests Android 13+ notification permission without enabling AutoSync.
+  static Future<bool> requestNotificationPermission() =>
+      _ok('requestNotificationPermission');
+
   // --- background notification while a batch runs (ProcessingService.kt) ---
   /// Starts the "Processing icons 0/total" notification. False when Android refuses or on other platforms.
-  static Future<bool> processingStart(int total) =>
-      _ok('processingStart', {'total': total});
+  static Future<bool> processingStart(int total, {String source = 'studio'}) =>
+      _ok('processingStart', {'total': total, 'source': source});
 
   /// Updates the notification. True when the user tapped Cancel on it since the last call.
-  static Future<bool> processingProgress(int done, int total) async {
+  static Future<bool> processingProgress(
+    int done,
+    int total, {
+    String source = 'studio',
+  }) async {
     if (!isAndroid) return false;
     try {
       return (await _ch.invokeMethod<bool>('processingProgress', {
             'done': done,
             'total': total,
+            'source': source,
           })) ??
           false;
     } catch (_) {
@@ -260,12 +309,50 @@ class PlatformService {
     required bool cancelled,
     required int done,
     required int total,
+    String source = 'studio',
+    int reviewCount = 0,
+    int protectedCount = 0,
+    String? errorHint,
   }) => _ok('processingDone', {
     'ok': ok,
     'cancelled': cancelled,
     'done': done,
     'total': total,
+    'source': source,
+    'reviewCount': reviewCount,
+    'protectedCount': protectedCount,
+    if (errorHint != null && errorHint.isNotEmpty) 'errorHint': errorHint,
   });
+
+  static void Function()? _onOpenedFile;
+  static void Function(String action)? _onLaunchAction;
+  static bool _handlerRegistered = false;
+
+  static void _ensureHandler() {
+    if (_handlerRegistered) return;
+    _handlerRegistered = true;
+    _ch.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'openedFile':
+          _onOpenedFile?.call();
+        case 'launchAction':
+          final action = call.arguments as String?;
+          if (action != null && action.isNotEmpty) {
+            _onLaunchAction?.call(action);
+          }
+      }
+    });
+  }
+
+  static void listenOpenedFile(void Function()? cb) {
+    _onOpenedFile = cb;
+    if (cb != null) _ensureHandler();
+  }
+
+  static void listenLaunchAction(void Function(String action)? cb) {
+    _onLaunchAction = cb;
+    if (cb != null) _ensureHandler();
+  }
 
   static Future<bool> _ok(String method, [Map<String, Object?>? args]) async {
     if (!isAndroid) return false;
@@ -383,4 +470,33 @@ class PlatformService {
       _ch.invokeMethod<String>('devicePackRestore');
   static Future<bool> openLauncherPicker() async =>
       (await _ch.invokeMethod<bool>('openLauncherPicker')) ?? false;
+
+  // --- Shared SAF folder for Base <-> Beta pack sync (SharedPackStore.kt) ---
+  static Future<Map<String, dynamic>?> sharedPackFolderGet() async {
+    if (!Platform.isAndroid) return null;
+    final res = await _ch.invokeMethod<Map>('sharedPackFolderGet');
+    return res == null ? null : Map<String, dynamic>.from(res);
+  }
+
+  static Future<Map<String, dynamic>?> sharedPackFolderPick() async {
+    if (!Platform.isAndroid) return null;
+    final res = await _ch.invokeMethod<Map>('sharedPackFolderPick');
+    return res == null ? null : Map<String, dynamic>.from(res);
+  }
+
+  static Future<void> sharedPackFolderClear() async {
+    if (!Platform.isAndroid) return;
+    await _ch.invokeMethod('sharedPackFolderClear');
+  }
+
+  static Future<bool> sharedPackWrite(String path) async {
+    if (!Platform.isAndroid) return false;
+    return (await _ch.invokeMethod<bool>('sharedPackWrite', {'path': path})) ??
+        false;
+  }
+
+  static Future<String?> sharedPackRead() async {
+    if (!Platform.isAndroid) return null;
+    return _ch.invokeMethod<String>('sharedPackRead');
+  }
 }

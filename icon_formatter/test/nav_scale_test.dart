@@ -243,12 +243,20 @@ void main() {
       await pumpAt(1.2);
       expect(
         dock.bottom,
-        closeTo(1.2 * (kBarGap + kNavPillH) + NavMetrics(1.2).jumpColumn + 20, 1e-9),
+        closeTo(
+          1.2 * (kBarGap + kNavPillH) + NavMetrics(1.2).jumpColumn + 20 * 1.2,
+          1e-9,
+        ),
       );
       await pumpAt(0.85);
       expect(
         dock.bottom,
-        closeTo(0.85 * (kBarGap + kNavPillH) + NavMetrics(0.85).jumpColumn + 20, 1e-9),
+        closeTo(
+          0.85 * (kBarGap + kNavPillH) +
+              NavMetrics(0.85).jumpColumn +
+              20 * 0.85,
+          1e-9,
+        ),
       );
     });
 

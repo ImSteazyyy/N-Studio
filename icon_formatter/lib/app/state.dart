@@ -98,6 +98,24 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   /// Saved correction sets: {name, date, corrections}.
   List<Map<String, dynamic>> packProfiles = [];
 
+  /// Saved pack plate profiles: {name, opacity, mode, ?custom}.
+  List<Map<String, dynamic>> plateProfiles = defaultPlateProfiles();
+
+  static List<Map<String, dynamic>> defaultPlateProfiles() => [
+    {'name': 'Giorno puro', 'opacity': 0.22, 'mode': 'light'},
+    {'name': 'Notte profonda', 'opacity': 0.42, 'mode': 'dark'},
+    {'name': 'Vetro neutro', 'opacity': 0.22, 'mode': 'auto'},
+  ];
+
+  /// Strength multiplier (`0.5..1.5`) for light-plate icon contrast protection.
+  double lightProtectionStrength = 1.0;
+
+  /// Adds a 1px soft contact shadow under very bright foregrounds on light plates.
+  bool lightContactShadow = false;
+
+  /// Epoch ms of the last shared SAF pack import/write on this app.
+  int lastSharedPackMs = 0;
+
   /// Saved selections of apps (Apps screen, "Liste").
   List<AppList> appLists = [];
 
@@ -106,6 +124,28 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Pack builder: original key -> fingerprint of the system icon at the last generation.
   Map<String, String> packFingerprints = {};
+
+  // Visual set-consistency check settings (Settings > Pack)
+  /// Manual consistency check button visible in Pack tab (default: ON).
+  bool consistencyManualEnabled = true;
+
+  /// Run non-destructive consistency check after import or generation (default: ON).
+  bool consistencyAfterImportEnabled = true;
+
+  /// Run periodic consistency check when set changes (default: OFF).
+  bool consistencyPeriodicEnabled = false;
+
+  /// Periodic consistency check cadence in hours: 12, 24 (default), or 168 (7 days).
+  int consistencyPeriodicHours = 24;
+
+  /// Epoch ms of the last visual consistency scan.
+  int consistencyLastCheckMs = 0;
+
+  /// Lightweight metadata fingerprint of the set at the last scan.
+  String consistencyLastFingerprint = '';
+
+  /// Persisted "ignore this difference" rules: `key|kind -> {key, kind, sig}`.
+  Map<String, Map<String, String>> packConsistencyIgnored = {};
 
   /// Section guides closed with "Ho capito" (ids), and the first-run tour.
   Set<String> seenGuides = {};

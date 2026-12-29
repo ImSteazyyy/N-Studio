@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/design_tokens.dart';
 import '../services/haptics.dart';
-import 'common.dart' show kRowMinHeight, kTouchMin;
+import 'common.dart' show kTouchMin;
 
 /// The three standard controls of the Nothing style. Colours come only from
 /// the theme tokens, so they follow light and dark mode.
@@ -62,7 +62,7 @@ class NFitLabel extends StatelessWidget {
 }
 
 /// The one main action of a card or screen: a 52 dp pill, filled with the
-/// `on` token (white in dark, near black in light). At most one per screen.
+/// accent red token. At most one per screen.
 class NPrimaryButton extends StatelessWidget {
   const NPrimaryButton({
     super.key,
@@ -97,20 +97,15 @@ class NPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    // no colour here: the button's foreground (below) owns the label colour, so
-    // the disabled state can change it (an explicit colour would stay black)
     final style = TextStyle(
       fontSize: compact ? AppType.body : AppType.bodyLarge,
       fontWeight: FontWeight.w600,
     );
-    // a full-width pill may shrink its label further (70%) before any cut: at
-    // text scale 1.3 the longest state labels need that room on a 360 dp phone
     final labelWidget = NFitLabel(
       label,
       style: style,
       floor: expand ? 0.7 : kLabelFloor,
     );
-    // a running job shows a spinner in place of the icon
     final Widget? glyph = busy
         ? SizedBox(
             width: 20,
@@ -121,12 +116,9 @@ class NPrimaryButton extends StatelessWidget {
             ),
           )
         : (icon == null ? null : Icon(icon, size: 20));
-    // a full-width pill keeps 16 dp to each side (not 24): more room for the label
     final pad = expand
-        ? const EdgeInsets.symmetric(horizontal: 16)
+        ? const EdgeInsets.symmetric(horizontal: AppSpace.lg)
         : null;
-    // destructive: the danger colour (delete, remove, reset)
-    // disabled: a tonal fill with the grey text3 label, never black on dark
     final fill = destructive ? t.danger : t.accentRed;
     final ink = destructive ? t.card : t.accentPaper;
     final btnStyle = ButtonStyle(
@@ -213,6 +205,7 @@ class NToggleTile extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.subtitle,
+    this.wrap = false,
   });
 
   final IconData? icon;
@@ -220,6 +213,10 @@ class NToggleTile extends StatelessWidget {
   final String? subtitle;
   final bool value;
   final ValueChanged<bool>? onChanged;
+
+  /// When true, allows title and subtitle to wrap across multiple lines so
+  /// long explanatory toggles never truncate with ellipsis.
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -235,25 +232,13 @@ class NToggleTile extends StatelessWidget {
                 onChanged!(!value);
               },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: kRowMinHeight),
+          constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpace.md,
-              vertical: AppSpace.sm,
-            ),
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
             child: Row(
               children: [
                 if (icon != null) ...[
-                  Container(
-                    width: 36,
-                    height: 36,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: t.control,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Icon(icon, size: 20, color: t.text),
-                  ),
+                  NSettingsIconBox(icon!),
                   const SizedBox(width: AppSpace.md),
                 ],
                 Expanded(
@@ -261,25 +246,38 @@ class NToggleTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      NFitLabel(
-                        title,
-                        style: TextStyle(
-                          fontSize: AppType.bodyLarge,
-                          fontWeight: FontWeight.w500,
-                          color: t.text,
-                        ),
-                      ),
-                      if (subtitle != null)
+                      if (wrap)
                         Text(
-                          subtitle!,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
+                          title,
                           style: TextStyle(
-                            fontSize: AppType.label,
-                            color: t.text3,
+                            fontSize: AppType.bodyLarge,
+                            fontWeight: FontWeight.w600,
+                            color: t.text,
+                          ),
+                        )
+                      else
+                        NFitLabel(
+                          title,
+                          style: TextStyle(
+                            fontSize: AppType.bodyLarge,
+                            fontWeight: FontWeight.w600,
+                            color: t.text,
                           ),
                         ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: AppType.caption,
+                            height: 1.25,
+                            color: t.text2,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -381,8 +379,6 @@ class NSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    // the track is the only frame: the pill is inset by _inset on every side
-    // (cells are 48 dp touch areas, centred, so the pill never gets a rim)
     return Container(
       height: height,
       decoration: BoxDecoration(
@@ -444,17 +440,21 @@ class _NSegmentCell extends StatelessWidget {
         onTap: on ? null : onTap,
         child: Container(
           alignment: Alignment.center,
-          // the 38 dp pill is centred in the 48 dp touch area
           margin: EdgeInsets.symmetric(vertical: (kTouchMin - _pillHeight) / 2),
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
           decoration: BoxDecoration(
             color: on ? t.on : Colors.transparent,
             borderRadius: BorderRadius.circular(_pillHeight / 2),
           ),
-          child: NFitLabel(
+          child: Text(
             label,
+            maxLines: 2,
+            softWrap: true,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: AppType.body,
+              fontSize: 13,
+              height: 1.08,
               fontWeight: FontWeight.w600,
               color: on ? t.onOn : t.text2,
             ),
@@ -609,103 +609,104 @@ class NPillSlider extends StatelessWidget {
     final t = context.tokens;
     final frac = _fraction();
     final active = enabled && onChanged != null;
-    final fillColor = active ? t.accentRed : t.text3.withValues(alpha: 0.3);
-
-    Widget rowContent(Color textColor) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: AppType.body,
-                fontWeight: FontWeight.w600,
-                color: textColor,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpace.sm),
-          Text(
-            valueLabel,
-            style: TextStyle(
-              fontSize: AppType.body,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-              color: textColor,
-            ),
-          ),
-        ],
-      ),
-    );
+    final fillColor = active ? t.on : t.text3.withValues(alpha: 0.3);
+    final labelColor = active ? t.text : t.text3;
 
     return Semantics(
       slider: true,
       label: label,
       value: valueLabel,
       enabled: active,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth;
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: active
-                ? (d) {
-                    final v = _valueAt(d.localPosition.dx, w);
-                    onChanged!(v);
-                    onChangeEnd?.call(v);
-                  }
-                : null,
-            onHorizontalDragStart: active
-                ? (d) => onChanged!(_valueAt(d.localPosition.dx, w))
-                : null,
-            onHorizontalDragUpdate: active
-                ? (d) => onChanged!(_valueAt(d.localPosition.dx, w))
-                : null,
-            onHorizontalDragEnd: active
-                ? (_) => onChangeEnd?.call(value.clamp(min, max))
-                : null,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: Container(
-                height: height,
-                decoration: BoxDecoration(
-                  color: t.control,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: t.text3.withValues(alpha: 0.14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
                   ),
                 ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    FractionallySizedBox(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: frac,
-                      child: ColoredBox(color: fillColor),
-                    ),
-                    Center(
-                      child: ShaderMask(
-                        blendMode: BlendMode.srcIn,
-                        shaderCallback: (bounds) {
-                          final onFill = active ? t.accentPaper : t.text2;
-                          final onTrack = active ? t.text : t.text3;
-                          return LinearGradient(
-                            colors: [onFill, onFill, onTrack, onTrack],
-                            stops: [0.0, frac, frac, 1.0],
-                          ).createShader(bounds);
-                        },
-                        child: rowContent(Colors.white),
-                      ),
-                    ),
-                  ],
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Text(
+                valueLabel,
+                style: UiText.dotNumber(
+                  fontSize: AppType.body,
+                  color: labelColor,
                 ),
               ),
-            ),
-          );
-        },
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+          LayoutBuilder(
+            builder: (context, box) {
+              final w = box.maxWidth;
+              final thumbX = (frac * w).clamp(8.0, w < 16.0 ? 8.0 : w - 8.0);
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: active
+                    ? (d) {
+                        final v = _valueAt(d.localPosition.dx, w);
+                        onChanged!(v);
+                        onChangeEnd?.call(v);
+                      }
+                    : null,
+                onHorizontalDragStart: active
+                    ? (d) => onChanged!(_valueAt(d.localPosition.dx, w))
+                    : null,
+                onHorizontalDragUpdate: active
+                    ? (d) => onChanged!(_valueAt(d.localPosition.dx, w))
+                    : null,
+                onHorizontalDragEnd: active
+                    ? (_) => onChangeEnd?.call(value.clamp(min, max))
+                    : null,
+                child: SizedBox(
+                  height: 24,
+                  child: Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Container(
+                        height: 6,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: t.control,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Container(
+                        height: 6,
+                        width: frac * w,
+                        decoration: BoxDecoration(
+                          color: fillColor,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Positioned(
+                        left: thumbX - 8,
+                        child: Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: active ? t.on : t.text3,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
@@ -713,15 +714,126 @@ class NPillSlider extends StatelessWidget {
 
 /// Rounded grouped card with subtle 1px inset dividers between children,
 /// matching the Stitch N-Studio list cards and sheets.
+/// Standard icon box for every settings row: 36x36, radius 10, 18 dp glyph.
+class NSettingsIconBox extends StatelessWidget {
+  const NSettingsIconBox(this.icon, {super.key});
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: t.control,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Icon(icon, size: 18, color: t.text),
+    );
+  }
+}
+
+/// Unified settings row: minHeight 56, vertical padding 10, title 15 w600,
+/// subtitle 12.5 with full wrap (no ellipsis).
+class NSettingsRow extends StatelessWidget {
+  const NSettingsRow({
+    super.key,
+    this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.padding = const EdgeInsets.symmetric(vertical: AppSpace.sm),
+  });
+
+  final IconData? icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: Padding(
+        padding: padding,
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              NSettingsIconBox(icon!),
+              const SizedBox(width: AppSpace.md),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    softWrap: true,
+                    style: TextStyle(
+                      fontSize: AppType.bodyLarge,
+                      fontWeight: FontWeight.w600,
+                      color: t.text,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 2,
+                      softWrap: true,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.caption,
+                        height: 1.25,
+                        color: t.text2,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              trailing!,
+            ] else if (onTap != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              Icon(Icons.chevron_right_rounded, size: 18, color: t.text3),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return row;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: row,
+    );
+  }
+}
+
 class NGroupedCard extends StatelessWidget {
   const NGroupedCard({
     super.key,
     required this.children,
-    this.padding = EdgeInsets.zero,
+    this.padding = const EdgeInsets.symmetric(
+      horizontal: AppSpace.lg,
+      vertical: 0,
+    ),
+    this.dividerIndent = AppSpace.lg,
   });
 
   final List<Widget> children;
   final EdgeInsetsGeometry padding;
+  final double dividerIndent;
 
   @override
   Widget build(BuildContext context) {
@@ -731,7 +843,6 @@ class NGroupedCard extends StatelessWidget {
       color: t.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        side: BorderSide(color: t.text3.withValues(alpha: 0.14)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -744,8 +855,8 @@ class NGroupedCard extends StatelessWidget {
               if (i > 0)
                 Divider(
                   height: 1,
-                  indent: AppSpace.lg,
-                  endIndent: AppSpace.lg,
+                  indent: dividerIndent,
+                  endIndent: 0,
                   color: t.text3.withValues(alpha: 0.14),
                 ),
               children[i],

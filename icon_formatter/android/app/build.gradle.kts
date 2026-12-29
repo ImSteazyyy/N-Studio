@@ -43,10 +43,14 @@ android {
     }
 
     defaultConfig {
+        val isBetaBuild = project.hasProperty("testSuffix") || project.hasProperty("beta")
         applicationId = "com.n_studio"
-        if (project.hasProperty("testSuffix")) {
+        if (isBetaBuild) {
             applicationIdSuffix = ".test"
         }
+        buildConfigField("boolean", "IS_BETA_BUILD", if (isBetaBuild) "true" else "false")
+        manifestPlaceholders["appName"] = if (isBetaBuild) "N-Studio Beta" else "N-Studio"
+        manifestPlaceholders["appIcon"] = if (isBetaBuild) "@mipmap/ic_launcher_beta" else "@mipmap/ic_launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(24, flutter.minSdkVersion)
@@ -84,6 +88,14 @@ android {
                 keystoreProps.containsKey("storeFile") -> signingConfigs.getByName("release")
                 System.getenv("CI") == "true" -> throw GradleException("Release signing key missing: write android/key.properties from the ANDROID_* secrets")
                 else -> signingConfigs.getByName("debug")
+            }
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            if (project.hasProperty("testSuffix") || project.hasProperty("beta")) {
+                res.srcDir("src/beta/res")
             }
         }
     }

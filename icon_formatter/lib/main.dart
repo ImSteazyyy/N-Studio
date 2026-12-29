@@ -56,6 +56,12 @@ Future<void> main() async {
   // phones: 4 Rust workers by default (a mid-range phone: 2 big + 6
   // little cores; all 8 at full load mostly adds heat and battery drain)
   setWorkerThreads(n: AppState.I.threads > 0 ? AppState.I.threads : 4);
+  if (Platform.isAndroid) {
+    // Keep the app portrait without touching system auto-rotate settings.
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+    ]);
+  }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(

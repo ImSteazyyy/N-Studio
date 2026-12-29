@@ -7,26 +7,34 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart' show getTemporaryDirectory;
 
 import '../../app/design_tokens.dart';
-import '../../app/models.dart' show Appearance, LucentConfig, copySegment;
+import '../../app/models.dart'
+    show Appearance, LucentConfig, copySegment, migratePresetId;
 import '../../app/models.dart' show kDefaultPresetId;
 import '../../app/state.dart';
 import '../../app/storage.dart';
 import '../../l10n/strings.dart';
 import '../../services/clock_apps.dart';
+import '../../services/counterpart_ffi.dart';
 import '../../services/export_service.dart';
 import '../../services/extra_contact_sheet.dart';
 import '../../services/foreground_store.dart';
+import '../../services/icon_theme_engine.dart';
 import '../../services/import_service.dart';
 import '../../services/light_dark_logic.dart';
+import '../../services/light_tuning_ffi.dart';
 import '../../services/pack2_logic.dart';
 import '../../services/pack3_logic.dart';
 import '../../services/pack_conflicts.dart';
+import '../../services/pack_consistency.dart';
 import '../../services/pack_mapping_import.dart';
 import '../../services/pack_naming.dart';
+import '../../services/pack_nip_export.dart';
 import '../../services/pack_quality.dart';
 import '../../services/pack_source_filter.dart';
+import '../../services/nip_project.dart' show createProjectDocument;
 import '../../services/packdb_db.dart';
 import '../../services/packdb_store.dart';
 import '../../services/platform_service.dart';
@@ -41,6 +49,7 @@ part 'pb_controller_generate.dart';
 part 'pb_controller_export.dart';
 part 'pb_controller_corrections.dart';
 part 'pb_controller_extras.dart';
+part 'pb_controller_theme.dart';
 
 /// Icon Pack Builder: originals ↔ generated association, corrections, export.
 class PackBuilderController extends ChangeNotifier {
@@ -86,6 +95,22 @@ class PackBuilderController extends ChangeNotifier {
           }(),
     ];
   }
+  /// Measured contrast ratio (1..21) per original key; values < 2.2 are flagged.
+  final Map<String, double> contrastByKey = {};
+  int get lowContrastCount =>
+      contrastByKey.values.where((v) => v < 2.2).length;
+
+  /// Latest visual set-consistency report and active anomalies indexed by key.
+  ConsistencyReport consistencyReport = ConsistencyReport.empty;
+  final Map<String, ConsistencyAnomaly> consistencyByKey = {};
+  bool consistencyScanning = false;
+  int get consistencyAnomalyCount => consistencyByKey.length;
+
+  /// Pre-apply snapshot for the latest confirmed consistency fix batch (Undo).
+  ConsistencyUndoSnapshot? _lastConsistencyUndo;
+  bool get canUndoConsistency => _lastConsistencyUndo != null;
+  int get lastConsistencyUndoCount => _lastConsistencyUndo?.items.length ?? 0;
+
   bool _clockOn = false;
 
   /// The last pack built with light and dark icons: its dark PNGs go to the phone.
@@ -128,6 +153,8 @@ class PackBuilderController extends ChangeNotifier {
   final Map<String, String> darkVariantByKey = {};
   final Map<String, String> calendarLightVariantByKey = {};
   final Map<String, String> calendarDarkVariantByKey = {};
+  List<_ThemePairUndoEntry>? _lastThemePairUndo;
+  List<_GlyphRegenUndoEntry>? _lastGlyphRegenUndo;
   bool busy = false;
   String? status;
   double? progress;
@@ -154,6 +181,221 @@ class PackBuilderController extends ChangeNotifier {
 
   /// Hand-made icons: original key -> {path, prev (generated key before)}.
   final Map<String, Map<String, String?>> custom = {};
+
+  /// Number of user-customized icons preserved (skipped) by the last batch/sync run.
+  int lastSkippedCustomCount = 0;
+
+  /// Diagnostics from the last `previewThemeCounterpartsReport` run (ms & disk cache stats).
+  int lastThemePreviewElapsedMs = 0;
+  int lastThemePreviewCacheHits = 0;
+  int lastThemePreviewCacheMisses = 0;
+  String lastThemePreviewEngine = 'none';
+
+  // Optional seams for host unit tests (null in production).
+  Stream<BatchProgress> Function({
+    required List<BatchItem> items,
+    required ProcessSettings settings,
+    required int threads,
+    required CancelToken cancel,
+  })?
+  runBatchOverride;
+  Future<List<MatchOutput>> Function({
+    required List<MatchInput> originals,
+    required List<MatchInput> generated,
+  })?
+  matchIconsOverride;
+  Future<void> Function(String path)? setMatchCacheFileOverride;
+  Future<(List<(InstalledApp, String?)>, int)> Function(String dir)?
+  appCatalogOverride;
+  Future<List<Uint8List?>> Function(
+    List<InstalledApp> apps, {
+    int size,
+    bool glyphOnly,
+  })?
+  getIconsOverride;
+  Future<void> Function(List<String> packages)? syncCustomPackagesOverride;
+  ProcessSettings Function()? packSettingsOverride;
+  String Function(String name)? sanitizeDrawableNameOverride;
+  Future<({Uint8List rgba, int width, int height})> Function(Uint8List png)?
+  consistencyDecoderOverride;
+  Future<Uint8List> Function(PbRow row, ConsistencyFixKind fix)?
+  consistencyPreviewOverride;
+  DateTime Function()? clockOverride;
+
+  /// Production always uses Rust FFI [sanitizeDrawableName]; host unit tests
+  /// without the Rust DLL can inject a pure-Dart override.
+  String _sanitizeDrawable(String name) =>
+      sanitizeDrawableNameOverride != null
+      ? sanitizeDrawableNameOverride!(name)
+      : sanitizeDrawableName(name: name);
+
+  bool _iconFilePresent(PbIcon? icon) {
+    if (icon == null) return false;
+    if (icon.bytes != null) return true;
+    final path = icon.path;
+    return path != null && path.isNotEmpty && File(path).existsSync();
+  }
+
+  /// Single source of truth: true when [key] (or its [generatedId]) carries
+  /// any user customization (Edit icon, manual pick, variant, Studio icon, or
+  /// persisted `customLocked` flag) backed by a valid icon.
+  bool isKeyUserCustomized(String key, {String? generatedId}) {
+    final cEntry = custom[key];
+    if (cEntry != null) {
+      final cp = cEntry['path'];
+      if (cp != null && cp.isNotEmpty && File(cp).existsSync()) return true;
+    }
+    final corr = AppState.I.packCorrections[key];
+    if (corr != null) {
+      if (corr['customLocked'] == true) {
+        // If custom entry exists for this key but its file vanished and no other
+        // manual/variant/studio target exists, do not keep a broken lock active.
+        final brokenCustomOnly =
+            cEntry != null &&
+            (cEntry['path'] == null || !File(cEntry['path']!).existsSync()) &&
+            (corr['generated'] == null) &&
+            (corr['variant'] == null) &&
+            (generatedId == null || generatedId.startsWith('custom:'));
+        if (!brokenCustomOnly) return true;
+      }
+      final gk = corr['generated'];
+      if (gk is String && gk.isNotEmpty) return true;
+      final v = corr['variant'];
+      if (v is String && v.isNotEmpty && File(v).existsSync()) return true;
+    }
+    if (generatedId != null &&
+        (generatedId.startsWith('custom:') ||
+            generatedId.startsWith('studio:') ||
+            generatedId.startsWith('var:'))) {
+      final g = generatedById(generatedId);
+      if (g == null || _iconFilePresent(g)) return true;
+    }
+    return false;
+  }
+
+  /// Single source of truth for whether [row] is protected as a manual user choice.
+  bool isUserCustomized(PbRow row) {
+    if (row.generatedId == null) return false;
+    final g = generatedById(row.generatedId);
+    if (g != null && !_iconFilePresent(g)) return false;
+    if (row.custom) {
+      final cp = custom[row.original.key]?['path'];
+      if (cp == null || cp.isEmpty || !File(cp).existsSync()) return false;
+    }
+    if (row.custom || row.manual || row.variant || row.customLocked) {
+      return true;
+    }
+    return isKeyUserCustomized(row.original.key, generatedId: row.generatedId);
+  }
+
+  /// True when any customized icon belongs to Android package [package].
+  bool isPackageUserCustomized(String package) {
+    if (package.isEmpty) return false;
+    final pkgKey = 'pkg:$package';
+    if (isKeyUserCustomized(pkgKey)) return true;
+    for (final r in rows) {
+      if (r.original.package == package && isUserCustomized(r)) return true;
+    }
+    for (final g in generated) {
+      if (g.id.startsWith('studio:') &&
+          g.package == package &&
+          _iconFilePresent(g)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Sorted Android package names currently protected by a manual user choice.
+  List<String> customizedPackages() {
+    final pkgs = <String>{};
+    void addKey(String k) {
+      if (k.startsWith('pkg:') && k.length > 4) pkgs.add(k.substring(4));
+    }
+
+    for (final e in custom.entries) {
+      final cp = e.value['path'];
+      if (cp != null && cp.isNotEmpty && File(cp).existsSync()) {
+        addKey(e.key);
+      }
+    }
+    AppState.I.packCorrections.forEach((k, v) {
+      if (isKeyUserCustomized(k)) addKey(k);
+    });
+    for (final r in rows) {
+      if (r.original.package.isNotEmpty && isUserCustomized(r)) {
+        pkgs.add(r.original.package);
+      }
+    }
+    for (final g in generated) {
+      if (g.id.startsWith('studio:') &&
+          g.package.isNotEmpty &&
+          _iconFilePresent(g)) {
+        pkgs.add(g.package);
+      }
+    }
+    final list = pkgs.toList()..sort();
+    return list;
+  }
+
+  /// Syncs the protected customized packages to Android native AutoSync
+  /// (separate from ignored apps). Safe no-op off Android unless overridden.
+  Future<void> syncCustomPackages() async {
+    final pkgs = customizedPackages();
+    if (syncCustomPackagesOverride != null) {
+      await syncCustomPackagesOverride!(pkgs);
+      return;
+    }
+    if (!Platform.isAndroid) return;
+    try {
+      await PlatformService.autoSyncCustomSet(pkgs);
+    } catch (_) {
+      // best-effort native sync; Flutter protection still holds
+    }
+  }
+
+  /// Non-destructive migration: promotes legacy custom/manual/variant/Studio
+  /// entries into persistent `customLocked: true` metadata without losing any
+  /// existing fields.
+  void _migrateCustomLocks() {
+    final corr = AppState.I.packCorrections;
+    var changed = false;
+    void ensureLock(String key, String origin) {
+      final cur = corr[key];
+      if (cur != null && cur['customLocked'] == true) return;
+      corr[key] = {
+        ...?cur,
+        'customLocked': true,
+        'customOrigin': (cur?['customOrigin'] as String?) ?? origin,
+      };
+      changed = true;
+    }
+
+    for (final k in custom.keys) {
+      ensureLock(k, 'edit');
+    }
+    for (final e in corr.entries.toList()) {
+      final m = e.value;
+      if (m['customLocked'] == true) continue;
+      if (m['generated'] is String && (m['generated'] as String).isNotEmpty) {
+        ensureLock(e.key, 'manual');
+      } else if (m['variant'] is String && (m['variant'] as String).isNotEmpty) {
+        ensureLock(e.key, 'variant');
+      }
+    }
+    for (final g in generated) {
+      if (g.id.startsWith('studio:') && g.key.isNotEmpty) {
+        ensureLock(g.key, 'studio');
+      }
+    }
+    if (changed) {
+      if (_deferAppSaves) {
+        _appSavePending = true;
+      } else {
+        AppState.I.update(() {});
+      }
+    }
+  }
 
   /// Saved hand edit per hand-made icon (see [PbControllerGenerate.handEditSaved]).
   final Map<String, Future<bool>> _handEdit = {};
@@ -261,11 +503,15 @@ class PackBuilderController extends ChangeNotifier {
       _cleaned = c.cleaned;
       custom.addAll(c.custom);
       _reindex();
+      _migrateCustomLocks();
+      _restoreConsistencyUndoSync();
+      restorePersistedThemePairs();
     } catch (_) {
       // a damaged state only loses the builder lists
     } finally {
       _restored = true;
       if (_cleaned) _persist();
+      unawaited(syncCustomPackages());
     }
   }
 
@@ -308,6 +554,32 @@ class PackBuilderController extends ChangeNotifier {
             .catchError((Object e) => debugPrint('pack save: $e')),
       );
     });
+  }
+
+  /// Immediately writes icon lists, custom entries and pack maps to disk,
+  /// bypassing the 400 ms debounce so manual user choices survive instant exit.
+  Future<void> flushPersist() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    await PackStore.I.writeIcons(_iconsSnapshot());
+    if (PackStore.I.ownsMaps) {
+      await PackStore.I.writeMaps(
+        PackContent.maps(
+          corrections: AppState.I.packCorrections,
+          log: AppState.I.packLog,
+          profiles: AppState.I.packProfiles,
+          exportSnapshot: AppState.I.packExportSnapshot,
+          fingerprints: AppState.I.packFingerprints,
+        ),
+      );
+    }
+    try {
+      if (AppPaths.ready) {
+        await AppState.I.save();
+      }
+    } catch (_) {
+      // host unit tests may not have initialized AppState.load() late fields
+    }
   }
 
   PackContent _iconsSnapshot() => PackContent(
@@ -385,6 +657,14 @@ class PackBuilderController extends ChangeNotifier {
   // ------------------------------------------------------------ changed originals
 
   // ------------------------------------------------------------ log and profiles
+
+  /// Toggle to preview original app icons directly inside the pack grid.
+  bool showOriginalsInGrid = false;
+
+  void toggleShowOriginalsInGrid() {
+    showOriginalsInGrid = !showOriginalsInGrid;
+    notifyListeners();
+  }
 
   static Map<String, Map<String, dynamic>> _copyCorrections(Map m) =>
       (jsonDecode(jsonEncode(m)) as Map).map(

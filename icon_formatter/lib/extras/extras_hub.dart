@@ -7,6 +7,7 @@ import '../app/state.dart';
 import '../l10n/strings.dart';
 import '../screens/pack/pb_controller.dart';
 import '../screens/premium_screen.dart';
+import '../services/gemini_key_store.dart';
 import '../services/gemini_settings.dart';
 import '../services/premium_service.dart';
 import '../widgets/common.dart' show dockPadding, pageWithHeader, showMsg;
@@ -25,10 +26,24 @@ import 'wallpaper_view.dart';
 /// extras_entry.dart), so none of these screens cost anything at start-up.
 /// Cards are grouped: Create, Tools, Share.
 class ExtrasHubScreen extends StatefulWidget {
-  const ExtrasHubScreen({super.key, this.embedded = false});
+  const ExtrasHubScreen({
+    super.key,
+    this.embedded = false,
+    this.title,
+    this.onOpenStudio,
+    this.onOpenWidget,
+  });
 
   /// True on the bottom tab: the header has no back arrow.
   final bool embedded;
+
+  /// Optional header override (e.g. "Create" when unified in 3-tab mode).
+  final String? title;
+
+  /// When provided, Studio and Widget are shown as large top tiles in this page
+  /// so the user accesses every creation feature without nested submenus.
+  final VoidCallback? onOpenStudio;
+  final VoidCallback? onOpenWidget;
 
   @override
   State<ExtrasHubScreen> createState() => _ExtrasHubScreenState();
@@ -37,6 +52,8 @@ class ExtrasHubScreen extends StatefulWidget {
 class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
   // the AI card explains its gate while the user has not accepted the consent
   bool _aiConsent = false;
+  // Hidden unless the user explicitly configured a personal Gemini API key.
+  bool _hasGeminiKey = false;
 
   @override
   void initState() {
@@ -51,6 +68,10 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
       await s.load();
       if (mounted) setState(() => _aiConsent = s.consent);
     } catch (_) {}
+    try {
+      final hasKey = await GeminiKeyStore.hasKey();
+      if (mounted) setState(() => _hasGeminiKey = hasKey);
+    } catch (_) {}
   }
 
   void _open(BuildContext context, Widget page) {
@@ -59,53 +80,85 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final unified = widget.onOpenStudio != null || widget.onOpenWidget != null;
     return pageWithHeader(
       context,
-      S.xtExtras,
+      widget.title ?? S.xtExtras,
       ListView(
-        padding: dockPadding(context),
+        padding: EdgeInsets.fromLTRB(
+          pageGutter(context),
+          AppSpace.xs,
+          pageGutter(context),
+          dockPadding(context).bottom,
+        ),
         children: [
-          NSectionHeader(S.xtGroupCreate),
-          _BentoRow(
-            left: _HubCard(
-              id: 'extra-wallpaper',
-              art: HubArt.wallpaper,
-              title: S.xtWallTitle,
-              line: S.xtWallSub,
-              onTap: () => _open(
-                context,
-                _Page(title: S.xtWallTitle, body: const WallpaperPage()),
+          if (!unified)
+            NSectionHeader(S.xtGroupCreate)
+          else
+            const SizedBox(height: AppSpace.sm),
+          if (unified)
+            _BentoRow(
+              left: _HubCard(
+                id: 'create-open-studio',
+                art: HubArt.studio,
+                title: S.studio,
+                line: S.creaStudioSub,
+                onTap: widget.onOpenStudio ?? () {},
+              ),
+              right: _HubCard(
+                id: 'create-open-widget',
+                art: HubArt.widget,
+                title: S.cwTab,
+                line: S.creaWidgetSub,
+                onTap: widget.onOpenWidget ?? () {},
               ),
             ),
-            right: _HubCard(
-              id: 'extra-gemini',
-              art: HubArt.ai,
-              title: S.xtGemTitle,
-              line: S.xtGemSub,
-              note: _aiConsent ? null : S.xtGemLocked,
-              onTap: () {
-                final gemini = GlobalKey<GeminiPageState>();
-                _open(
+          Builder(
+            builder: (context) {
+              final wallpaperCard = _HubCard(
+                id: 'extra-wallpaper',
+                art: HubArt.wallpaper,
+                title: S.xtWallTitle,
+                line: S.xtWallSub,
+                onTap: () => _open(
                   context,
-                  _Page(
-                    title: S.xtGemTitle,
-                    body: GeminiPage(
-                      key: gemini,
-                      onOpenStudio: () {
-                        Navigator.of(context).pop();
-                        requestedTab.value = 'studio';
-                      },
-                    ),
-                    corner: IconButton(
-                      key: const ValueKey('gem-key'),
-                      tooltip: S.gemManage,
-                      icon: const Icon(Icons.key_rounded),
-                      onPressed: () => gemini.currentState?.openKeySheet(),
-                    ),
-                  ),
-                );
-              },
-            ),
+                  _Page(title: S.xtWallTitle, body: const WallpaperPage()),
+                ),
+              );
+              if (!_hasGeminiKey) return wallpaperCard;
+              return _BentoRow(
+                left: wallpaperCard,
+                right: _HubCard(
+                  id: 'extra-gemini',
+                  art: HubArt.ai,
+                  title: S.xtGemTitle,
+                  line: S.xtGemSub,
+                  note: _aiConsent ? null : S.xtGemLocked,
+                  onTap: () {
+                    final gemini = GlobalKey<GeminiPageState>();
+                    _open(
+                      context,
+                      _Page(
+                        title: S.xtGemTitle,
+                        body: GeminiPage(
+                          key: gemini,
+                          onOpenStudio: () {
+                            Navigator.of(context).pop();
+                            requestedTab.value = 'studio';
+                          },
+                        ),
+                        corner: IconButton(
+                          key: const ValueKey('gem-key'),
+                          tooltip: S.gemManage,
+                          icon: const Icon(Icons.key_rounded),
+                          onPressed: () => gemini.currentState?.openKeySheet(),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           ),
           NSectionHeader(S.xtGroupTools),
           _BentoRow(
@@ -197,7 +250,7 @@ class _BentoRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: left),
-          const SizedBox(width: AppSpace.md),
+          const SizedBox(width: AppSpace.sm),
           Expanded(child: right),
         ],
       ),
@@ -243,12 +296,11 @@ class _HubCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.md),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: Container(
         decoration: BoxDecoration(
           color: t.card,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: t.fg.withValues(alpha: 0.08)),
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -269,8 +321,8 @@ class _HubCard extends StatelessWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.md),
                         child: SizedBox(
-                          width: 48,
-                          height: 48,
+                          width: 56,
+                          height: 56,
                           child: CustomPaint(
                             painter: HubArtPainter(art, t),
                             size: Size.infinite,

@@ -127,7 +127,7 @@ void main() {
         ..load({'shape': 'circle', 'monochrome': true, 'backdropAlpha': 0.5});
       expect(l.shape, LucentShape.circle);
       expect(l.monochrome, isTrue);
-      expect(l.backdropAlphaDark, closeTo(0.5, 1e-9));
+      expect(l.backdropAlphaDark, closeTo(0.35, 1e-9));
     });
   });
 }

@@ -39,7 +39,7 @@ void main() {
         await tester.pumpWidget(app(const PackBuilderScreen()));
         await tester.pump(const Duration(milliseconds: 300));
         // the cards are built lazily: scroll down until the button exists
-        final altro = find.byKey(const ValueKey('pb-altro'));
+        final altro = find.byKey(const ValueKey('pb-header-more'));
         final list = find.byType(CustomScrollView).first;
         for (var i = 0; i < 30 && altro.evaluate().isEmpty; i++) {
           await tester.drag(list, const Offset(0, -300));

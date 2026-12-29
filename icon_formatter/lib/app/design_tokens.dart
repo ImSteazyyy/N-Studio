@@ -133,23 +133,23 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   static const light = AppTokens(
     page: Color(0xFFF2F2F2),
-    card: Color(0xFFFCFCFC),
-    raised: Color(0xFFE9E9E9),
-    control: Color(0xFFE3E3E3),
+    card: Color(0xFFFFFFFF),
+    raised: Color(0xFFE8E8E8),
+    control: Color(0xFFE2E2E2),
     tertiary: Color(0xFFC8C8C8),
-    overlay: Color(0xFFF7F7F9),
-    menuTint: Color(0xFFE2E2E8),
+    overlay: Color(0xFFF5F5F5),
+    menuTint: Color(0xFFE6E6E6),
     toast: Color(0xF2FFFFFF),
-    navPill: Color(0x99FFFFFF),
-    checkA: Color(0xFFD9D9DE),
-    checkB: Color(0xFFF1F1F3),
+    navPill: Color(0xD9FFFFFF),
+    checkA: Color(0xFFDCDCDC),
+    checkB: Color(0xFFF0F0F0),
     handle: Color(0xFF888888),
-    text: Color(0xFF1C1C1C),
-    text2: Color(0xFF484848),
-    text3: Color(0xFF6E6E6E),
-    fg: Color(0xFF111114),
+    text: Color(0xFF0A0A0A),
+    text2: Color(0xFF525252),
+    text3: Color(0xFF6B6B6B),
+    fg: Color(0xFF0A0A0A),
     onFg: Color(0xFFFFFFFF),
-    on: Color(0xFF1C1C1C),
+    on: Color(0xFF0A0A0A),
     onOn: Color(0xFFFFFFFF),
     thumb: Color(0xFFFFFFFF),
     danger: Color(0xFFB23A2B),
@@ -170,24 +170,24 @@ class AppTokens extends ThemeExtension<AppTokens> {
 
   static const dark = AppTokens(
     page: Color(0xFF000000),
-    card: Color(0xFF141414),
-    raised: Color(0xFF1C1C1C),
-    control: Color(0xFF292929),
+    card: Color(0xFF121212),
+    raised: Color(0xFF1A1A1A),
+    control: Color(0xFF242424),
     tertiary: Color(0xFF323232),
-    overlay: Color(0xFF1C1C1F),
-    menuTint: Color(0xFF2A2930),
-    toast: Color(0xF2242329),
-    navPill: Color(0x8C2E2E2E),
-    checkA: Color(0xFF55555C),
-    checkB: Color(0xFF3E3E44),
+    overlay: Color(0xFF181818),
+    menuTint: Color(0xFF262626),
+    toast: Color(0xF21E1E1E),
+    navPill: Color(0xD9161616),
+    checkA: Color(0xFF222222),
+    checkB: Color(0xFF1A1A1A),
     handle: Color(0xFF666666),
     text: Color(0xFFF2F2F2),
-    text2: Color(0xFFC8C8C8),
-    text3: Color(0xFF929292),
+    text2: Color(0xFFB0B0B0),
+    text3: Color(0xFF7D7D7D),
     fg: Color(0xFFFFFFFF),
-    onFg: Color(0xFF111114),
+    onFg: Color(0xFF0A0A0A),
     on: Color(0xFFF2F2F2),
-    onOn: Color(0xFF000000),
+    onOn: Color(0xFF0A0A0A),
     thumb: Color(0xFFFFFFFF),
     danger: Color(0xFFD07A6A),
     warn: Color(0xFFD6B25E),
@@ -266,6 +266,14 @@ extension AppTokensOf on BuildContext {
 /// Shared text styles for headings and overlays. Pages use these instead of
 /// their own TextStyle or textTheme slots, so titles match on every screen.
 abstract final class UiText {
+  /// Screen heading: pre-Monolith title style.
+  static TextStyle screenTitle(BuildContext context) => TextStyle(
+    fontSize: AppType.title,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.4,
+    color: context.tokens.text,
+  );
+
   /// Section heading: label size in the secondary text colour.
   static TextStyle sectionTitle(BuildContext context) => TextStyle(
     fontSize: AppType.label,
@@ -279,6 +287,25 @@ abstract final class UiText {
     fontSize: AppType.title,
     fontWeight: FontWeight.w700,
     color: context.tokens.text,
+  );
+
+  /// List row title.
+  static TextStyle rowTitle(BuildContext context) => TextStyle(
+    fontSize: AppType.bodyLarge,
+    fontWeight: FontWeight.w600,
+    color: context.tokens.text,
+  );
+
+  /// List row subtitle.
+  static TextStyle rowSubtitle(BuildContext context) => TextStyle(
+    fontSize: AppType.body,
+    color: context.tokens.text2,
+  );
+
+  /// Caption text.
+  static TextStyle caption(BuildContext context) => TextStyle(
+    fontSize: AppType.label,
+    color: context.tokens.text2,
   );
 
   /// Title of a dialog (theme.dart uses the same values).
@@ -308,9 +335,23 @@ abstract final class UiText {
   /// Font family of the dot-matrix titles (SIL OFL, assets/fonts/Doto-Variable.ttf).
   static const String dotFamily = 'Doto';
 
+  /// Numeric KPI/counter style using Doto dot-matrix (fallback to Inter).
+  static TextStyle dotNumber({
+    required double fontSize,
+    required Color color,
+    FontWeight fontWeight = FontWeight.w600,
+  }) => TextStyle(
+    fontFamily: dotFamily,
+    fontFamilyFallback: const ['Inter'],
+    fontVariations: [FontVariation('wght', fontWeight.value.toDouble())],
+    fontSize: fontSize,
+    letterSpacing: 0.2,
+    height: 1.05,
+    color: color,
+  );
+
   /// Large page title (LargeHeader). With the dot-matrix option on, Doto for Latin text;
-  /// other scripts fall back to Inter. Otherwise the serif face in the Nothing style,
-  /// or the heavy title.
+  /// other scripts fall back to Inter. Otherwise clean Inter sans-serif.
   static TextStyle largeTitle({
     required bool nothing,
     required bool dotMatrix,
@@ -329,14 +370,15 @@ abstract final class UiText {
     }
     return nothing
         ? TextStyle(
-            fontFamily: 'InstrumentSerif',
-            fontSize: AppType.display,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.3,
+            fontFamily: 'Inter',
+            fontSize: AppType.pageTitle,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
             color: color,
-            height: 1.05,
+            height: 1.1,
           )
         : TextStyle(
+            fontFamily: 'Inter',
             fontSize: AppType.pageTitle,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.9,
@@ -360,9 +402,13 @@ abstract final class AppSpace {
   static const double sm = 8;
   static const double md = 12;
   static const double lg = 16;
+  static const double page = 20;
   static const double xl = 24;
   static const double xxl = 32;
 }
+
+/// Horizontal screen gutter: single unified 16 dp margin for every screen.
+double pageGutter(BuildContext context) => AppSpace.lg;
 
 /// Corner radius scale (logical pixels).
 abstract final class AppRadius {

@@ -6,7 +6,7 @@ import '../app/design_tokens.dart';
 
 /// The illustration of one Extras card. Drawn with shapes and the theme tokens
 /// only: no artwork, no image asset.
-enum HubArt { wallpaper, ai, dock, inspector, suggest, shapes, qr }
+enum HubArt { studio, widget, wallpaper, ai, dock, inspector, suggest, shapes, qr }
 
 /// Paints [kind] into the card's header strip. [t] supplies every colour.
 class HubArtPainter extends CustomPainter {
@@ -35,6 +35,36 @@ class HubArtPainter extends CustomPainter {
         );
 
     switch (kind) {
+      case HubArt.studio:
+        // Three source shapes transforming into themed filled icons
+        canvas.drawCircle(Offset(w * 0.22, h * 0.34), h * 0.14, edge);
+        canvas.drawRRect(box(0.08, 0.56, 0.28, 0.28, 0.08), edge);
+        canvas.drawLine(
+          Offset(w * 0.42, h * 0.5),
+          Offset(w * 0.56, h * 0.5),
+          edge,
+        );
+        canvas.drawLine(
+          Offset(w * 0.51, h * 0.41),
+          Offset(w * 0.58, h * 0.5),
+          edge,
+        );
+        canvas.drawLine(
+          Offset(w * 0.51, h * 0.59),
+          Offset(w * 0.58, h * 0.5),
+          edge,
+        );
+        canvas.drawCircle(Offset(w * 0.78, h * 0.34), h * 0.14, accent);
+        canvas.drawRRect(box(0.64, 0.56, 0.28, 0.28, 0.08), ink);
+      case HubArt.widget:
+        // Mini Nothing-style widget tiles: wide clock + red pill + dot
+        canvas.drawRRect(box(0.08, 0.14, 0.84, 0.34, 0.10), fill);
+        canvas.drawRRect(box(0.18, 0.25, 0.40, 0.12, 0.04), ink);
+        canvas.drawCircle(Offset(w * 0.76, h * 0.31), h * 0.07, accent);
+        canvas.drawRRect(box(0.08, 0.56, 0.40, 0.30, 0.10), fill);
+        canvas.drawRRect(box(0.16, 0.67, 0.24, 0.08, 0.04), accent);
+        canvas.drawRRect(box(0.54, 0.56, 0.38, 0.30, 0.10), fill);
+        canvas.drawCircle(Offset(w * 0.73, h * 0.71), h * 0.07, soft);
       case HubArt.wallpaper:
         // a phone, its screen a gradient from the accent to the control colour
         final phone = box(0.5 - 0.15, 0.08, 0.30, 0.84, 0.10);

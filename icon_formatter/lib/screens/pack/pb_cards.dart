@@ -32,6 +32,7 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
   @override
   void initState() {
     super.initState();
+    unawaited(PlatformService.autoSyncClearNotification());
     _load(PlatformService.autoSyncStatus);
   }
 
@@ -143,6 +144,26 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
   @override
   Widget build(BuildContext context) {
     final pending = ((st['pending'] as List?) ?? []).cast<Map>();
+    final customPkgs = ((st['customPackages'] as List?) ?? const [])
+        .cast<String>()
+        .toSet();
+    bool isProtectedPending(Map m) {
+      if (m['protected'] == true) return true;
+      final comp = m['component'] as String? ?? '';
+      final pkg = comp.split('/').first;
+      return pkg.isNotEmpty &&
+          (customPkgs.contains(pkg) ||
+              widget.builder.isPackageUserCustomized(pkg));
+    }
+
+    final actionablePending = [
+      for (final m in pending)
+        if (m['change'] != 'disinstallata' && !isProtectedPending(m)) m,
+    ];
+    final protectedPending = [
+      for (final m in pending)
+        if (m['change'] != 'disinstallata' && isProtectedPending(m)) m,
+    ];
     final last = (st['lastCheck'] as num?)?.toInt() ?? 0;
     final hasCal = (st['calendar'] as Map?)?['has'] == true;
     final ignored = ((st['ignored'] as List?) ?? const []).cast<String>();
@@ -175,23 +196,33 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
                   ? null
                   : (v) => _load(() => PlatformService.autoSyncSetEnabled(v)),
             ),
-            PackRow(
-              key: const ValueKey('autosync-interval'),
-              icon: Icons.timer_outlined,
-              title: S.asOgni,
-              onTap: busy ? null : _pickInterval,
-              trailing: PackValue(S.asOre(interval), chevron: true),
+            Opacity(
+              key: const ValueKey('autosync-interval-wrap'),
+              opacity: enabled ? 1.0 : 0.45,
+              child: PackRow(
+                key: const ValueKey('autosync-interval'),
+                icon: Icons.timer_outlined,
+                title: S.asOgni,
+                subtitle: enabled ? null : S.asAttivoConAuto,
+                onTap: (busy || !enabled) ? null : _pickInterval,
+                trailing: PackValue(S.asOre(interval), chevron: enabled),
+              ),
             ),
-            NToggleTile(
-              key: const ValueKey('autosync-charging'),
-              icon: Icons.battery_charging_full_rounded,
-              title: S.asSoloInCarica,
-              value: charging,
-              onChanged: busy
-                  ? null
-                  : (v) => _load(
-                      () => PlatformService.autoSyncScheduleSet(interval, v),
-                    ),
+            Opacity(
+              key: const ValueKey('autosync-charging-wrap'),
+              opacity: enabled ? 1.0 : 0.45,
+              child: NToggleTile(
+                key: const ValueKey('autosync-charging'),
+                icon: Icons.battery_charging_full_rounded,
+                title: S.asSoloInCarica,
+                subtitle: enabled ? null : S.asAttivoConAuto,
+                value: charging,
+                onChanged: (busy || !enabled)
+                    ? null
+                    : (v) => _load(
+                        () => PlatformService.autoSyncScheduleSet(interval, v),
+                      ),
+              ),
             ),
             OptionSwitchRow(
               icon: Icons.palette_outlined,
@@ -243,8 +274,7 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
                   ? null
                   : () => _load(PlatformService.autoSyncCheckNow),
             ),
-            if (pending.isNotEmpty &&
-                pending.every((m) => m['change'] == 'disinstallata'))
+            if (pending.isNotEmpty && actionablePending.isEmpty)
               ToolButton(
                 icon: Icons.done_all_rounded,
                 label: S.asSegnaViste,
@@ -255,28 +285,33 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
                         await _load(PlatformService.autoSyncStatus);
                       },
               ),
-            if (pending.any((m) => m['change'] != 'disinstallata'))
+            if (actionablePending.isNotEmpty)
               ToolButton(
                 icon: Icons.auto_fix_high_outlined,
-                label: S.asRielabora(
-                  pending.where((m) => m['change'] != 'disinstallata').length,
-                ),
+                label: S.asRielabora(actionablePending.length),
                 onTap: busy || widget.builder.busy
                     ? null
                     : () async {
-                        final comps = pending
-                            .where((m) => m['change'] != 'disinstallata')
+                        final comps = actionablePending
                             .map((m) => m['component'] as String)
                             .toSet();
                         await widget.builder.addInstalledComponents(comps);
-                        // only the apps the change check named are rendered again
+                        // only non-customized apps reported by the change check are rendered again
                         await widget.builder.generateFromOriginals(
                           only: widget.builder.rowsOfComponents(comps),
+                          forceFromApp: true,
+                          overwriteCustom: false,
                         );
+                        final preserved =
+                            protectedPending.length +
+                            widget.builder.lastSkippedCustomCount;
                         await PlatformService.autoSyncClear(
                           pending.map((m) => m['component'] as String).toList(),
                         );
                         await _load(PlatformService.autoSyncStatus);
+                        if (context.mounted && preserved > 0) {
+                          showMsg(context, S.asPreservateN(preserved));
+                        }
                         // with Shizuku the refreshed pack is re-applied right away
                         final info = await PlatformService.devicePackInfo();
                         if (info['shizuku'] == 'granted' &&
@@ -305,9 +340,26 @@ class _AutoSyncCardState extends State<AutoSyncCard> {
         ),
         if (pending.isNotEmpty) ...[
           const SizedBox(height: AppSpace.md),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.xs),
+            child: Text(
+              S.asRiepilogoPending(
+                actionablePending.length,
+                protectedPending.length,
+              ),
+              key: const ValueKey('autosync-pending-summary'),
+              style: TextStyle(
+                fontSize: AppType.label,
+                fontWeight: FontWeight.w600,
+                color: context.tokens.text,
+              ),
+            ),
+          ),
           for (final m in pending.take(6))
             Text(
-              '· ${m['label']} — ${m['change']}',
+              isProtectedPending(m)
+                  ? '· ${m['label']} — ${m['change']} · ${S.asProtettaTag}'
+                  : '· ${m['label']} — ${m['change']}',
               style: TextStyle(fontSize: AppType.label, color: Palette.text2),
             ),
           if (pending.length > 6)
@@ -432,9 +484,6 @@ class _LauncherApplyCardState extends State<LauncherApplyCard>
         Icons.info_outline_rounded,
       ),
     };
-    final hasRows = widget.builder.rows.any(
-      (r) => !r.excluded && r.generatedId != null,
-    );
     final working = busy || widget.builder.busy;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.md),
@@ -552,9 +601,6 @@ class _LauncherApplyCardState extends State<LauncherApplyCard>
                 decoration: BoxDecoration(
                   color: Palette.fg.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(
-                    color: Palette.fg.withValues(alpha: 0.08),
-                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -581,47 +627,10 @@ class _LauncherApplyCardState extends State<LauncherApplyCard>
               const SizedBox(height: AppSpace.md),
             ],
             // one full-width column, 10 dp apart: no two actions share a row
+            // Primary Apply CTA lives in the top pack management card.
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: _spaced([
-                if (sh == 'granted')
-                  NPrimaryButton(
-                    key: const ValueKey('dp-apply'),
-                    icon: Icons.rocket_launch_rounded,
-                    label: S.dpApplica,
-                    onPressed: working || !hasRows
-                        ? null
-                        : () => _do(
-                            () => widget.builder.applyOnDevice(
-                              confirmReplace: () => confirm(
-                                context,
-                                S.dpSostituireTitolo,
-                                S.dpSostituireTesto,
-                                ok: S.dpSostituisci,
-                                destructive: true,
-                              ),
-                            ),
-                          ),
-                  )
-                else
-                  NPrimaryButton(
-                    key: const ValueKey('dp-install'),
-                    icon: Icons.download_rounded,
-                    label: S.dpSoloInstalla,
-                    onPressed: working || !hasRows
-                        ? null
-                        : () => _do(
-                            () => widget.builder.applyOnDevice(
-                              confirmReplace: () => confirm(
-                                context,
-                                S.dpSostituireTitolo,
-                                S.dpSostituireTesto,
-                                ok: S.dpSostituisci,
-                                destructive: true,
-                              ),
-                            ),
-                          ),
-                  ),
                 if (sh == 'granted' && info['installed'] == true)
                   NSecondaryButton(
                     key: const ValueKey('dp-restore'),

@@ -55,12 +55,12 @@ class EmptyGuide extends StatelessWidget {
         children: [
           Center(
             child: SizedBox(
-              height: 64,
+              height: 56,
               width: double.infinity,
               child: illustration ?? const _BeforeAfterStrip(),
             ),
           ),
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.md),
           Text(
             title,
             textAlign: TextAlign.center,
@@ -81,22 +81,28 @@ class EmptyGuide extends StatelessWidget {
               style: UiText.note(context).copyWith(fontSize: AppType.body),
             ),
           ],
-          const SizedBox(height: AppSpace.lg),
+          const SizedBox(height: AppSpace.md),
           _Stepper(steps: steps),
-          const SizedBox(height: AppSpace.xl),
-          NPrimaryButton(
-            key: primaryKey,
-            onPressed: onPrimary,
-            icon: primaryIcon,
-            label: primaryLabel,
+          const SizedBox(height: AppSpace.lg),
+          SizedBox(
+            height: 48,
+            child: NPrimaryButton(
+              key: primaryKey,
+              onPressed: onPrimary,
+              icon: primaryIcon,
+              label: primaryLabel,
+            ),
           ),
           if (secondaryLabel != null && onSecondary != null) ...[
             const SizedBox(height: AppSpace.sm),
-            NSecondaryButton(
-              key: secondaryKey,
-              onPressed: onSecondary,
-              label: secondaryLabel!,
-              expand: true,
+            SizedBox(
+              height: 44,
+              child: NSecondaryButton(
+                key: secondaryKey,
+                onPressed: onSecondary,
+                label: secondaryLabel!,
+                expand: true,
+              ),
             ),
           ],
         ],

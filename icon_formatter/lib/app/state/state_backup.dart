@@ -103,11 +103,52 @@ extension AppStateBackup on AppState {
         .cast<Map>()
         .map((e) => e.cast<String, dynamic>())
         .toList();
+    final loadedPlates = ((j['plateProfiles'] as List?) ?? [])
+        .cast<Map>()
+        .map((e) => e.cast<String, dynamic>())
+        .toList();
+    plateProfiles = loadedPlates.isEmpty
+        ? AppState.defaultPlateProfiles()
+        : loadedPlates;
+    lightProtectionStrength =
+        (j['lightProtectionStrength'] as num?)?.toDouble().clamp(0.5, 1.5) ??
+        1.0;
+    lightContactShadow = j['lightContactShadow'] as bool? ?? false;
+    lastSharedPackMs = (j['lastSharedPackMs'] as num?)?.toInt() ?? 0;
     appLists = appListsFromJson(j['appLists']);
     packExportSnapshot = (j['packExportSnapshot'] as Map?)
         ?.cast<String, String>();
     packFingerprints = ((j['packFingerprints'] as Map?) ?? {})
         .cast<String, String>();
+    consistencyManualEnabled = j['consistencyManualEnabled'] as bool? ?? true;
+    consistencyAfterImportEnabled =
+        j['consistencyAfterImportEnabled'] as bool? ?? true;
+    consistencyPeriodicEnabled =
+        j['consistencyPeriodicEnabled'] as bool? ?? false;
+    final rawHours = (j['consistencyPeriodicHours'] as num?)?.toInt() ?? 24;
+    consistencyPeriodicHours =
+        (rawHours == 12 || rawHours == 24 || rawHours == 168) ? rawHours : 24;
+    consistencyLastCheckMs =
+        (j['consistencyLastCheckMs'] as num?)?.toInt() ?? 0;
+    consistencyLastFingerprint =
+        j['consistencyLastFingerprint'] as String? ?? '';
+    packConsistencyIgnored = {};
+    final rawIgn = j['packConsistencyIgnored'];
+    if (rawIgn is Map) {
+      for (final e in rawIgn.entries) {
+        if (e.key is String && e.value is Map) {
+          final m = <String, String>{};
+          (e.value as Map).forEach((k, v) {
+            if (k is String && v is String) m[k] = v;
+          });
+          if (m.containsKey('key') &&
+              m.containsKey('kind') &&
+              m.containsKey('sig')) {
+            packConsistencyIgnored[e.key as String] = m;
+          }
+        }
+      }
+    }
     lastSeenBuild = j['lastSeenBuild'] as String? ?? lastSeenBuild;
     autoBackupDir = j['autoBackupDir'] as String? ?? autoBackupDir;
     checkUpdates = j['checkUpdates'] as bool? ?? true;
@@ -149,9 +190,20 @@ extension AppStateBackup on AppState {
     'packCorrections': packCorrections,
     'packLog': packLog,
     'packProfiles': packProfiles,
+    'plateProfiles': plateProfiles,
+    'lightProtectionStrength': lightProtectionStrength,
+    'lightContactShadow': lightContactShadow,
+    'lastSharedPackMs': lastSharedPackMs,
     'appLists': listsToJson(appLists),
     'packExportSnapshot': packExportSnapshot,
     'packFingerprints': packFingerprints,
+    'consistencyManualEnabled': consistencyManualEnabled,
+    'consistencyAfterImportEnabled': consistencyAfterImportEnabled,
+    'consistencyPeriodicEnabled': consistencyPeriodicEnabled,
+    'consistencyPeriodicHours': consistencyPeriodicHours,
+    'consistencyLastCheckMs': consistencyLastCheckMs,
+    'consistencyLastFingerprint': consistencyLastFingerprint,
+    'packConsistencyIgnored': packConsistencyIgnored,
     'seenGuides': seenGuides.toList(),
     'tourDone': tourDone,
     'developerMode': developerMode,

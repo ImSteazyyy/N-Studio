@@ -302,7 +302,6 @@ class _FeatureCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: WhatsNewScreen._card,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: WhatsNewScreen._border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -365,7 +364,6 @@ class _BeforeAfterVisual extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: const Color(0xFF0A0A0C),
                   borderRadius: BorderRadius.circular(AppRadius.md),
-                  border: Border.all(color: const Color(0xFF2D2D32)),
                 ),
                 child: const Icon(
                   Icons.android_rounded,
@@ -453,7 +451,6 @@ class _DarkLightVisual extends StatelessWidget {
             decoration: BoxDecoration(
               color: const Color(0xFF0E0E10),
               borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
             child: const Icon(
               Icons.bolt_rounded,

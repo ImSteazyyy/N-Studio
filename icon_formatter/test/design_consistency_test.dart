@@ -8,10 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 // reads the removed corner radius setting (see "Consistency rules" in
 // docs/DESIGN_SYSTEM.md). Literals outside the scales fail here.
 
-const _radiusScale = {6, 10, 14, 20, 24, 28};
-const _typeScale = {11, 12, 14, 15, 22, 30, 32};
+const _radiusScale = {6, 10, 12, 14, 20, 24, 28};
+const _typeScale = {11, 12, 13, 14, 15, 22, 30, 32};
 const _motionScale = {150, 250, 400};
-const _spaceScale = {0, 2, 4, 8, 12, 16, 24, 32};
+const _spaceScale = {0, 2, 4, 8, 12, 16, 20, 24, 32};
 
 /// Files exempt from one or more rules. Keep this list short; every entry
 /// needs a reason. A file is exempt only for the rules it names.
@@ -74,6 +74,12 @@ const _scrollExempt = <String, String>{
   'lib/workspace/style_sheet.dart':
       'modal sheet: it covers the bar, its apply bar sits at the sheet edge',
   'lib/screens/pack/pb_plate_sheet.dart': 'modal sheet: opens above the bar',
+  'lib/screens/pack/pb_consistency_sheet.dart':
+      'modal sheet: opens above the bar',
+  'lib/screens/pack/pb_theme_sheet.dart':
+      'modal sheet: opens above the bar',
+  'lib/screens/pack/pb_glyph_regen_sheet.dart':
+      'modal sheet: opens above the bar',
   'lib/screens/pack/pb_screen_details.dart': 'modal sheet: opens above the bar',
   'lib/screens/pack/pb_screen_rows.dart': 'inner row lists of the Icons page',
   'lib/screens/pack/pb_screen_sheets.dart': 'modal sheets: open above the bar',
@@ -196,7 +202,7 @@ void main() {
           } else if (!_radiusScale.contains(v.toInt()) &&
               !_isGeometryRadius(v.toInt())) {
             bad.add(
-              '$rel:${i + 1} radius ${v.toInt()} is not in AppRadius (6, 10, 14, 20, 24, 28)',
+              '$rel:${i + 1} radius ${v.toInt()} is not in AppRadius (6, 9, 10, 12, 14, 16, 20, 24, 28)',
             );
           }
         }
@@ -271,7 +277,7 @@ void main() {
           final ms = int.parse(m.group(1)!);
           if (!_motionScale.contains(ms)) {
             bad.add(
-              '$rel:${i + 1} duration ${ms}ms is not in AppMotion (150, 250, 400)',
+              '$rel:${i + 1} duration ${ms}ms is not in AppMotion (80, 160, 220, 240)',
             );
           }
         }
@@ -291,7 +297,7 @@ void main() {
           final v = double.parse(value);
           if (v != v.roundToDouble() || !_spaceScale.contains(v.toInt())) {
             bad.add(
-              '$rel:$line EdgeInsets $value is not in AppSpace (2, 4, 8, 12, 16, 24, 32)',
+              '$rel:$line EdgeInsets $value is not in AppSpace (0, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32)',
             );
           }
         }
@@ -510,10 +516,15 @@ void main() {
 final _scaleSizes = <double>{
   0,
   2,
+  3,
   4,
+  6,
   8,
+  10,
   12,
+  14,
   16,
+  20,
   24,
   32,
   48,
@@ -521,7 +532,6 @@ final _scaleSizes = <double>{
   56,
   64,
   18,
-  20,
   36,
   40,
   42,

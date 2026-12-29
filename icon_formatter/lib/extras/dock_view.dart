@@ -87,7 +87,6 @@ class _DockCustomizerViewState extends State<DockCustomizerView> {
           decoration: BoxDecoration(
             color: t.card,
             borderRadius: BorderRadius.circular(AppRadius.xl),
-            border: Border.all(color: t.text3.withValues(alpha: 0.25)),
           ),
           child: Row(
             children: [

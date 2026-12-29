@@ -24,7 +24,6 @@ import '../widgets/ai_mask.dart';
 import '../widgets/common.dart';
 import '../widgets/feature_guide_sheet.dart';
 import '../widgets/n_components.dart';
-import '../widgets/liquid_glass.dart';
 import '../widgets/menu_sheet.dart';
 import '../widgets/nip_dialogs.dart';
 import '../widgets/legal_dialog.dart';
@@ -46,20 +45,29 @@ enum SettingsCat { appearance, processing, bases, pack, export, system }
 extension on SettingsCat {
   String get label => switch (this) {
     SettingsCat.appearance => S.appearance,
-    SettingsCat.processing => S.processing,
+    SettingsCat.processing => S.settingsScontornoAi,
     SettingsCat.bases => S.baseIcons,
-    SettingsCat.pack => S.packCleanup,
+    SettingsCat.pack => S.settingsPackCoerenza,
     SettingsCat.export => S.export,
     SettingsCat.system => S.system,
   };
 
   IconData get icon => switch (this) {
     SettingsCat.appearance => Icons.palette_outlined,
-    SettingsCat.processing => Icons.tune_rounded,
-    SettingsCat.bases => Icons.crop_square_rounded,
-    SettingsCat.pack => Icons.cleaning_services_outlined,
-    SettingsCat.export => Icons.ios_share_rounded,
+    SettingsCat.processing => Icons.auto_fix_high_outlined,
+    SettingsCat.bases => Icons.crop_square_outlined,
+    SettingsCat.pack => Icons.auto_awesome_mosaic_outlined,
+    SettingsCat.export => Icons.ios_share_outlined,
     SettingsCat.system => Icons.memory_outlined,
+  };
+
+  String get subtitle => switch (this) {
+    SettingsCat.appearance => '${S.comodoTema} · ${S.lingua} · 3/5 tab',
+    SettingsCat.processing => '${S.ux1a2Ritaglio} · ${S.aiEnhancerNaturale}',
+    SettingsCat.bases => 'Squircle · Circle · Calendar',
+    SettingsCat.pack => S.ux1a2AvanzateSub,
+    SettingsCat.export => '${S.packNome} · PNG · .nip',
+    SettingsCat.system => 'Shizuku · ${S.bkTitolo} · ${S.cache}',
   };
 }
 
@@ -127,15 +135,17 @@ class _SettingsHome extends StatelessWidget {
         listenable: AppState.I,
         builder: (context, _) {
           final groups = <(String, List<SettingsCat>)>[
-            (S.interfaccia, [SettingsCat.appearance, SettingsCat.system]),
             (
-              S.icone,
+              S.settingsGruppoIconePack,
               [
                 SettingsCat.processing,
                 SettingsCat.bases,
-                SettingsCat.pack,
                 SettingsCat.export,
               ],
+            ),
+            (
+              S.settingsGruppoAppSistema,
+              [SettingsCat.appearance, SettingsCat.system],
             ),
           ];
           final st = AppState.I;
@@ -146,53 +156,55 @@ class _SettingsHome extends StatelessWidget {
             nowMs: DateTime.now().millisecondsSinceEpoch,
           );
           return ListView(
-            padding: dockPadding(context),
+            padding: EdgeInsets.fromLTRB(
+              pageGutter(context),
+              AppSpace.xs,
+              pageGutter(context),
+              MediaQuery.paddingOf(context).bottom +
+                  NavMetrics.current.stackH +
+                  AppSpace.xxl +
+                  24,
+            ),
             children: [
               LargeHeader(S.impostazioni),
               const SettingsUpdateCard(),
               if (!PremiumService.I.isGithubBuild) const _PremiumCard(),
-              const SizedBox(height: AppSpace.lg),
+              const SizedBox(height: AppSpace.sm),
               if (backupDue) ...[
                 const _BackupCard(),
-                const SizedBox(height: AppSpace.lg),
+                const SizedBox(height: AppSpace.sm),
               ],
               for (final (title, cats) in groups) ...[
                 if (title.isNotEmpty) _CenteredSectionTitle(title),
                 _CatGroup(cats: cats, onOpen: onOpen),
-                const SizedBox(height: AppSpace.lg),
+                const SizedBox(height: AppSpace.md),
               ],
-              _CenteredSectionTitle('AI Icon Enhancer'),
-              const _AiEnhancerSettingsCard(),
-              const SizedBox(height: AppSpace.lg),
-              Glass(
-                key: const ValueKey('settings-feature-guide'),
-                radius: AppRadius.card,
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  leading: const Icon(Icons.help_outline_rounded),
-                  title: const Text('Come funziona N-Studio'),
-                  subtitle: const Text(
-                    'Guida interattiva a tutte le funzioni nuove e storiche',
+              _CenteredSectionTitle(S.versione),
+              NGroupedCard(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                dividerIndent: 48,
+                children: [
+                  NSettingsRow(
+                    key: const ValueKey('settings-about-entry'),
+                    icon: Icons.info_outline_rounded,
+                    title: S.settingsLicenze,
+                    subtitle: '${S.settingsComeFunziona} · ${S.extra2NovitaTitolo} · Privacy',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const _AboutPage(),
+                      ),
+                    ),
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => showFeatureGuideSheet(context),
-                ),
+                ],
               ),
-              const SizedBox(height: AppSpace.lg),
-              _CenteredSectionTitle(S.info),
-              const _ProfileCard(),
-              const SizedBox(height: AppSpace.lg),
+              const SizedBox(height: AppSpace.md),
+              const _VersionFooterCard(),
               if (st.developerMode) ...[
+                const SizedBox(height: AppSpace.lg),
                 _CenteredSectionTitle(S.devSection),
                 const SettingsDeveloperGroup(version: appVersion),
-                const SizedBox(height: AppSpace.lg),
               ],
-              const SettingsTourTile(),
-              if (PremiumService.I.isGithubBuild) ...[
-                const SizedBox(height: AppSpace.lg),
-                const _SupportCard(),
-              ],
-              const SizedBox(height: AppSpace.xl),
+              const SizedBox(height: AppSpace.lg),
             ],
           );
         },
@@ -208,7 +220,7 @@ class _CenteredSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpace.sm, top: AppSpace.xs),
+    padding: const EdgeInsets.only(bottom: AppSpace.xs, top: AppSpace.xxs),
     child: Center(
       child: Text(
         text,
@@ -240,18 +252,6 @@ class _PremiumCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: t.card,
             borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(
-              color: t.accentRed.withValues(alpha: pro ? 0.35 : 0.65),
-              width: 1.5,
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                t.accentRed.withValues(alpha: 0.12),
-                t.card,
-              ],
-            ),
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -331,10 +331,14 @@ class _BackupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = AppState.I;
-    return Glass(
+    final t = context.tokens;
+    return Container(
       key: const ValueKey('settings-backup-reminder'),
-      radius: AppRadius.card,
       padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -379,6 +383,154 @@ class _BackupCard extends StatelessWidget {
   }
 }
 
+/// Compact two-line version footer matching the approved Settings layout.
+/// Seven taps on the version unlock developer options.
+class _VersionFooterCard extends StatelessWidget {
+  const _VersionFooterCard();
+
+  void _tapVersion(BuildContext context) {
+    final st = AppState.I;
+    if (st.tapVersionForDeveloper()) {
+      showMsg(context, S.devUnlocked);
+    } else if (!st.developerMode) {
+      showMsg(context, S.devTapsLeft(st.devTapsLeft));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final name = PremiumService.I.isBetaBuild
+        ? 'N-Studio Beta'
+        : S.iconFormatter;
+    final versionLine = S.versioneBreve(appVersion);
+    return GestureDetector(
+      key: const ValueKey('settings-version'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _tapVersion(context),
+      child: Container(
+        key: const ValueKey('settings-profile'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.lg,
+          vertical: AppSpace.md,
+        ),
+        decoration: BoxDecoration(
+          color: t.card,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$name · $versionLine',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppType.body,
+                fontWeight: FontWeight.w600,
+                color: t.text,
+              ),
+            ),
+            const SizedBox(height: AppSpace.xxs),
+            Text(
+              PremiumService.I.isGithubBuild
+                  ? S.ux3bLicense
+                  : 'Open-source · AGPL-3.0',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: AppType.caption,
+                color: t.text3,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dedicated About, Legal & Support subpage (centered title, zero borders).
+class _AboutPage extends StatelessWidget {
+  const _AboutPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Scaffold(
+      backgroundColor: t.page,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                pageGutter(context),
+                AppSpace.md,
+                pageGutter(context),
+                0,
+              ),
+              child: LargeHeader(
+                S.versione,
+                onBack: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+            Expanded(
+              child: SettingsList(
+                children: [
+                  const _ProfileCard(),
+                  const SizedBox(height: AppSpace.md),
+                  const SettingsTourTile(),
+                  const SizedBox(height: AppSpace.md),
+                  NGroupedCard(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+                    children: [
+                      InkWell(
+                        key: const ValueKey('settings-feature-guide'),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        onTap: () => showFeatureGuideSheet(context),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: kRowMinHeight),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.help_outline_outlined,
+                                  size: 22,
+                                  color: t.text2,
+                                ),
+                                const SizedBox(width: AppSpace.md),
+                                Expanded(
+                                  child: Text(
+                                    S.settingsComeFunziona,
+                                    style: UiText.rowTitle(context),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: t.text3,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (PremiumService.I.isGithubBuild) ...[
+                    const SizedBox(height: AppSpace.md),
+                    const _SupportCard(),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// App "profile": identity, version, active base and accent.
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard();
@@ -413,29 +565,27 @@ class _ProfileCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, size: 22, color: t.accentRed),
+              NSettingsIconBox(icon),
               const SizedBox(width: AppSpace.md),
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(
-                    fontSize: AppType.body,
-                    fontWeight: FontWeight.w600,
-                    color: t.text,
-                  ),
+                  style: UiText.rowTitle(context),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: t.text3),
+              Icon(Icons.chevron_right_outlined, size: 18, color: t.text3),
             ],
           ),
         ),
       ),
     );
 
-    return Glass(
-      key: const ValueKey('settings-profile'),
-      radius: AppRadius.card,
-      padding: EdgeInsets.zero,
+    return Container(
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -446,7 +596,9 @@ class _ProfileCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.md),
                   child: Image.asset(
-                    'assets/branding/app_icon.png',
+                    PremiumService.I.isBetaBuild
+                        ? 'assets/branding/app_icon_beta.png'
+                        : 'assets/branding/app_icon.png',
                     width: 64,
                     height: 64,
                     filterQuality: FilterQuality.medium,
@@ -454,7 +606,9 @@ class _ProfileCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpace.md),
                 Text(
-                  S.iconFormatter,
+                  PremiumService.I.isBetaBuild
+                      ? 'N-Studio Beta'
+                      : S.iconFormatter,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.title,
@@ -464,11 +618,12 @@ class _ProfileCard extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpace.xxs),
                 GestureDetector(
-                  key: const ValueKey('settings-version'),
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _tapVersion(context),
                   child: Text(
-                    S.versioneBreve(appVersion),
+                    PremiumService.I.isBetaBuild
+                        ? '${S.versioneBreve(appVersion)} · Beta'
+                        : S.versioneBreve(appVersion),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: AppType.body,
@@ -482,7 +637,7 @@ class _ProfileCard extends StatelessWidget {
                 Text(
                   PremiumService.I.isGithubBuild
                       ? S.ux3bDisclaimer
-                      : 'N-Studio è un progetto indipendente per la personalizzazione di Android. Non è affiliato, approvato o sponsorizzato da Nothing Technology Limited.',
+                      : S.settingsDisclaimerIndipendente,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: AppType.label,
@@ -520,7 +675,7 @@ class _ProfileCard extends StatelessWidget {
           actionRow(
             key: const ValueKey('settings-privacy-policy'),
             icon: Icons.privacy_tip_outlined,
-            title: 'Privacy Policy',
+            title: S.settingsPrivacyPolicy,
             onTap: () => showLegalDocument(context, isTerms: false),
           ),
           Divider(
@@ -532,9 +687,7 @@ class _ProfileCard extends StatelessWidget {
           actionRow(
             key: const ValueKey('settings-terms'),
             icon: Icons.description_outlined,
-            title: Localizations.localeOf(context).languageCode == 'it'
-                ? 'Termini di servizio'
-                : 'Terms of Service',
+            title: S.settingsTermini,
             onTap: () => showLegalDocument(context, isTerms: true),
           ),
           Divider(
@@ -562,9 +715,7 @@ class _ProfileCard extends StatelessWidget {
           actionRow(
             key: const ValueKey('settings-closed-beta'),
             icon: Icons.bug_report_outlined,
-            title: Localizations.localeOf(context).languageCode == 'it'
-                ? 'Closed Beta · Invia feedback'
-                : 'Closed Beta · Send feedback',
+            title: S.settingsClosedBeta,
             onTap: () => launchUrl(
               Uri.parse('$kRepoUrl/issues'),
               mode: LaunchMode.externalApplication,
@@ -579,23 +730,13 @@ class _ProfileCard extends StatelessWidget {
           actionRow(
             key: const ValueKey('settings-copy-diag'),
             icon: Icons.copy_all_outlined,
-            title: Localizations.localeOf(context).languageCode == 'it'
-                ? 'Copia report diagnostico'
-                : 'Copy diagnostic report',
+            title: S.settingsCopiaDiag,
             onTap: () async {
               final report =
                   'N-Studio $appVersion · core ${coreVersion()} · ${Platform.operatingSystem}';
               await Clipboard.setData(ClipboardData(text: report));
               if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    Localizations.localeOf(context).languageCode == 'it'
-                        ? 'Report diagnostico copiato'
-                        : 'Diagnostic report copied',
-                  ),
-                ),
-              );
+              showMsg(context, S.settingsDiagCopiato);
             },
           ),
           Divider(
@@ -607,12 +748,12 @@ class _ProfileCard extends StatelessWidget {
           actionRow(
             key: const ValueKey('settings-licenses'),
             icon: Icons.article_outlined,
-            title: Localizations.localeOf(context).languageCode == 'it'
-                ? 'Licenze open source'
-                : 'Open-source licenses',
+            title: S.settingsLicenze,
             onTap: () => showLicensePage(
               context: context,
-              applicationName: 'N-Studio',
+              applicationName: PremiumService.I.isBetaBuild
+                  ? 'N-Studio Beta'
+                  : 'N-Studio',
               applicationVersion: appVersion,
             ),
           ),
@@ -634,10 +775,14 @@ class _SupportCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
+    final t = context.tokens;
+    return Container(
       key: const ValueKey('settings-support'),
-      radius: AppRadius.card,
-      padding: EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: kRowMinHeight),
         child: InkWell(
@@ -706,20 +851,17 @@ class _AiEnhancerSettingsCard extends StatelessWidget {
         : sharpen <= 0.45
             ? 1
             : 2;
-    return Glass(
+    return Column(
       key: const ValueKey('settings-ai-enhancer'),
-      radius: AppRadius.card,
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
           Row(
             children: [
               Icon(Icons.auto_awesome_outlined, size: 20, color: t.text),
               const SizedBox(width: AppSpace.sm),
               Expanded(
                 child: Text(
-                  'Nitidezza AI Automatica',
+                  S.aiEnhancerTitolo,
                   style: TextStyle(
                     fontSize: AppType.bodyLarge,
                     fontWeight: FontWeight.w600,
@@ -729,23 +871,17 @@ class _AiEnhancerSettingsCard extends StatelessWidget {
               ),
               IconButton(
                 icon: Icon(Icons.info_outline_rounded, size: 18, color: t.text2),
-                tooltip: 'Info AI Icon Enhancer',
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'AI Icon Enhancer migliora i bordi di icone vecchie o sgranate senza deformare il logo.',
-                    ),
-                  ),
-                ),
+                tooltip: S.aiEnhancerSezione,
+                onPressed: () => showMsg(context, S.aiEnhancerInfo),
               ),
             ],
           ),
           const SizedBox(height: AppSpace.sm),
           NSegmented<int>(
-            segments: const [
-              NSegment(0, 'Spento'),
-              NSegment(1, 'Naturale'),
-              NSegment(2, 'Nitido'),
+            segments: [
+              NSegment(0, S.aiEnhancerSpento),
+              NSegment(1, S.aiEnhancerNaturale),
+              NSegment(2, S.aiEnhancerNitido),
             ],
             selected: level,
             onChanged: (v) {
@@ -753,53 +889,122 @@ class _AiEnhancerSettingsCard extends StatelessWidget {
               st.update(() => st.look.sharpen = val);
             },
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpace.sm),
           Text(
             switch (level) {
-              0 => 'Spento: mantiene l\'immagine originale senza ritocchi.',
-              1 => 'Naturale (Consigliato): rende i bordi più nitidi ed elimina la sfocatura senza alterare il logo.',
-              _ => 'Nitido: rinforza i tratti sottili e massimizza la definizione dei contorni.',
+              0 => S.aiEnhancerSpentoSub,
+              1 => S.aiEnhancerNaturaleSub,
+              _ => S.aiEnhancerNitidoSub,
             },
-            style: TextStyle(fontSize: 12, color: t.text2),
+            style: TextStyle(fontSize: AppType.label, color: t.text2),
           ),
           const SizedBox(height: AppSpace.md),
           const AiEnhancerComparePreview(compact: true),
           const SizedBox(height: AppSpace.sm),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Migliora icone a bassa risoluzione'),
-            subtitle: const Text(
-              'Aumenta automaticamente la nitidezza delle app vecchie o delle scorciatoie web sgranate.',
-            ),
+          NToggleTile(
+            title: S.aiEnhancerBassaRis,
+            subtitle: S.aiEnhancerBassaRisSub,
+            wrap: true,
             value: sharpen > 0.01,
             onChanged: (v) => st.update(() => st.look.sharpen = v ? 0.30 : 0.0),
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Rinforza tratti sottili'),
-            subtitle: const Text(
-              'Evita che le linee sottili dei loghi spariscano o sembrino spezzate sugli schermi ad alta densità.',
-            ),
+          NToggleTile(
+            title: S.aiEnhancerTrattiSottili,
+            subtitle: S.aiEnhancerTrattiSottiliSub,
+            wrap: true,
             value: sharpen >= 0.45,
             onChanged: (v) => st.update(() => st.look.sharpen = v ? 0.65 : 0.30),
           ),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Preserva proporzioni degli icon pack'),
-            subtitle: const Text(
-              'Quando importi un pack esterno, cambia solo lo sfondo mantenendo identiche dimensioni e posizione del simbolo.',
-            ),
+          NToggleTile(
+            title: S.aiEnhancerPreservaProp,
+            subtitle: S.aiEnhancerPreservaPropSub,
+            wrap: true,
             value: st.lucent.keepComposition,
             onChanged: (v) => st.update(() => st.lucent.keepComposition = v),
           ),
+          const SizedBox(height: AppSpace.xs),
+          Divider(
+            height: 1,
+            color: t.text3.withValues(alpha: 0.14),
+          ),
+          InkWell(
+            key: const ValueKey('settings-ai-small'),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () async {
+              final ctrl = PackBuilderController.I;
+              if (ctrl.busy) return;
+              final n = await ctrl.enhanceLowResOriginals();
+              if (context.mounted) {
+                showMsg(
+                  context,
+                  n == 0
+                      ? S.settingsAiLowResNone
+                      : S.settingsAiLowResDone(n),
+                );
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: kRowMinHeight),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 0,
+                  vertical: AppSpace.sm,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: t.control,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Icon(
+                        Icons.auto_fix_high_outlined,
+                        size: 20,
+                        color: t.text,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            S.settingsAiSmallTitle,
+                            softWrap: true,
+                            style: TextStyle(
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.w600,
+                              color: t.text,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            S.settingsAiSmallSub,
+                            softWrap: true,
+                            style: TextStyle(
+                              fontSize: AppType.label,
+                              color: t.text2,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: t.text3),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
-      ),
     );
   }
 }
 
-/// One group of categories: a single card, one row per category (icon,
-/// name, chevron), thin lines between the rows.
+/// One group of categories: clean borderless stacked rows (no empty tall 2-col cards).
 class _CatGroup extends StatelessWidget {
   const _CatGroup({required this.cats, required this.onOpen});
 
@@ -808,92 +1013,19 @@ class _CatGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rows = <Widget>[];
-    for (var i = 0; i < cats.length; i += 2) {
-      final left = _CatTile(cat: cats[i], onTap: () => onOpen(cats[i]));
-      final right = i + 1 < cats.length
-          ? _CatTile(cat: cats[i + 1], onTap: () => onOpen(cats[i + 1]))
-          : const SizedBox.shrink();
-      if (i > 0) rows.add(const SizedBox(height: AppSpace.md));
-      rows.add(
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: left),
-              const SizedBox(width: AppSpace.md),
-              Expanded(child: right),
-            ],
+    return NGroupedCard(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+      dividerIndent: 48,
+      children: [
+        for (final cat in cats)
+          NSettingsRow(
+            key: ValueKey('cat-${cat.name}'),
+            icon: cat.icon,
+            title: cat.label,
+            subtitle: cat.subtitle,
+            onTap: () => onOpen(cat),
           ),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: rows,
-    );
-  }
-}
-
-class _CatTile extends StatelessWidget {
-  const _CatTile({required this.cat, required this.onTap});
-
-  final SettingsCat cat;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final isAccent = cat == SettingsCat.appearance;
-    return Container(
-      decoration: BoxDecoration(
-        color: t.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(color: t.fg.withValues(alpha: 0.08)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          key: ValueKey('cat-${cat.name}'),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpace.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Icon(
-                      cat.icon,
-                      size: 24,
-                      color: isAccent ? t.accentRed : t.text,
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: t.text3,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.lg),
-                Text(
-                  cat.label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.bodyLarge,
-                    fontWeight: FontWeight.w600,
-                    color: t.text,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 }
@@ -912,10 +1044,10 @@ class _CatPage extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              kPageGutter,
+            padding: EdgeInsets.fromLTRB(
+              pageGutter(context),
               AppSpace.md,
-              kPageGutter,
+              pageGutter(context),
               0,
             ),
             child: LargeHeader(
@@ -943,7 +1075,15 @@ class _Page extends StatelessWidget {
       // AppState directly in build, so a const instance would never redraw.
       builder: (context, _) => switch (cat) {
         SettingsCat.appearance => _AppearancePage(),
-        SettingsCat.processing => _ProcessingPage(),
+        SettingsCat.processing => _ProcessingPage(
+          onOpenPack: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(
+                body: SafeArea(child: _PackPage()),
+              ),
+            ),
+          ),
+        ),
         SettingsCat.bases => SingleChildScrollView(
           padding: dockPadding(context),
           child: BasesScreen(embedded: true),
@@ -1029,40 +1169,84 @@ class _AppearancePage extends StatelessWidget {
             }),
           ),
         ),
-        SectionTitle(S.lingua),
-        ChoiceRows<String>(
-          options: [
-            ('', S.linguaSistema),
-            for (final e in appLanguages.entries) (e.key, e.value),
+        SectionTitle(S.navLayoutTitolo),
+        NSegmented<bool>(
+          key: const ValueKey('settings-nav-layout'),
+          segments: [
+            NSegment(false, S.navLayout3),
+            NSegment(true, S.navLayout5),
           ],
-          value: a.language,
-          onChanged: (v) => st.update(() => a.language = v),
+          selected: a.navLayout5Tabs,
+          onChanged: (v) => st.update(() => a.navLayout5Tabs = v),
         ),
         SectionTitle(S.interfaccia),
-        // one control: the bar size, with a preview pill at that size
-        SliderRow(
-          key: const ValueKey('settings-nav-size'),
-          icon: Icons.height_rounded,
-          label: S.navDimensione,
-          subtitle: S.navDimensioneSub,
-          defaultValue: kNavScaleDefault,
-          value: a.navScale,
-          min: kNavScaleMin,
-          max: kNavScaleMax,
-          divisions: 9,
-          format: (v) => '${(v * 100).round()}%',
-          onChanged: (v) {
-            // a click for each whole step of 5%, not for each pixel of the drag
-            if ((v * 100).round() != (a.navScale * 100).round()) {
-              Haptics.selection();
-            }
-            st.update(() => a.navScale = v);
-          },
-        ),
-        const _NavSizePreview(),
-        const SizedBox(height: AppSpace.md),
         NGroupedCard(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          dividerIndent: 48,
+          children: [
+            NSettingsRow(
+              key: const ValueKey('settings-language'),
+              icon: Icons.language_rounded,
+              title: S.lingua,
+              subtitle: a.language.isEmpty
+                  ? S.linguaSistema
+                  : (appLanguages[a.language] ?? a.language),
+              onTap: () async {
+                final picked = await showMenuSheet<String>(
+                  context,
+                  title: S.lingua,
+                  rows: (ctx) => [
+                    MenuRow(
+                      icon: Icons.language_rounded,
+                      title: S.linguaSistema,
+                      selected: a.language.isEmpty,
+                      onTap: () => Navigator.pop(ctx, ''),
+                    ),
+                    for (final e in appLanguages.entries)
+                      MenuRow(
+                        icon: Icons.language_rounded,
+                        title: e.value,
+                        selected: a.language == e.key,
+                        onTap: () => Navigator.pop(ctx, e.key),
+                      ),
+                  ],
+                );
+                if (picked != null) st.update(() => a.language = picked);
+              },
+            ),
+          ],
+        ),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          dividerIndent: 0,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+              child: SliderRow(
+                key: const ValueKey('settings-nav-size'),
+                icon: Icons.height_rounded,
+                label: S.navDimensione,
+                subtitle: S.navDimensioneSub,
+                defaultValue: kNavScaleDefault,
+                value: a.navScale,
+                min: kNavScaleMin,
+                max: kNavScaleMax,
+                divisions: 9,
+                format: (v) => '${(v * 100).round()}%',
+                onChanged: (v) {
+                  if ((v * 100).round() != (a.navScale * 100).round()) {
+                    Haptics.selection();
+                  }
+                  st.update(() => a.navScale = v);
+                },
+              ),
+            ),
+            const _NavSizePreview(),
+          ],
+        ),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          dividerIndent: 48,
           children: [
             // off while power saving is on: its value is put back when it goes off
             SettingSwitch(
@@ -1118,7 +1302,9 @@ class _AppearancePage extends StatelessWidget {
 /// controls live only in the Icon style sheet, linked from here) and the
 /// engine details, collapsed by default.
 class _ProcessingPage extends StatelessWidget {
-  const _ProcessingPage();
+  const _ProcessingPage({this.onOpenPack});
+
+  final VoidCallback? onOpenPack;
 
   @override
   Widget build(BuildContext context) {
@@ -1140,6 +1326,9 @@ class _ProcessingPage extends StatelessWidget {
           const SizedBox(height: AppSpace.sm),
           const LocalAiBox(compact: true),
         ],
+        const SizedBox(height: AppSpace.lg),
+        SectionTitle(S.aiEnhancerSezione),
+        const _AiEnhancerSettingsCard(),
         const SizedBox(height: AppSpace.md),
         _LinkRow(
           key: const ValueKey('processing-fine-tune'),
@@ -1190,6 +1379,15 @@ class _ProcessingPage extends StatelessWidget {
               const SizedBox(height: AppSpace.sm),
             ],
           ),
+        if (onOpenPack != null) ...[
+          const SizedBox(height: AppSpace.md),
+          _LinkRow(
+            icon: Icons.auto_awesome_mosaic_outlined,
+            title: S.pack,
+            subtitle: S.ux1a2AvanzateSub,
+            onTap: onOpenPack!,
+          ),
+        ],
       ],
     );
   }
@@ -1211,44 +1409,11 @@ class _LinkRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(minHeight: kRowMinHeight),
-    child: InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: kRowMinHeight),
-        child: Row(
-          children: [
-            Icon(icon, size: 24, color: context.tokens.text),
-            const SizedBox(width: AppSpace.lg),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: AppType.bodyLarge,
-                      color: context.tokens.text,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpace.xxs),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: AppType.label,
-                      color: context.tokens.text2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: context.tokens.text3),
-          ],
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => NSettingsRow(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
+    onTap: onTap,
   );
 }
 
@@ -1293,7 +1458,8 @@ class _CollapsibleState extends State<_Collapsible> {
                       Text(
                         widget.title,
                         style: TextStyle(
-                          fontSize: AppType.bodyLarge,
+                          fontSize: AppType.body,
+                          fontWeight: FontWeight.w500,
                           color: context.tokens.text,
                         ),
                       ),
@@ -1301,7 +1467,7 @@ class _CollapsibleState extends State<_Collapsible> {
                       Text(
                         widget.subtitle,
                         style: TextStyle(
-                          fontSize: AppType.label,
+                          fontSize: AppType.caption,
                           color: context.tokens.text2,
                         ),
                       ),
@@ -1441,6 +1607,97 @@ class _PackPage extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpace.lg),
+        SectionTitle(S.consSezione),
+        NToggleTile(
+          key: const ValueKey('settings-consistency-manual'),
+          title: S.consManuale,
+          subtitle: S.consManualeSub,
+          value: st.consistencyManualEnabled,
+          onChanged: (v) => st.update(() => st.consistencyManualEnabled = v),
+        ),
+        NToggleTile(
+          key: const ValueKey('settings-consistency-post-import'),
+          title: S.consDopoImport,
+          subtitle: S.consDopoImportSub,
+          value: st.consistencyAfterImportEnabled,
+          onChanged: (v) =>
+              st.update(() => st.consistencyAfterImportEnabled = v),
+        ),
+        NToggleTile(
+          key: const ValueKey('settings-consistency-periodic'),
+          title: S.consPeriodico,
+          subtitle: S.consPeriodicoSub,
+          value: st.consistencyPeriodicEnabled,
+          onChanged: (v) =>
+              st.update(() => st.consistencyPeriodicEnabled = v),
+        ),
+        if (st.consistencyPeriodicEnabled) ...[
+          const SizedBox(height: AppSpace.sm),
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpace.xs),
+            child: Text(
+              S.consCadenza,
+              style: TextStyle(
+                fontSize: AppType.label,
+                color: context.tokens.text2,
+              ),
+            ),
+          ),
+          NSegmented<int>(
+            key: const ValueKey('settings-consistency-interval'),
+            segments: [
+              NSegment(12, S.consOre12),
+              NSegment(24, S.consOre24),
+              NSegment(168, S.consGiorni7),
+            ],
+            selected: st.consistencyPeriodicHours,
+            onChanged: (v) => st.update(() => st.consistencyPeriodicHours = v),
+          ),
+        ],
+        const SizedBox(height: AppSpace.lg),
+        Container(
+          key: const ValueKey('settings-theme-bg-note'),
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: context.tokens.card,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.contrast_rounded,
+                size: 18,
+                color: context.tokens.text2,
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.temaIconeBgNotaTitolo,
+                      style: TextStyle(
+                        fontSize: AppType.label,
+                        fontWeight: FontWeight.w600,
+                        color: context.tokens.text,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.xxs),
+                    Text(
+                      S.temaIconeBgNotaSub,
+                      style: TextStyle(
+                        fontSize: AppType.caption,
+                        color: context.tokens.text2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.lg),
         MenuRow(
           key: const ValueKey('settings-reset-pack'),
           icon: Icons.delete_sweep_outlined,
@@ -1475,74 +1732,112 @@ class _ExportPage extends StatelessWidget {
     return SettingsList(
       children: [
         SectionTitle(S.packPersonalizzato),
-        ListTile(
-          minTileHeight: kRowMinHeight,
-          key: const ValueKey('pack-name'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.badge_outlined),
-          title: Text(S.packNome),
-          subtitle: Text(
-            ex.packName.trim().isEmpty ? 'N-Studio Pack' : ex.packName.trim(),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: 6,
           ),
-          onTap: () async {
-            if (!context.mounted) return;
-            final n = await askText(context, S.packNome, initial: ex.packName);
-            if (n != null) st.update(() => ex.packName = n.trim());
-          },
+          dividerIndent: 0,
+          children: [
+            NSettingsRow(
+              icon: Icons.badge_outlined,
+              key: const ValueKey('pack-name'),
+              title: S.packNome,
+              subtitle: ex.packName.trim().isEmpty
+                  ? 'N-Studio Pack'
+                  : ex.packName.trim(),
+              onTap: () async {
+                if (!context.mounted) return;
+                final n = await askText(
+                  context,
+                  S.packNome,
+                  initial: ex.packName,
+                );
+                if (n != null) st.update(() => ex.packName = n.trim());
+              },
+            ),
+          ],
         ),
         SectionTitle(S.formato),
-        Text(
-          S.pngRgbaTrasparenzaReale8,
-          style: TextStyle(
-            fontSize: AppType.label,
-            color: context.tokens.text2,
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: 6,
           ),
-        ),
-        const SizedBox(height: AppSpace.lg),
-        SectionTitle(S.nomiFile),
-        NSegmented<ExportNaming>(
-          segments: [
-            NSegment(ExportNaming.original, S.nomeOriginale),
-            NSegment(ExportNaming.withSize, S.nomeDimensione),
-            NSegment(ExportNaming.prefixed, S.prefissoNome),
+          dividerIndent: 0,
+          children: [
+            NSettingsRow(
+              icon: Icons.image_outlined,
+              title: 'PNG',
+              subtitle: S.pngRgbaTrasparenzaReale8,
+            ),
           ],
-          selected: ex.naming,
-          onChanged: (v) => st.update(() => ex.naming = v),
         ),
-        if (ex.naming == ExportNaming.prefixed)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.sm),
-            child: TextFormField(
-              initialValue: ex.prefix,
-              decoration: InputDecoration(labelText: S.prefisso),
-              onChanged: (v) => st.update(() => ex.prefix = v),
-            ),
+        SectionTitle(S.nomiFile),
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: 6,
           ),
-        Padding(
-          padding: const EdgeInsets.only(top: AppSpace.sm),
-          child: Text(
-            S.esempio(ex.fileName('calendar', st.translucentSize)),
-            style: TextStyle(
-              fontSize: AppType.label,
-              color: context.tokens.text3,
+          dividerIndent: 0,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NSegmented<ExportNaming>(
+                    segments: [
+                      NSegment(ExportNaming.original, S.nomeOriginale),
+                      NSegment(ExportNaming.withSize, S.nomeDimensione),
+                      NSegment(ExportNaming.prefixed, S.prefissoNome),
+                    ],
+                    selected: ex.naming,
+                    onChanged: (v) => st.update(() => ex.naming = v),
+                  ),
+                  if (ex.naming == ExportNaming.prefixed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpace.sm),
+                      child: TextFormField(
+                        initialValue: ex.prefix,
+                        decoration: InputDecoration(labelText: S.prefisso),
+                        onChanged: (v) => st.update(() => ex.prefix = v),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.xs,
+                      AppSpace.sm,
+                      AppSpace.xs,
+                      0,
+                    ),
+                    child: Text(
+                      S.esempio(ex.fileName('calendar', st.translucentSize)),
+                      style: TextStyle(
+                        fontSize: AppType.caption,
+                        color: context.tokens.text2,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-        const SizedBox(height: AppSpace.lg),
         SectionTitle(S.destinazione),
-        Text(
-          ex.destination ?? S.sceltaOgniEsportazione,
-          style: TextStyle(
-            fontSize: AppType.label,
-            color: context.tokens.text2,
+        NGroupedCard(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: 6,
           ),
-        ),
-        Text(
-          S.androidDestinationHint,
-          style: TextStyle(
-            fontSize: AppType.caption,
-            color: context.tokens.text3,
-          ),
+          dividerIndent: 0,
+          children: [
+            NSettingsRow(
+              icon: Icons.folder_outlined,
+              title: ex.destination ?? S.sceltaOgniEsportazione,
+              subtitle: S.androidDestinationHint,
+            ),
+          ],
         ),
       ],
     );
@@ -1616,19 +1911,19 @@ class _SystemPageState extends State<_SystemPage> {
 
   Widget _shizukuCard() => NGroupedCard(
     padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+    dividerIndent: 48,
     children: [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.security_rounded),
-        title: Text(S.setupShizuku),
-        subtitle: Text(switch (_shizuku) {
+      NSettingsRow(
+        icon: Icons.security_rounded,
+        title: S.setupShizuku,
+        subtitle: switch (_shizuku) {
           'granted' => S.dpShizukuOk,
           'denied' => S.dpShizukuPermesso,
           'stopped' => S.dpShizukuNonAttivo,
           'old' => S.dpShizukuVecchioBreve,
           'missing' => S.dpShizukuNonInstallato,
           _ => S.asMai,
-        }),
+        },
         trailing: IconButton(
           tooltip: S.asControllaOra,
           onPressed: _checkingShizuku ? null : _checkShizuku,
@@ -1636,13 +1931,13 @@ class _SystemPageState extends State<_SystemPage> {
         ),
       ),
       if (_shizuku == 'denied')
-        ListTile(
-          title: Text(S.dpConcedi),
+        NSettingsRow(
+          title: S.dpConcedi,
           onTap: _checkingShizuku ? null : () => _checkShizuku(request: true),
         ),
       if (_shizuku == 'stopped')
-        ListTile(
-          title: Text(S.dpApriShizuku),
+        NSettingsRow(
+          title: S.dpApriShizuku,
           onTap: () async {
             try {
               await PlatformService.openShizuku();
@@ -1705,27 +2000,38 @@ class _SystemPageState extends State<_SystemPage> {
         child: CircularProgressIndicator(strokeWidth: 2),
       );
     }
-    return NSecondaryButton(
-      onPressed: size == null || size == 0
-          ? null
-          : () async {
-              if (!await confirm(
-                context,
-                confirmTitle,
-                confirmBody,
-                ok: S.elimina,
-                destructive: true,
-              ))
-                return;
-              setState(() => _busy = id);
-              try {
-                await clear();
-              } finally {
-                if (mounted) setState(() => _busy = null);
-              }
-              await _refresh();
-            },
-      label: S.svuota,
+    return SizedBox(
+      height: 36,
+      child: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(56, 36),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
+          textStyle: const TextStyle(
+            fontSize: AppType.label,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        onPressed: size == null || size == 0
+            ? null
+            : () async {
+                if (!await confirm(
+                  context,
+                  confirmTitle,
+                  confirmBody,
+                  ok: S.elimina,
+                  destructive: true,
+                ))
+                  return;
+                setState(() => _busy = id);
+                try {
+                  await clear();
+                } finally {
+                  if (mounted) setState(() => _busy = null);
+                }
+                await _refresh();
+              },
+        child: Text(S.svuota),
+      ),
     );
   }
 
@@ -1737,42 +2043,32 @@ class _SystemPageState extends State<_SystemPage> {
         SectionTitle(S.bkTitolo),
         NGroupedCard(
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          dividerIndent: 48,
           children: [
-            ListTile(
-              minTileHeight: kRowMinHeight,
+            NSettingsRow(
               key: const ValueKey('backup-save'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.save_alt_rounded),
-              title: Text(S.bkSalva),
-              subtitle: Text(S.bkSalvaSub),
+              icon: Icons.save_alt_rounded,
+              title: S.bkSalva,
+              subtitle: S.bkSalvaSub,
               onTap: () => backupSave(context),
             ),
-            ListTile(
-              minTileHeight: kRowMinHeight,
+            NSettingsRow(
               key: const ValueKey('backup-restore'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.settings_backup_restore_rounded),
-              title: Text(S.bkRipristina),
-              subtitle: Text(S.bkRipristinaSub),
+              icon: Icons.settings_backup_restore_rounded,
+              title: S.bkRipristina,
+              subtitle: S.bkRipristinaSub,
               onTap: _backupRestore,
             ),
-            ListTile(
-              minTileHeight: kRowMinHeight,
-              key: const ValueKey('backup-save-project'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.inventory_2_outlined),
-              title: Text(S.nipSaveTitle),
-              subtitle: Text(S.nipSaveSub),
-              onTap: () => saveProjectFlow(context),
-            ),
-            ListTile(
-              minTileHeight: kRowMinHeight,
-              key: const ValueKey('backup-open-project'),
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.folder_open_rounded),
-              title: Text(S.nipOpenTitle),
-              subtitle: Text(S.nipOpenSub),
-              onTap: () => projectOpenPick(context),
+            NSettingsRow(
+              key: const ValueKey('backup-project-nip'),
+              icon: Icons.inventory_2_outlined,
+              title: S.nipSheetTitolo,
+              subtitle: S.nipSaveSub,
+              onTap: () => showNipProjectSheet(
+                context,
+                onSaveStudio: () => saveProjectFlow(context),
+                onOpenProject: () => projectOpenPick(context),
+              ),
             ),
             const SettingsAutoBackupTile(),
             const SettingsWatchFolderTile(),
@@ -1780,13 +2076,15 @@ class _SystemPageState extends State<_SystemPage> {
         ),
         SectionTitle(S.cache),
         NGroupedCard(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: 6,
+          ),
+          dividerIndent: 0,
           children: [
-            ListTile(
-              minTileHeight: kRowMinHeight,
-              contentPadding: EdgeInsets.zero,
-              title: Text(S.fileTemporaneiImportZipEstratti),
-              subtitle: Text(cache == null ? '…' : formatBytes(cache!)),
+            NSettingsRow(
+              title: S.fileTemporaneiImportZipEstratti,
+              subtitle: cache == null ? '…' : formatBytes(cache!),
               trailing: _clearButton(
                 'cache',
                 cache,
@@ -1795,30 +2093,10 @@ class _SystemPageState extends State<_SystemPage> {
                 confirmBody: S.fileOriginaliNonVengonoToccati,
               ),
             ),
-            ListTile(
-              minTileHeight: kRowMinHeight,
-              contentPadding: EdgeInsets.zero,
-              title: Text(S.ux3cCutoutTitle),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    cutouts == null
-                        ? '…'
-                        : cutouts == 0
-                        ? S.ux1a2RitagliVuoto
-                        : formatBytes(cutouts!),
-                  ),
-                  Text(
-                    S.ux3cCutoutSub,
-                    style: TextStyle(
-                      fontSize: AppType.label,
-                      color: context.tokens.text3,
-                    ),
-                  ),
-                ],
-              ),
+            NSettingsRow(
+              title: S.ux3cCutoutTitle,
+              subtitle:
+                  '${cutouts == null ? '…' : cutouts == 0 ? S.ux1a2RitagliVuoto : formatBytes(cutouts!)} · ${S.ux3cCutoutSub}',
               trailing: _clearButton(
                 'cutouts',
                 cutouts,
@@ -1827,11 +2105,9 @@ class _SystemPageState extends State<_SystemPage> {
                 confirmBody: S.fileOriginaliNonVengonoToccati,
               ),
             ),
-            ListTile(
-              minTileHeight: kRowMinHeight,
-              contentPadding: EdgeInsets.zero,
-              title: Text(S.risultatiDelleSessioni),
-              subtitle: Text(outputs == null ? '…' : formatBytes(outputs!)),
+            NSettingsRow(
+              title: S.risultatiDelleSessioni,
+              subtitle: outputs == null ? '…' : formatBytes(outputs!),
               trailing: _clearButton(
                 'outputs',
                 outputs,
@@ -1906,12 +2182,15 @@ class _BgProviderBox extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            S.providerRimozioneSfondo,
-            style: TextStyle(
-              fontSize: AppType.body,
-              fontWeight: FontWeight.w600,
-              color: context.tokens.text,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+            child: Text(
+              S.providerRimozioneSfondo,
+              style: TextStyle(
+                fontSize: AppType.body,
+                fontWeight: FontWeight.w600,
+                color: context.tokens.text,
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.xs),
@@ -1924,13 +2203,16 @@ class _BgProviderBox extends StatelessWidget {
             onChanged: (v) => st.update(() => st.bgProvider = v),
           ),
           const SizedBox(height: AppSpace.sm),
-          Text(
-            st.bgProvider == BgProvider.localAi
-                ? S.scontornoAiSub
-                : S.scontornoIbridoSub,
-            style: TextStyle(
-              fontSize: AppType.caption,
-              color: context.tokens.text3,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+            child: Text(
+              st.bgProvider == BgProvider.localAi
+                  ? S.scontornoAiSub
+                  : S.scontornoIbridoSub,
+              style: TextStyle(
+                fontSize: AppType.caption,
+                color: context.tokens.text3,
+              ),
             ),
           ),
         ],

@@ -13,10 +13,18 @@ ImageProvider? _sessionWallpaper;
 /// Mock launcher home screen filled with the pack's icons, on a dark or
 /// light wallpaper. The apps are (name, icon) pairs, in pack order.
 class HomePreview extends StatefulWidget {
-  const HomePreview({super.key, required this.apps, this.onApply});
+  const HomePreview({
+    super.key,
+    required this.apps,
+    this.lightApps,
+    this.onApply,
+    this.onContactSheet,
+  });
 
   final List<(String, Widget)> apps;
+  final List<(String, Widget)>? lightApps;
   final VoidCallback? onApply;
+  final VoidCallback? onContactSheet;
 
   @override
   State<HomePreview> createState() => _HomePreviewState();
@@ -24,6 +32,9 @@ class HomePreview extends StatefulWidget {
 
 class _HomePreviewState extends State<HomePreview> {
   bool _dark = true;
+  bool _splitCompare = false;
+  double _splitPos = 0.5;
+  int _presetBg = 0; // 0=Auto, 1=AMOLED, 2=Light, 3=Accent Gradient, 4=Frost
   ImageProvider? _wallpaper = _sessionWallpaper;
 
   /// Picked image, decoded at phone width so the full file never stays in memory.
@@ -49,9 +60,9 @@ class _HomePreviewState extends State<HomePreview> {
     final shadow = _dark ? Colors.black54 : Colors.white70;
     final screenBg = _dark ? const Color(0xFF0A0A0C) : const Color(0xFFF3F3F5);
     final cardBg = _dark ? const Color(0xFF151518) : Colors.white;
-    final height = (MediaQuery.sizeOf(context).height * 0.54).clamp(
-      320.0,
-      540.0,
+    final height = (MediaQuery.sizeOf(context).height * 0.44).clamp(
+      280.0,
+      460.0,
     );
     final image = _wallpaper;
 
@@ -157,89 +168,161 @@ class _HomePreviewState extends State<HomePreview> {
       ),
     );
 
-    Widget screen = Container(
-      decoration: BoxDecoration(
-        color: screenBg,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-        border: Border.all(color: t.text3.withValues(alpha: 0.16)),
-        image: image == null
-            ? null
-            : DecorationImage(image: image, fit: BoxFit.cover),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          launcherHeader(),
-          Expanded(
-            child: widget.apps.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpace.xl),
-                      child: Text(
-                        S.anteprimaVuota,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: fg),
-                      ),
-                    ),
-                  )
-                : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.md,
-                    ),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      mainAxisExtent: 86,
-                      crossAxisSpacing: 4,
-                      mainAxisSpacing: 6,
-                    ),
-                    itemCount: widget.apps.length,
-                    itemBuilder: (_, i) {
-                      final (name, icon) = widget.apps[i];
-                      Widget label = Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: AppType.caption,
-                          color: fg,
-                          shadows: [Shadow(color: shadow, blurRadius: 4)],
+    Widget buildScreen(bool isDark, List<(String, Widget)> items) {
+      final localFg = isDark ? AppTokens.dark.text : AppTokens.light.text;
+      final localCardBg = isDark ? AppTokens.dark.card : AppTokens.light.card;
+      final localBg = switch (_presetBg) {
+        1 => AppTokens.dark.page,
+        2 => AppTokens.light.page,
+        3 => t.accentRed.withValues(alpha: isDark ? 0.28 : 0.16),
+        4 => localCardBg,
+        _ => isDark ? screenBg : AppTokens.light.page,
+      };
+      return Container(
+        decoration: BoxDecoration(
+          color: localBg,
+          gradient: _presetBg == 3 && image == null
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    t.accentRed.withValues(alpha: isDark ? 0.45 : 0.25),
+                    isDark ? AppTokens.dark.page : AppTokens.light.page,
+                  ],
+                )
+              : null,
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          border: Border.all(color: t.text3.withValues(alpha: 0.16)),
+          image: image == null
+              ? null
+              : DecorationImage(image: image, fit: BoxFit.cover),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            launcherHeader(),
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpace.xl),
+                        child: Text(
+                          S.anteprimaVuota,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: localFg),
                         ),
-                      );
-                      // subtle scrim under the names so they read on a photo
-                      if (image != null) {
-                        label = DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                      ),
+                    )
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.md,
+                        AppSpace.md,
+                        AppSpace.md,
+                        AppSpace.md,
+                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            mainAxisExtent: 86,
+                            crossAxisSpacing: 4,
+                            mainAxisSpacing: 6,
                           ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.xs,
-                              vertical: AppSpace.xxs,
-                            ),
-                            child: label,
+                      itemCount: items.length,
+                      itemBuilder: (_, i) {
+                        final (name, icon) = items[i];
+                        Widget label = Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: AppType.caption,
+                            color: localFg,
+                            shadows: [Shadow(color: shadow, blurRadius: 4)],
                           ),
                         );
-                      }
-                      return Column(
-                        children: [
-                          icon,
-                          const SizedBox(height: AppSpace.xs),
-                          label,
-                        ],
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
+                        // subtle scrim under the names so they read on a photo
+                        if (image != null) {
+                          label = DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(AppRadius.xs),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.xs,
+                                vertical: AppSpace.xxs,
+                              ),
+                              child: label,
+                            ),
+                          );
+                        }
+                        return Column(
+                          children: [
+                            icon,
+                            const SizedBox(height: AppSpace.xs),
+                            label,
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
 
-    return Padding(
+    final darkScreen = buildScreen(true, widget.apps);
+    final lightScreen = buildScreen(false, widget.lightApps ?? widget.apps);
+    Widget screen = _splitCompare
+        ? LayoutBuilder(
+            builder: (ctx, box) {
+              final w = box.maxWidth;
+              final splitX = (w * _splitPos).clamp(32.0, w - 32.0);
+              return GestureDetector(
+                onHorizontalDragUpdate: (d) => setState(() {
+                  _splitPos = ((splitX + d.delta.dx) / w).clamp(0.1, 0.9);
+                }),
+                child: Stack(
+                  children: [
+                    Positioned.fill(child: lightScreen),
+                    Positioned.fill(
+                      child: ClipRect(
+                        clipper: _LeftClipper(splitX),
+                        child: darkScreen,
+                      ),
+                    ),
+                    Positioned(
+                      left: splitX - 1,
+                      top: 0,
+                      bottom: 0,
+                      child: Container(width: 2, color: t.accentRed),
+                    ),
+                    Positioned(
+                      left: splitX - 14,
+                      top: (box.maxHeight - 28) / 2,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: t.accentRed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 16,
+                          color: AppTokens.dark.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          )
+        : (_dark ? darkScreen : lightScreen);
+
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.xl,
         AppSpace.lg,
@@ -286,13 +369,21 @@ class _HomePreviewState extends State<HomePreview> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              NSegmented<bool>(
+              NSegmented<int>(
                 segments: [
-                  NSegment(true, S.anteprimaScuro),
-                  NSegment(false, S.anteprimaChiaro),
+                  NSegment(0, S.anteprimaScuro),
+                  NSegment(1, S.anteprimaChiaro),
+                  const NSegment(2, 'Split'),
                 ],
-                selected: _dark,
-                onChanged: (v) => setState(() => _dark = v),
+                selected: _splitCompare ? 2 : (_dark ? 0 : 1),
+                onChanged: (v) => setState(() {
+                  if (v == 2) {
+                    _splitCompare = true;
+                  } else {
+                    _splitCompare = false;
+                    _dark = v == 0;
+                  }
+                }),
               ),
               NSecondaryButton(
                 onPressed: _pickWallpaper,
@@ -305,6 +396,48 @@ class _HomePreviewState extends State<HomePreview> {
                   child: Text(S.rimuovi),
                 ),
             ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final p in [
+                  (0, 'Auto'),
+                  (1, 'AMOLED'),
+                  (2, S.pbPhaseLight),
+                  (3, 'Red'),
+                  (4, 'Glass'),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpace.xs),
+                    child: ChoiceChip(
+                      label: Text(
+                        p.$2,
+                        style: TextStyle(fontSize: AppType.caption),
+                      ),
+                      selected: _presetBg == p.$1 && image == null,
+                      onSelected: (_) {
+                        _setWallpaper(null);
+                        setState(() => _presetBg = p.$1);
+                      },
+                    ),
+                  ),
+                if (widget.onContactSheet != null)
+                  ActionChip(
+                    avatar: const Icon(Icons.grid_on_rounded, size: 15),
+                    label: Text(
+                      'Contact Sheet',
+                      style: TextStyle(fontSize: AppType.caption),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onContactSheet!();
+                    },
+                  ),
+              ],
+            ),
           ),
           const SizedBox(height: AppSpace.md),
           SizedBox(height: height.toDouble(), child: screen),
@@ -337,4 +470,16 @@ class _HomePreviewState extends State<HomePreview> {
       ),
     );
   }
+}
+
+class _LeftClipper extends CustomClipper<Rect> {
+  const _LeftClipper(this.width);
+
+  final double width;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTWH(0, 0, width, size.height);
+
+  @override
+  bool shouldReclip(covariant _LeftClipper old) => old.width != width;
 }

@@ -138,7 +138,6 @@ class _SlimProgressCardState extends State<SlimProgressCard> {
       decoration: BoxDecoration(
         color: Palette.card,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Palette.fg.withValues(alpha: 0.10)),
       ),
       child: Row(
         children: [

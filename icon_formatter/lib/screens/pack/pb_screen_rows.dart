@@ -6,174 +6,125 @@ extension _PbScreenRows on _PackBuilderScreenState {
     final g = c.generatedById(r.generatedId);
     final picked = picks.contains(r.original.id);
     final st = r.state;
+    final hasIssue = st != PbState.confident;
     final stColor = _color(st);
-    final stLabel = _label(st);
     final variantPath = c.previewVariantPath(r, dark: previewDark);
 
-    Widget iconBox() {
-      final Widget img = variantPath != null
-          ? SizedBox(
-              width: 44,
-              height: 44,
-              child: IconImage(path: variantPath),
-            )
-          : (g?.image(size: 44) ??
-                Icon(
-                  Icons.add_photo_alternate_outlined,
-                  color: t.text3,
-                  size: 24,
-                ));
-      return Container(
-        width: 52,
-        height: 52,
-        decoration: BoxDecoration(
-          color: pbPreviewFill(previewDark),
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: !previewDark
-                ? Colors.black.withValues(alpha: 0.08)
-                : t.text3.withValues(alpha: 0.14),
-          ),
-        ),
-        child: Center(child: img),
-      );
-    }
+    final Widget img = c.showOriginalsInGrid
+        ? r.original.image(size: 60)
+        : (variantPath != null
+              ? SizedBox(
+                  width: 60,
+                  height: 60,
+                  child: IconImage(path: variantPath),
+                )
+              : (g?.image(size: 60) ??
+                    Icon(
+                      Icons.add_photo_alternate_outlined,
+                      color: t.text3,
+                      size: 28,
+                    )));
 
-    Widget actionBtn({
-      required IconData icon,
-      required VoidCallback? onTap,
-      bool destructive = false,
-    }) => Expanded(
-      child: Material(
-        color: t.control,
-        borderRadius: BorderRadius.circular(999),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onTap,
-          child: SizedBox(
-            height: 34,
-            child: Icon(
-              icon,
-              size: 16,
-              color: onTap == null
-                  ? t.text3
-                  : (destructive ? t.danger : t.text2),
-            ),
-          ),
-        ),
-      ),
-    );
+    // Card background deliberately contrasts with the translucent Lucent plate (#000000 / #F2F4F8 at 0x38)
+    // so every icon silhouette reads crisply in both Dark and Light previews.
+    final isLightPage = Theme.of(context).brightness == Brightness.light;
+    final tileBg = picked
+        ? t.accentRed.withValues(alpha: 0.16)
+        : (isLightPage ? const Color(0xFFFFFFFF) : const Color(0xFF1F2127));
 
-    return Container(
+    return Material(
       key: ValueKey('pb-card-${r.original.id}'),
-      decoration: BoxDecoration(
-        color: t.card,
-        borderRadius: BorderRadius.circular(AppRadius.card),
-        border: Border.all(
-          color: picked
-              ? t.accentRed
-              : t.text3.withValues(alpha: 0.14),
-          width: picked ? 1.5 : 1.0,
-        ),
-      ),
+      color: tileBg,
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: Builder(
         builder: (cctx) => InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          borderRadius: BorderRadius.circular(16),
           onTap: selecting ? () => _togglePick(r) : () => _details(r),
           onLongPress: () => _menu(r, anchorOf(cctx)),
           onSecondaryTap: () => _menu(r, anchorOf(cctx)),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpace.md),
+            padding: const EdgeInsets.fromLTRB(3, 8, 3, 6),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    iconBox(),
-                    const SizedBox(width: AppSpace.xs),
+                    SizedBox(
+                      width: 62,
+                      height: 62,
+                      child: Center(child: img),
+                    ),
+                    // Show a subtle dot/badge ONLY for issues/review/missing/excluded (zero Matched noise).
                     if (picked)
-                      Icon(
-                        Icons.check_circle_rounded,
-                        size: 20,
-                        color: t.accentRed,
-                      )
-                    else
-                      Flexible(
+                      Positioned(
+                        top: -3,
+                        right: -3,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpace.sm,
-                            vertical: 3,
-                          ),
+                          width: 18,
+                          height: 18,
                           decoration: BoxDecoration(
-                            color: stColor.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
+                            color: t.accentRed,
+                            shape: BoxShape.circle,
                           ),
-                          child: Text(
-                            stLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: AppType.caption,
-                              fontWeight: FontWeight.w600,
-                              color: stColor,
-                            ),
+                          child: const Icon(
+                            Icons.check_rounded,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                      )
+                    else if (hasIssue)
+                      Positioned(
+                        top: -2,
+                        right: -2,
+                        child: Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: stColor,
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),
                   ],
                 ),
-                const SizedBox(height: AppSpace.sm),
-                Text(
-                  c.nameOf(r),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.body,
-                    fontWeight: FontWeight.w600,
-                    color: t.text,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  r.original.package.isNotEmpty
-                      ? r.original.package
-                      : r.reason,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: AppType.caption,
-                    color: t.text3,
-                  ),
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    actionBtn(
-                      icon: st == PbState.missing
-                          ? Icons.add_rounded
-                          : Icons.compare_arrows_rounded,
-                      onTap: c.busy
-                          ? null
-                          : () => st == PbState.missing
-                                ? _edit(r)
-                                : _pick(r),
-                    ),
-                    const SizedBox(width: AppSpace.xs),
-                    actionBtn(
-                      icon: st == PbState.doubtful
-                          ? Icons.block_rounded
-                          : Icons.tune_rounded,
-                      destructive: st == PbState.doubtful,
-                      onTap: c.busy
-                          ? null
-                          : () => st == PbState.doubtful
-                                ? c.setExcluded(r, !r.excluded)
-                                : _edit(r),
-                    ),
-                  ],
+                const SizedBox(height: 5),
+                Builder(
+                  builder: (_) {
+                    final label = c.nameOf(r);
+                    final style = TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: AppType.caption,
+                      letterSpacing: -0.2,
+                      height: 1.12,
+                      fontWeight: FontWeight.w500,
+                      color: t.text,
+                    );
+                    if (!label.contains(' ')) {
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                          style: style,
+                        ),
+                      );
+                    }
+                    return Text(
+                      label,
+                      maxLines: 2,
+                      softWrap: true,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: style,
+                    );
+                  },
                 ),
               ],
             ),

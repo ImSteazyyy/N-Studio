@@ -101,11 +101,9 @@ class WorkTile extends StatelessWidget {
             color: sel || picked
                 ? accent.withValues(alpha: 0.12)
                 : Palette.card,
-            border: Border.all(
-              color: sel || picked
-                  ? accent.withValues(alpha: 0.75)
-                  : Palette.fg.withValues(alpha: 0.08),
-            ),
+            border: sel || picked
+                ? Border.all(color: accent.withValues(alpha: 0.75))
+                : null,
           ),
           padding: const EdgeInsets.all(8),
           child: Column(
@@ -236,13 +234,13 @@ class WorkTile extends StatelessWidget {
         return [
           MenuRow(
             icon: Icons.tune_rounded,
-            title: 'Modifica icona',
+            title: S.wsEditIcon,
             onTap: busy ? null : () => pick('edit'),
             subtitle: busy ? S.studioAspettaPulizia : null,
           ),
           MenuRow(
             icon: Icons.refresh_rounded,
-            title: 'Ripulisci di nuovo',
+            title: S.wsCleanAgain,
             onTap: busy ? null : () => pick('redo'),
             subtitle: busy ? S.studioAspettaPulizia : null,
           ),
@@ -258,7 +256,7 @@ class WorkTile extends StatelessWidget {
           ),
           MenuRow(
             icon: Icons.close_rounded,
-            title: 'Rimuovi dalla lista',
+            title: S.wsRemoveFromList,
             destructive: true,
             onTap: () => pick('remove'),
           ),
@@ -434,7 +432,7 @@ class WorkTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Modifica icona · ${it.displayName}', style: UiText.sheetTitle(ctx)),
+                Text(S.wsEditIconTitle(it.displayName), style: UiText.sheetTitle(ctx)),
                 const SizedBox(height: AppSpace.md),
                 Row(
                   children: [
@@ -455,16 +453,16 @@ class WorkTile extends StatelessWidget {
                       tooltip: 'Info AI Icon Enhancer',
                       onPressed: () => showMsg(
                         ctx,
-                        'AI Icon Enhancer rifinisce bordi sgranati e tratti sottili senza deformare il logo.',
+                        S.wsAiEnhancerHint,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 6),
-                for (final (val, label, sub) in const [
-                  (0.0, 'Spento', 'Mantiene l\'immagine originale senza ritocchi.'),
-                  (0.30, 'Naturale (Consigliato)', 'Rende i bordi più nitidi ed elimina la sfocatura senza alterare il logo.'),
-                  (0.65, 'Nitido', 'Rinforza i tratti sottili e massimizza la definizione dei contorni.'),
+                for (final (val, label, sub) in [
+                  (0.0, S.aiEnhancerSpento, S.aiEnhancerSpentoSub),
+                  (0.30, S.aiEnhancerNaturale, S.wsAiEnhancerNaturalDesc),
+                  (0.65, S.aiEnhancerNitido, S.wsAiEnhancerSharpDesc),
                 ])
                   MenuRow(
                     icon: (curSharpen - val).abs() < 0.05
@@ -1560,8 +1558,8 @@ class WorkspaceView extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                   child: Text(
                     viewingDark
-                        ? 'Varianti Chiare (${otherVariants.length})'
-                        : 'Varianti Scure (${otherVariants.length})',
+                        ? S.wsVariantsLight(otherVariants.length)
+                        : S.wsVariantsDark(otherVariants.length),
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -1588,9 +1586,6 @@ class WorkspaceView extends StatelessWidget {
                             ? const Color(0xCCF6F6F8)
                             : const Color(0xFF1E1E22),
                         borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: Palette.text3.withValues(alpha: 0.16),
-                        ),
                       ),
                       padding: const EdgeInsets.all(6),
                       child: Column(
@@ -2084,7 +2079,7 @@ Future<List<PackImage>?> pickImagesDialog(
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 10),
+                                style: const TextStyle(fontSize: AppType.caption),
                               ),
                             ],
                           ),

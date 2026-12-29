@@ -45,7 +45,6 @@ class StudioPreviewCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: context.tokens.page.withValues(alpha: 0.45),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Palette.fg.withValues(alpha: 0.08)),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
@@ -108,7 +107,6 @@ class StudioPreviewCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Palette.card,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Palette.fg.withValues(alpha: 0.08)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -124,7 +122,6 @@ class StudioPreviewCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: context.tokens.page.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: Palette.fg.withValues(alpha: 0.06)),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

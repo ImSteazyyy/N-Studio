@@ -215,7 +215,7 @@ void main() {
       );
       expect(
         UiText.largeTitle(nothing: true, dotMatrix: false, color: c).fontFamily,
-        'InstrumentSerif',
+        'Inter',
       );
       expect(
         UiText.largeTitle(

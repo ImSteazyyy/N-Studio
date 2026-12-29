@@ -79,7 +79,7 @@ void main() {
     final l2 = LucentConfig()..load(l.toJson());
     expect(l2.dark, false);
     expect(l2.shape, LucentShape.circle);
-    expect(l2.backdropAlpha, 0.7);
+    expect(l2.backdropAlpha, 0.35);
     expect(l2.glyphScale, 1.2);
     final a = LocalAiConfig()
       ..low = 0.2

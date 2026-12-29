@@ -420,8 +420,7 @@ class S {
   static const accento = 'Colore di accento';
 
   static const animazioni = 'Animazioni';
-  static const animazioniSub =
-      'Transizioni morbide tra schermate e fogli. Spento: passaggi immediati.';
+  static const animazioniSub = 'Transizioni fluide tra schermate e fogli.';
 
   static const scalaPosizionePredefinite = 'Dimensione e posizione predefinite';
 
@@ -1782,7 +1781,7 @@ class S {
   static const extra2BkAutoTitolo = 'Backup automatico';
 
   static const extra2BkAutoSub =
-      'Dopo molte modifiche salva una copia nella cartella e tiene le ultime 3.';
+      'Salva automaticamente nella cartella (ultime 3 copie).';
 
   static const extra2BkAutoCartella = 'Cartella del backup';
 
@@ -2256,7 +2255,7 @@ class S {
   static String ux3cExcludedHead(int n) => 'Escluse ($n)';
   static const ux3cCutoutTitle = 'Cache degli scontorni';
   static const ux3cCutoutSub =
-      'Tenuti per non scontornare di nuovo le icone quando cambi sfondo o colore. Svuotarli rallenta solo il prossimo cambio.';
+      'Evita di scontornare di nuovo quando cambi sfondo.';
   static const importFiles = 'File singoli o archivi';
   static const importFilesSub = 'Immagini, archivi .zip o progetti .nip';
   static const pbApplicaUltime = 'Applica ultime icone';
@@ -2426,8 +2425,7 @@ class S {
 
   static const hapticsTitle = 'Feedback tattile';
 
-  static const hapticsSub =
-      'Vibrazione leggera per selezioni, fine dei lavori ed errori. Segue le impostazioni del telefono.';
+  static const hapticsSub = 'Vibrazione leggera per selezioni ed errori.';
 
   static const hapticsOffPowerSaving = 'Spento con il risparmio energetico';
 
@@ -2975,4 +2973,458 @@ class S {
   static const wallWhiteAccent = "Bianco puro";
   static const wallSave4K = "Salva 4K";
   static const wallFourthColour = "Quarto colore";
+
+  // Visual set-consistency check
+  static const consSezione = 'Coerenza visiva del set';
+  static const consManuale = 'Controllo manuale';
+  static const consManualeSub =
+      'Mostra il pulsante Controllo coerenza nella scheda Pack';
+  static const consDopoImport = 'Dopo importazione o generazione';
+  static const consDopoImportSub =
+      'Segnala subito eventuali icone diverse dal set, senza modificarle';
+  static const consPeriodico = 'Controllo automatico periodico';
+  static const consPeriodicoSub =
+      'Valutato all\'apertura della scheda Icone se il set è cambiato: nessun consumo in background e nessuna modifica automatica';
+  static const consCadenza = 'Cadenza controllo periodico';
+  static const consOre12 = '12 ore';
+  static const consOre24 = '24 ore';
+  static const consGiorni7 = '7 giorni';
+  static const consControlloBtn = 'Controllo coerenza';
+  static const consControlloSub =
+      'Trova icone con sfondo, scala o forma diversi dal resto del set';
+  static const consOk = 'Tutte le icone del set risultano coerenti';
+  static const consPocheIcone =
+      'Servono almeno 5 icone nel set per il controllo coerenza';
+  static String consBannerTitolo(Object? n) =>
+      n == 1
+          ? '1 icona diversa dal resto del set'
+          : '$n icone diverse dal resto del set';
+  static const consBannerRivedi = 'Rivedi';
+  static String consChipFiltro(Object? n) => 'Incoerenti · $n';
+  static String consFoglioTitolo(Object? n) => 'Coerenza visiva ($n)';
+  static const consFoglioSottotitolo =
+      'Nessuna modifica automatica: controlla anteprima e motivo prima di confermare.';
+  static const consAttuale = 'Attuale';
+  static const consProposta = 'Proposta';
+  static const consMotivoSfondoAssente =
+      'Sfondo assente rispetto al set con piatto';
+  static const consMotivoSfondoPieno =
+      'Sfondo pieno in un set trasparente';
+  static const consMotivoOpacita = 'Opacità del piatto diversa dal set';
+  static const consMotivoScalaPadding = 'Scala o margini fuori linea';
+  static const consMotivoForma = 'Forma o bordi diversi dal set';
+  static const consFixStile = 'Applica stile e piatto del pack';
+  static const consFixInquadratura = 'Ri-centra e adatta inquadratura';
+  static const consFixForma = 'Adatta forma al piatto del pack';
+  static const consFixEditor = 'Apri editor manuale';
+  static const consApplica = 'Applica';
+  static String consApplicaN(Object? n) => 'Applica ($n)';
+  static const consIgnora = 'Ignora questa differenza';
+  static const consAnnullaUltima = 'Annulla ultima correzione';
+  static const consAnnullataMsg = 'Ultima correzione annullata';
+  static String consApplicataMsg(Object? n) =>
+      n == 1 ? '1 correzione applicata' : '$n correzioni applicate';
+  static const consConfermaCustomTitolo = 'Icone personalizzate selezionate';
+  static String consConfermaCustomCorpo(Object? n) =>
+      n == 1
+          ? 'La selezione include 1 icona personalizzata protetta. Vuoi sovrascriverla comunque?'
+          : 'La selezione include $n icone personalizzate protette. Vuoi sovrascriverle comunque?';
+  static const consProtettaBadge = 'Non toccata dall\'automatico';
+  static const consSelezionaTutte = 'Tutte';
+
+  // Phase 2A — UI clarity, l10n guardrails, AutoSync, Studio & Editor
+  static const pbCreaDallApp = 'Crea dall\'app';
+  static const pbCreaDallAppSub = 'Genera l\'icona dall\'app installata';
+  static const pbRimuoviProtettaSub = 'Rimuove la personalizzazione protetta';
+  static const pbProtettaBadge = 'Non toccata dall\'automatico';
+  static const pbRaffinaCutout = 'Raffina cutout';
+  static const pbRaffinaCutoutSub =
+      'Cancella piccoli residui sullo scontorno salvato';
+  static const pbCreaDalleApp = 'Crea dalle app';
+  static const pbOpacitaPiatto = 'Opacità piatto';
+  static const pbApplicaUltimeBreve = 'Applica ultime';
+  static const pbChiaroScuro = 'Chiaro & Scuro';
+  static const pbIconeCustom = 'Icone custom';
+  static const pbChiaveCondivisa = 'Chiave condivisa';
+  static const pbGuidaTooltip = 'Guida';
+  static String pbFiltroDaRivedere(Object? n) => 'Da rivedere · $n';
+  static String pbFiltroTutte(Object? n) => 'Tutte · $n';
+  static String pbFiltroDaControllare(Object? n) => 'Da controllare · $n';
+  static const pbSharedPackTrovato =
+      'Trovato pack aggiornato nella cartella condivisa';
+  static const pbCarica = 'Carica';
+  static String pbContrastoBassoN(Object? n) =>
+      n == 1
+          ? '1 icona con contrasto basso'
+          : '$n icone con contrasto basso';
+  static const pbAutoSistema = 'Auto-sistema';
+  static String pbContrastoCorrette(Object? n) =>
+      n == 1
+          ? 'Corretta 1 icona a basso contrasto'
+          : 'Corrette $n icone a basso contrasto';
+  static const pack2GiorniCalendario = 'Giorni del calendario';
+  static const pack2VariantiHint =
+      'Tocca per scegliere · tieni premuto per rimuovere';
+  static const studioVuotoNota =
+      'Qui prepari o ripulisci icone singole; quando le invii al Pack hanno precedenza automatica e restano protette.';
+  static String studioMandateAlPackProtette(Object? n) =>
+      n == 1
+          ? '1 icona inviata al Pack (protetta)'
+          : '$n icone inviate al Pack (protette)';
+  static const asAttivoConAuto = 'Attivo con controllo automatico';
+  static const asProtettaTag = 'Non toccata dall\'automatico';
+  static String asPreservateN(Object? n) =>
+      n == 1
+          ? 'Preservata 1 icona personalizzata'
+          : 'Preservate $n icone personalizzate';
+  static String asRiepilogoPending(Object? actionable, Object? protected) =>
+      protected == 0
+          ? '$actionable da aggiornare'
+          : actionable == 0
+          ? '$protected protette · nessuna da aggiornare'
+          : '$actionable da aggiornare · $protected protette';
+  static const editRiprova = 'Riprova';
+  static const settingsComeFunziona = 'Come funziona N-Studio';
+  static const settingsComeFunzionaSub =
+      'Guida interattiva a tutte le funzioni nuove e storiche';
+  static const settingsPrivacyPolicy = 'Privacy Policy';
+  static const settingsTermini = 'Termini di servizio';
+  static const settingsClosedBeta = 'Closed Beta · Invia feedback';
+  static const settingsCopiaDiag = 'Copia report diagnostico';
+  static const settingsDiagCopiato = 'Report diagnostico copiato';
+  static const settingsLicenze = 'Licenze open source';
+
+  // Phase 1 — Consistency UX: delta metrics, protected section, zoom & guides
+  static String consSezioneStandard(Object? n) => 'Da sistemare ($n)';
+  static String consSezioneProtette(Object? n) =>
+      'Personalizzate protette ($n)';
+  static const consSezioneProtetteSub =
+      'Non selezionate di default · richiedono conferma separata';
+  static const consSelezionaStandard = 'Seleziona standard';
+  static const consDeseleziona = 'Deseleziona';
+  static const consIgnoraBreve = 'Ignora';
+  static const consDiffTrascurabile =
+      'Nessuna differenza visibile tra attuale e proposta';
+  static const consApriEditorBreve = 'Apri editor';
+  static const consGuidaOverlay = 'Guida margini';
+  static const consZoomTitolo = 'Confronto anteprima';
+  static const consToccaPerZoom = 'Tocca per ingrandire';
+  static String consApplicaConProtette(Object? std, Object? prot) =>
+      'Applica ($std + $prot protette)';
+  static String consApplicaSoloProtette(Object? prot) =>
+      prot == 1 ? 'Applica (1 protetta)' : 'Applica ($prot protette)';
+  static String consDeltaScala(Object? a, Object? b) => 'Scala $a% → $b%';
+  static String consDeltaMargine(Object? a, Object? b) =>
+      'margine $a% → $b%';
+  static String consDeltaCentro(Object? px, Object? dir) =>
+      'centro $px px $dir';
+  static const consDirSinistra = 'a sinistra';
+  static const consDirDestra = 'a destra';
+  static const consDirAlto = 'in alto';
+  static const consDirBasso = 'in basso';
+  static const consCentrata = 'centrata';
+  static const consDeltaSfondoAggiunto = 'Sfondo assente → piatto del pack';
+  static const consDeltaSfondoRimosso = 'Sfondo pieno → trasparente';
+  static String consDeltaOpacita(Object? a, Object? b) =>
+      'Opacità piatto $a% → $b%';
+  static const consDeltaForma = 'Forma adattata al piatto del pack';
+  static String consPixelDiff(Object? pct) => '$pct% pixel cambiati';
+
+  // Phase 2 (Sub-phase B) UI/UX reorganization, Editor, Settings & Onboarding
+  static const pbDettaglioPrincipali = 'Principali';
+  static const pbDettaglioSostituzione = 'Sostituzione';
+  static const pbDettaglioManutenzione = 'Manutenzione';
+  static const pbDettaglioRipristinoEscludi = 'Ripristino ed esclusione';
+  static const pbApplicaLauncher = 'Applica al launcher';
+  static const pbImportaStudioBreve = 'Importa Studio';
+  static const pbPiattoBreve = 'Piatto';
+  static const pbFiltraBreve = 'Filtra';
+  static const pbMostraGenerate = 'Generate';
+  static const pbMostraOriginali = 'Originali';
+  static const editPngTrasparenteChip = 'PNG trasparente · scontorno saltato';
+  static const editAreaSicura = 'Area sicura';
+  static const editPiattoScuro = 'Piatto scuro';
+  static const editPiattoChiaro = 'Piatto chiaro';
+  static const editStileDelPack = 'Stile del pack';
+  static const editInquadraturaNota =
+      "Automatico e Solo posizione tengono il soggetto intero nell'area sicura. Bordo pieno e Stile del pack lasciano il controllo manuale.";
+  static const editSoloPosizioneConsigliato = 'Ideale per PNG trasparente';
+  static const settingsGruppoIconePack = 'Icone e pack';
+  static const settingsGruppoAppSistema = 'App e sistema';
+  static const settingsScontornoAi = 'Scontorno e AI';
+  static const settingsPackCoerenza = 'Pack e coerenza';
+  static const aiEnhancerSezione = 'AI Icon Enhancer';
+  static const aiEnhancerTitolo = 'Nitidezza AI automatica';
+  static const aiEnhancerInfo =
+      'Migliora i bordi di icone vecchie o sgranate senza deformare il logo.';
+  static const aiEnhancerSpento = 'Spento';
+  static const aiEnhancerNaturale = 'Naturale';
+  static const aiEnhancerNitido = 'Nitido';
+  static const aiEnhancerSpentoSub =
+      "Mantiene l'immagine originale senza interventi.";
+  static const aiEnhancerNaturaleSub =
+      'Naturale (consigliato): rende i bordi più nitidi ed elimina la sfocatura senza alterare il logo.';
+  static const aiEnhancerNitidoSub =
+      'Nitido: rinforza i tratti sottili e aumenta la definizione dei contorni.';
+  static const aiEnhancerBassaRis = 'Migliora icone a bassa risoluzione';
+  static const aiEnhancerBassaRisSub =
+      'Aumenta la nitidezza di app vecchie o scorciatoie web sgranate.';
+  static const aiEnhancerTrattiSottili = 'Rinforza tratti sottili';
+  static const aiEnhancerTrattiSottiliSub =
+      'Evita che le linee sottili spariscano sugli schermi ad alta densità.';
+  static const aiEnhancerPreservaProp = 'Preserva proporzioni degli icon pack';
+  static const aiEnhancerPreservaPropSub =
+      'Nei pack importati mantiene dimensione e posizione del logo.';
+  static const settingsDisclaimerIndipendente =
+      'N-Studio è un progetto indipendente per la personalizzazione di Android. Non è affiliato, approvato o sponsorizzato da Nothing Technology Limited.';
+  static const tourSlide1Titolo = 'Scontorno intelligente & 1:1';
+  static const tourSlide1Sub =
+      'Isola ogni simbolo rimuovendo sfondi pieni o sfumati e mantiene fedeli le proporzioni originali dei pack importati.';
+  static const tourSlide2Titolo = 'AI Icon Enhancer';
+  static const tourSlide2Sub =
+      'Rifinisce bordi sgranati e tratti sottili su icone a bassa risoluzione senza deformare o inventare il logo.';
+  static const tourSlide3Titolo = 'Nothing Launcher & Lucent';
+  static const tourSlide3Sub =
+      'Scegli tra icone a colori o glifi monocromatici, attiva Chiaro & Scuro e il piatto smerigliato Lucent.';
+  static const tourSlide4Titolo = 'Revisione rapida & pack parziali';
+  static const tourSlide4Sub =
+      'Scorri le carte in Revisione rapida o usa "Includi solo selezionate" per creare un pack anche con poche app.';
+  static const tourNotificheSoloPermessoDesc =
+      'Consente ad Android di mostrare gli avvisi di avanzamento e aggiornamento. Il controllo automatico resta spento finché non lo attivi nella tab Icone.';
+
+  // Phase 3: Automatic Light / Dark icon theme counterpart
+  static const temaIconeTitolo = 'Tema icone';
+  static const temaIconeSeguiSistema = 'Segui sistema';
+  static const temaIconeScuro = 'Scuro';
+  static const temaIconeChiaro = 'Chiaro';
+  static String temaIconeStato(Object? phone, Object? ready, Object? total) =>
+      'Telefono: $phone · Coppie pronte: $ready/$total';
+  static const temaIconeGeneraBtn = 'Crea/aggiorna controparte';
+  static const temaIconeAnteprimaTitolo = 'Anteprima controparte';
+  static const temaIconeAnteprimaSub =
+      'Coppia chiara/scura pronta senza reimportare. Controlla prima di applicare.';
+  static String temaIconePronteN(Object? n) => 'Pronte ($n)';
+  static String temaIconeDaControllareN(Object? n) => 'Da controllare ($n)';
+  static const temaIconeIncludiProtette =
+      'Includi anche le icone scelte a mano';
+  static const temaIconeIncludiProtetteSub =
+      'L\'icona manuale resta intatta: la controparte è una copia separata.';
+  static const temaIconeApplicaCoppie = 'Applica coppie';
+  static String temaIconeApplicateMsg(Object? n) =>
+      'Controparti applicate a $n icone';
+  static const temaIconeAnnullaMsg = 'Generazione controparte annullata';
+  static const temaIconeCoppiaTitolo = 'Coppia Scura / Chiara';
+  static const temaIconeRigeneraSingola = 'Rigenera controparte';
+  static const temaIconeRimuoviTutteBtn = 'Rimuovi controparti';
+  static const temaIconeRimuoviTutteTitolo = 'Rimuovere le controparti?';
+  static String temaIconeRimuoviTutteMsg(Object? n, Object? m) =>
+      'Verranno rimosse $n coppie generate (chiaro/scuro). Le icone originali e $m manuali restano intatte.';
+  static const temaIconeRimuoviTutteVuoto =
+      'Nessuna controparte generata da rimuovere.';
+  static String temaIconeRimuoviTutteFatto(Object? n, Object? m) =>
+      'Rimosse $n controparti ($m rimaste)';
+  static const temaIconeRimuoviTutteAnnullato = 'Controparti ripristinate';
+  static const formaSquircleDisclaimerTitolo = 'Attenzione alla forma';
+  static const formaSquircleDisclaimerTesto =
+      'Le forme squircle e quadrate sono pensate per telefoni e icon pack con questa forma. Partendo da icone rotonde è molto probabile avere tagli, deformazioni o dettagli persi: controlla l\'anteprima icona per icona prima di applicare.';
+  static const temaIconeModificaVariante = 'Modifica variante';
+  static const temaIconeRipristinaCoppia = 'Rimuovi controparte';
+  static const temaIconeAttiva = 'Attiva';
+  static const temaIconeQaContrasto = 'Contrasto basso';
+  static const temaIconeQaInvisibili = 'Dettagli poco visibili';
+  static const temaIconeQaTinta = 'Spostamento cromatico rilevato';
+  static const temaIconeBgNotaTitolo = 'Tema icone automatico (Segui sistema)';
+  static const temaIconeBgNotaSub =
+      'Nessun controllo continuo in background: usa il controllo di sistema esistente e scambia il pack solo quando cambia il tema del telefono.';
+  static const temaIconeNessunaDaGenerare =
+      'Nessuna icona pronta nel pack per creare la controparte.';
+  static String temaIconeProgresso(Object? done, Object? total) =>
+      'Generazione controparte $done/$total…';
+  static const temaIconeScuraLabel = 'Scura';
+  static const temaIconeChiaraLabel = 'Chiara';
+  static String temaIconeTabPronte(Object? n) => 'Pronte ($n)';
+  static String temaIconeTabControllare(Object? n) => 'Da controllare ($n)';
+  static String temaIconeTabFullImage(Object? n) => 'Full-image ($n)';
+  static String temaIconeTabEscluse(Object? n) => 'Escluse ($n)';
+  static String temaIconeRiepilogoTotale(Object? total, Object? sel) => 'Totale pack: $total · Selezionate: $sel';
+  static const temaIconeFullImageChip = 'Full-image · solo forma';
+  static const temaIconeOrigineLabel = 'Origine';
+  static const temaIconeNuovaLabel = 'Nuova';
+  static const temaIconeModoSoloPiatto = 'Solo piatto';
+  static const temaIconeModoInvertiNeutri = 'Inverti neutri';
+  static const temaIconeModoOriginale = 'Mantieni originale';
+  static const temaIconeModoEscludi = 'Escludi';
+  static const temaIconeModoTitolo = 'Modalità controparte';
+  static const temaIconeQaCroma = 'Alterazione colori identità';
+  static const temaIconeQaDettagliInvertiti = 'Dettagli interni invertiti';
+  static const temaIconeQaInternoNonRimosso = 'Interno piatto non rimosso';
+  static const temaIconeQaForoGrigio = 'Foro intrappolato grigio';
+  static const temaIconeQaInternoIncerto = 'Interno incerto da controllare';
+  static const temaIconeQaIncerto = 'Classificazione incerta · verifica visiva';
+  static const temaIconeEsclPack = 'Esclusa dal pack';
+  static const temaIconeEsclMancante = 'Senza icona abbinata';
+  static const temaIconeEsclProtetta = 'Scelta a mano (non toccata dall\'automatico; attiva sopra per creare la copia)';
+  static const temaIconeEsclGiaPronta = 'Coppia già presente';
+  static const temaIconeEsclFile = 'File icona non trovato';
+  static const temaIconeEsclUtente = 'Esclusa per tua scelta';
+  static const temaIconeEsportaQa = 'Esporta log QA';
+  static const temaIconeQaCopiato = 'Log QA copiato';
+  static const temaIconeSelezioneMenu = 'Selezione';
+  static const temaIconeSfondoNeutro = 'Neutro';
+  static String temaIconeRiepilogoBreve(Object? total, Object? sel) =>
+      '$total icone · $sel selezionate';
+  static const pbProgettoPackMod = 'Progetto Pack modificabile (.npack.zip)';
+  static String pbSalvaInCondiviso(Object? name) => 'Salva in "$name"';
+  static const pbRipristinaVersionePack = 'Ripristina versione pack';
+  static const pbCaricaCartellaCondivisa = 'Carica dalla cartella condivisa';
+  static const glyphRegenTitolo = 'Rigenera glyph';
+  static const glyphRegenSub = 'Ricrea i glyph salvati dalle icone già nel pack, senza reimportare';
+  static String glyphRegenProgresso(Object? done, Object? total) => 'Analisi glyph $done/$total…';
+  static String glyphRegenTabNuovi(Object? n) => 'Rigenerati ($n)';
+  static String glyphRegenTabInvariati(Object? n) => 'Invariati ($n)';
+  static String glyphRegenTabControllare(Object? n) => 'Da controllare ($n)';
+  static String glyphRegenTabSaltati(Object? n) => 'Saltati ($n)';
+  static const glyphRegenInvariatoNota = 'Differenza trascurabile · non preselezionato';
+  static const glyphRegenAmbiguoNota = 'Estrazione ambigua · verifica prima di applicare';
+  static const glyphRegenFullImageNota = 'Full-image · nessuno scontorno applicato';
+  static const glyphRegenPrimaLabel = 'Salvato';
+  static const glyphRegenDopoLabel = 'Nuovo';
+  static const glyphRegenApplicaBtn = 'Salva glyph';
+  static String glyphRegenApplicatiMsg(Object? n) => 'Glyph aggiornati per $n icone';
+  static const glyphRegenAnnullaMsg = 'Rigenerazione glyph annullata';
+  static const glyphRegenSaltataSorgente = 'Sorgente icona mancante';
+  static const glyphRegenNessuno = 'Nessun glyph da aggiornare.';
+  static const temaIconeSelLeggibili = 'Seleziona leggibili';
+  static const temaIconeSelSoloPiatto = 'Tutte Solo piatto';
+  static const temaIconeDeselIncerte = 'Deseleziona incerte';
+  static const temaIconeQaSorgenteFullImage = 'Sorgente full-image non verificabile';
+  static const temaIconeSfondoControllo = 'Sfondo controllo';
+  static const consSfondoScacchiera = 'Scacchiera';
+  static const consSfondoScuro = 'Sfondo scuro';
+  static const consSfondoChiaro = 'Sfondo chiaro';
+  static String consSezioneSoloInfo(Object? n) => 'Solo info ($n)';
+  static const consSoloInfoSub = 'Nessuna differenza visibile: nessun Applica richiesto';
+  static const consFullImageBadge = 'Full-image · solo forma';
+  static const pbControlloBtn = 'Controllo';
+  static const pbTemaAutoBreve = 'Auto';
+  static const pbOrigBreve = 'Orig.';
+  static const pbCoperturaPack = 'Copertura pack';
+  static const pbApplicaBreve = 'Applica';
+  static const pbEsportaNipBtn = 'Esporta progetto (.nip)';
+  static String pbEsportaNipOk(Object? name, Object? mb, Object? n) =>
+      'Esportato $name ($mb MB, $n icone)';
+  static String pbEsportaNipOkParziale(
+    Object? name,
+    Object? mb,
+    Object? n,
+    Object? e,
+  ) => 'Esportato $name ($mb MB, $n icone, $e avvisi)';
+  static const pbEsportaImportaPack = 'Esporta / Importa Pack';
+  static const pbEsportaImportaPackSub =
+      'Include appfilter.xml, cutout pronti e impostazioni';
+  static const pbSezioneEsporta = 'Esporta';
+  static const pbPackZipCompleto = 'Pack ZIP completo (.zip)';
+  static const pbPackZipCompletoSub =
+      'PNG 512px, appfilter.xml e cutout pronti per cambiare sfondo';
+  static const pbProgettoPackModSub =
+      'Include impostazioni, opacità piatto, alias e correzioni';
+  static const pbSezioneImporta = 'Importa';
+  static const pbImportaPackZipOProgetto = 'Importa Pack ZIP o Progetto';
+  static const pbImportaPackZipOProgettoSub =
+      'Ripristina icone, associazioni e cutout salvati';
+  static const pbCartellaCondivisaSezione = 'Cartella condivisa (Base ↔ Beta)';
+  static const pbCollegaCartellaCondivisa = 'Collega cartella condivisa';
+  static const pbCollegaCartellaCondivisaSub =
+      'Condivide firma del pack e progetto modificabile tra Base e Beta';
+  static const pbSalvaInCondivisoSub =
+      'Aggiorna cutout, icone e impostazioni per l\'altra app';
+  static const pbCaricaCartellaCondivisaSub =
+      'Ripristina il progetto salvato dall\'altra app';
+  static const pbScollegaCartellaCondivisa = 'Scollega cartella condivisa';
+  static const pbChiaveCondivisaAttiva = 'Chiave di firma condivisa attiva';
+  static const pbToccaPerScollegare = 'Tocca per scollegare';
+  static const pbCartellaCondivisaScollegata = 'Cartella condivisa scollegata';
+  static String pbCartellaCondivisaCollegata(Object? name) =>
+      'Cartella "$name" collegata per firma e sync';
+  static const pbRollbackNessuna = 'Nessuna versione precedente salvata';
+  static String pbRollbackUltimeBuild(Object? n) =>
+      'Ultime $n build applicate su questo dispositivo';
+  static const pbTestGiornoCal = 'Test giorno calendario';
+  static const pbGiornoSimulato = 'Giorno simulato';
+  static const pbTestGiornoCalMenu = 'Test giorno calendario (1..31)';
+  static const pbTestGiornoCalSub =
+      'Verifica layout del giorno senza cambiare ora di sistema';
+  static const pbRollbackTitolo = 'Ripristina versione precedente';
+  static const pbRollbackSub = 'Rollback rapido alle ultime 3 build del pack';
+  static const pbToccaPerConfrontare = 'Tocca per confrontare';
+  static const pbGomma = 'Gomma';
+  static const pbAnnullaTratto = 'Annulla tratto';
+  static const pbSalvaERigenera = 'Salva e rigenera';
+  static const nipSheetTitolo = 'Progetto (.nip)';
+  static const pbEsportaNipSub =
+      'Esporta l\'intero pack con originali e personalizzazioni';
+
+  // Full-app l10n sweep (pack, plate, settings, studio, workspace, QA)
+  static const pbPrevVersionRestored = 'Versione precedente ripristinata';
+  static const pbPhaseDark = 'Scuro';
+  static const pbPhaseLight = 'Chiaro';
+  static const pbPhaseCalDark = 'Calendario scuro';
+  static const pbPhaseCalLight = 'Calendario chiaro';
+  static const pbPlateSaveProfileTitle = 'Salva profilo sfondo';
+  static const pbPlateProfileNameHint = 'Nome profilo';
+  static const pbPlateSaveBtn = 'Salva';
+  static const pbPlateAddProfileChip = '+ Salva profilo';
+  static const pbPlateLightProtection = 'Protezione icone chiare';
+  static const pbPlateContactShadow = 'Micro-ombra di separazione (chiari)';
+  static String pbPlateScopeAll(Object? n) => 'Tutte ($n)';
+  static String pbPlateScopeFiltered(Object? n) => 'Solo filtrate ($n)';
+  static String pbPlateUseCutoutsCount(Object? n) => 'Usa $n cutout salvati (nessun nuovo scontorno)';
+  static const pbPlateUseCutouts = 'Usa cutout salvati (nessun nuovo scontorno)';
+  static const pbPreservedCustomOne = 'Preservata 1 icona personalizzata';
+  static String pbPreservedCustomMany(Object? n) => 'Preservate $n icone personalizzate';
+  static const pbExportSelTitle = 'Esporta selezione (.npack.zip)';
+  static const pbExportSelSub = 'Cutout e impostazioni delle sole app selezionate';
+  static String pbSharedSyncedCount(Object? n) => 'Sincronizzate $n icone nella cartella condivisa';
+  static const pbVerifyPackSub = 'Qualità, coerenza, conflitti e registro';
+  static const settingsAiLowResNone = 'Nessuna icona sorgente sotto 192 px';
+  static String settingsAiLowResDone(Object? n) => 'Migliorate $n icone a bassa risoluzione';
+  static const settingsAiSmallTitle = 'Nitidezza AI su icone piccole (< 192px)';
+  static const settingsAiSmallSub = 'Migliora solo le sorgenti a bassa risoluzione del pack';
+  static const studioSelectOnly = 'Includi solo selezionate';
+  static const studioSelectAll = 'Seleziona tutte';
+  static const studioEditSelected = 'Modifica icona selezionata';
+  static const studioExportZip = 'Esporta ZIP';
+  static const studioClearList = 'Svuota lista';
+  static const wsEditIcon = 'Modifica icona';
+  static const wsCleanAgain = 'Ripulisci';
+  static const wsRemoveFromList = 'Rimuovi dalla lista';
+  static String wsEditIconTitle(Object? name) => 'Modifica icona · $name';
+  static const wsAiEnhancerNaturalDesc = 'Rende i bordi più nitidi ed elimina la sfocatura senza alterare il logo.';
+  static const wsAiEnhancerSharpDesc = 'Rinforza i tratti sottili e massimizza la definizione dei contorni.';
+  static const wsAiEnhancerHint = 'AI Icon Enhancer rifinisce bordi sgranati e tratti sottili senza deformare il logo.';
+  static String wsVariantsLight(Object? n) => 'Varianti Chiare ($n)';
+  static String wsVariantsDark(Object? n) => 'Varianti Scure ($n)';
+  static String wsCalendarDay(Object? d) => 'Calendario $d';
+  static String wsPresetCopy(Object? name) => '$name copia';
+  static const wsPresetLucentHint = 'Rimuove bordi lucidi e sfondi bianchi su plate Lucent';
+  static const ptNoIcon = 'Nessuna icona';
+  static const ptEdit = 'Modifica';
+  static const pbMatchAppName = 'nome app';
+  static const pbMatchFileName = 'nome file';
+  static const qaDetailDarkenedOklch = 'Scurita OKLCh';
+  static const qaDetailNeutralInv = 'Neutro invertito';
+  static const qaDetailMascotOutline = 'Mascotte preservata con bordo';
+  static const qaDetailLightNeutral = 'Variante chiara neutra';
+  static const qaDetailPreserved = 'Dettagli preservati';
+  static const qaDetailPlateOnly = 'Solo piatto';
+  static const qaDetailWeakMascot = 'Contorno mascotte debole';
+  static const qaDetailGreyInterior = 'Interno grigio residuo · usa Solo piatto o Editor';
+  static const qaDetailHalo = 'Possibile alone su bordo cromatico';
+  static const navCreateTab = 'Crea';
+  static const navLayoutTitolo = 'Barra di navigazione';
+  static const navLayout3 = '3 tab (predef.)';
+  static const navLayout5 = '5 tab (esteso)';
+  static const creaStudioSub = 'Pulisci o scontorna icone singole (priorità nel pack)';
+  static const creaWidgetSub = 'Crea o gestisci i widget per la home';
+  static const creaStrumentiSez = 'Strumenti';
 }

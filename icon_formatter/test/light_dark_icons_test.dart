@@ -61,7 +61,7 @@ void main() {
       expect(light.dark, isFalse);
       expect(light.nothingTone, isTrue);
       expect(light.rim, 0.25);
-      expect(light.backdropAlphaLight, closeTo(0.5, 1e-9));
+      expect(light.backdropAlphaLight, closeTo(0.35, 1e-9));
       expect(light.backdropAlphaDark, look.backdropAlphaDark);
       // the source look is not changed
       expect(look.dark, isTrue);

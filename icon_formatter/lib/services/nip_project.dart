@@ -9,6 +9,7 @@ import '../app/state.dart';
 import '../app/storage.dart';
 import '../workspace/workspace_controller.dart';
 import 'nip_service.dart';
+import 'platform_service.dart';
 
 const _channel = MethodChannel('icon_formatter/native');
 
@@ -102,7 +103,5 @@ Future<String?> takeOpenedProject() async {
 
 /// Calls [onOpened] when a .nip file arrives while the app is running (a new VIEW intent).
 void listenOpenedProject(void Function() onOpened) {
-  _channel.setMethodCallHandler((call) async {
-    if (call.method == 'openedFile') onOpened();
-  });
+  PlatformService.listenOpenedFile(onOpened);
 }

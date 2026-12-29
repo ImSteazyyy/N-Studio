@@ -38,6 +38,7 @@ class TreatmentPicker extends StatefulWidget {
     required this.onChanged,
     this.thumbnail,
     this.enabled = true,
+    this.promotePlaceOnly = false,
   });
 
   final EditTreatment value;
@@ -49,69 +50,130 @@ class TreatmentPicker extends StatefulWidget {
   /// False until an image is picked: the cards stay visible but dimmed.
   final bool enabled;
 
+  /// True when the picked image is already a transparent PNG with no background:
+  /// promotes "Solo posizione" into the primary 2x2 grid as recommended.
+  final bool promotePlaceOnly;
+
   @override
   State<TreatmentPicker> createState() => _TreatmentPickerState();
 }
 
-List<TreatmentOption> get _mainOptions => [
-  TreatmentOption(
-    EditTreatment.auto,
-    Icons.auto_awesome_rounded,
-    S.modoAuto,
-    S.ux1bHintAuto,
-    recommended: true,
-  ),
-  TreatmentOption(
-    EditTreatment.asIs,
-    Icons.category_outlined,
-    S.pbOptSimboloT,
-    S.ux1bHintSymbol,
-  ),
-  TreatmentOption(
-    EditTreatment.plateColor,
-    Icons.palette_outlined,
-    S.modoColorePiatto,
-    S.ux1bHintPlate,
-  ),
-  TreatmentOption(
-    EditTreatment.fullBleed,
-    Icons.border_outer_rounded,
-    S.modoBordoPieno,
-    S.ux1bHintFull,
-  ),
-];
+List<TreatmentOption> _mainOptionsFor({required bool promotePlaceOnly}) {
+  if (promotePlaceOnly) {
+    return [
+      TreatmentOption(
+        EditTreatment.placeOnly,
+        Icons.crop_free_rounded,
+        S.pbOptIconaT,
+        S.editSoloPosizioneConsigliato,
+        recommended: true,
+      ),
+      TreatmentOption(
+        EditTreatment.auto,
+        Icons.auto_awesome_rounded,
+        S.modoAuto,
+        S.ux1bHintAuto,
+      ),
+      TreatmentOption(
+        EditTreatment.asIs,
+        Icons.category_outlined,
+        S.pbOptSimboloT,
+        S.ux1bHintSymbol,
+      ),
+      TreatmentOption(
+        EditTreatment.fullBleed,
+        Icons.border_outer_rounded,
+        S.modoBordoPieno,
+        S.ux1bHintFull,
+      ),
+    ];
+  }
+  return [
+    TreatmentOption(
+      EditTreatment.auto,
+      Icons.auto_awesome_rounded,
+      S.modoAuto,
+      S.ux1bHintAuto,
+      recommended: true,
+    ),
+    TreatmentOption(
+      EditTreatment.asIs,
+      Icons.category_outlined,
+      S.pbOptSimboloT,
+      S.ux1bHintSymbol,
+    ),
+    TreatmentOption(
+      EditTreatment.plateColor,
+      Icons.palette_outlined,
+      S.modoColorePiatto,
+      S.ux1bHintPlate,
+    ),
+    TreatmentOption(
+      EditTreatment.fullBleed,
+      Icons.border_outer_rounded,
+      S.modoBordoPieno,
+      S.ux1bHintFull,
+    ),
+  ];
+}
 
-List<TreatmentOption> get _moreOptions => [
-  TreatmentOption(
-    EditTreatment.placeOnly,
-    Icons.crop_free_rounded,
-    S.pbOptIconaT,
-    S.ux1bHintPlace,
-  ),
-  TreatmentOption(
-    EditTreatment.raw,
-    Icons.image_outlined,
-    S.pbOptOriginaleT,
-    S.ux1bHintRaw,
-  ),
-];
+List<TreatmentOption> _moreOptionsFor({required bool promotePlaceOnly}) {
+  if (promotePlaceOnly) {
+    return [
+      TreatmentOption(
+        EditTreatment.plateColor,
+        Icons.palette_outlined,
+        S.modoColorePiatto,
+        S.ux1bHintPlate,
+      ),
+      TreatmentOption(
+        EditTreatment.raw,
+        Icons.image_outlined,
+        S.pbOptOriginaleT,
+        S.ux1bHintRaw,
+      ),
+    ];
+  }
+  return [
+    TreatmentOption(
+      EditTreatment.placeOnly,
+      Icons.crop_free_rounded,
+      S.pbOptIconaT,
+      S.ux1bHintPlace,
+    ),
+    TreatmentOption(
+      EditTreatment.raw,
+      Icons.image_outlined,
+      S.pbOptOriginaleT,
+      S.ux1bHintRaw,
+    ),
+  ];
+}
 
 class _TreatmentPickerState extends State<TreatmentPicker> {
   /// Opened by default when the icon already uses one of the rarer options.
-  late bool _more = _moreOptions.any((o) => o.value == widget.value);
+  late bool _more = _moreOptionsFor(
+    promotePlaceOnly: widget.promotePlaceOnly,
+  ).any((o) => o.value == widget.value);
 
   @override
   Widget build(BuildContext context) {
+    final mainOptions = _mainOptionsFor(
+      promotePlaceOnly: widget.promotePlaceOnly,
+    );
+    final moreOptions = _moreOptionsFor(
+      promotePlaceOnly: widget.promotePlaceOnly,
+    );
     // the cards wait for an image; the fold only shows or hides them, so it always works
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _dimmed(_grid(_mainOptions)),
+        _dimmed(_grid(mainOptions)),
         const SizedBox(height: AppSpace.xs),
         _advancedFold(),
         if (_more) ...[
           const SizedBox(height: AppSpace.xs),
-          _dimmed(_grid(_moreOptions)),
+          _dimmed(_grid(moreOptions)),
         ],
       ],
     );

@@ -15,6 +15,7 @@ import '../services/extra2_auto_backup.dart';
 import '../services/platform_service.dart';
 import '../services/update_check.dart';
 import '../widgets/common.dart';
+import '../widgets/n_components.dart';
 import 'settings_whats_new.dart';
 import '../app/design_tokens.dart';
 
@@ -86,16 +87,20 @@ class SettingsUpdateCard extends StatelessWidget {
       valueListenable: AppState.I.newRelease,
       builder: (context, info, _) {
         if (info == null) return const SizedBox.shrink();
+        final t = context.tokens;
         return Column(
           children: [
-            Glass(
+            Container(
               key: const ValueKey('settings-update'),
-              radius: AppRadius.md,
               padding: const EdgeInsets.fromLTRB(
                 AppSpace.lg,
                 AppSpace.sm,
                 AppSpace.xs,
                 AppSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                color: t.card,
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: Row(
                 children: [
@@ -185,12 +190,11 @@ class SettingsWatchFolderTile extends StatelessWidget {
       listenable: AppState.I,
       builder: (context, _) {
         final dir = AppState.I.watchDir;
-        return ListTile(
+        return NSettingsRow(
           key: const ValueKey('settings-watch-dir'),
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.folder_open_rounded),
-          title: Text(S.wireCartellaOsservata),
-          subtitle: Text(dir ?? S.wireCartellaOsservataSub),
+          icon: Icons.folder_open_rounded,
+          title: S.wireCartellaOsservata,
+          subtitle: dir ?? S.wireCartellaOsservataSub,
           onTap: () => _pick(context),
           trailing: dir == null
               ? null
@@ -255,12 +259,11 @@ class SettingsDiagnosticsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
+    return NSettingsRow(
       key: const ValueKey('settings-diagnostics'),
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.bug_report_outlined),
-      title: Text(S.extra2DiagTitolo),
-      subtitle: Text(S.extra2DiagSub),
+      icon: Icons.bug_report_outlined,
+      title: S.extra2DiagTitolo,
+      subtitle: S.extra2DiagSub,
       onTap: () => copyText(version),
     );
   }
@@ -272,10 +275,14 @@ class SettingsWhatsNewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
+    final t = context.tokens;
+    return Container(
       key: const ValueKey('settings-whats-new'),
-      radius: AppRadius.md,
-      padding: EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: kRowMinHeight),
         child: InkWell(
@@ -334,10 +341,14 @@ class SettingsTourTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Glass(
+    final t = context.tokens;
+    return Container(
       key: const ValueKey('settings-tour'),
-      radius: AppRadius.md,
-      padding: EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: kRowMinHeight),
         child: InkWell(

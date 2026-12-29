@@ -26,23 +26,26 @@ class ImportEntry<T> {
 /// The one import sheet, shared by Studio and the Icons tab: one row per
 /// source, one tap picks a source and closes the sheet with its value.
 class ImportSheet<T> extends StatelessWidget {
-  const ImportSheet({super.key, required this.entries});
+  const ImportSheet({super.key, required this.entries, this.title});
 
   final List<ImportEntry<T>> entries;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
+    final gutter = pageGutter(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.sm,
-        0,
-        AppSpace.sm,
-        AppSpace.md,
-      ),
+      padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, AppSpace.md),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Text(
+            title ?? S.ux3iImportTitle,
+            textAlign: TextAlign.center,
+            style: UiText.sheetTitle(context),
+          ),
+          const SizedBox(height: AppSpace.sm),
           for (final e in entries)
             MenuRow(
               key: ValueKey('import-${e.value}'),
@@ -113,7 +116,6 @@ class _ImportBentoCard<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: t.fg.withValues(alpha: 0.08)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(

@@ -19,8 +19,24 @@ extension PbControllerGenerate on PackBuilderController {
   /// Renders the originals with the current Studio settings (pack mode).
   /// When [dark] is provided and the active look supports light/dark plates,
   /// renders in that polarity instead of the preset's default polarity.
-  Future<void> generateFromOriginals({List<PbRow>? only, bool? dark}) async {
+  /// By default [overwriteCustom] is false: user-customized icons are always
+  /// preserved and counted in [lastSkippedCustomCount]. Pass
+  /// `overwriteCustom: true` only for an explicit single-app reset gesture.
+  Future<void> generateFromOriginals({
+    List<PbRow>? only,
+    bool? dark,
+    bool forceFromApp = false,
+    bool overwriteCustom = false,
+  }) async {
     final st = AppState.I;
+    lastSkippedCustomCount = 0;
+    if (runBatchOverride == null) {
+      syncLightTuningToNative(
+        strength: st.lightProtectionStrength,
+        contactShadow: st.lightContactShadow,
+      );
+    }
+    final rowById = {for (final r in rows) r.original.id: r};
     // icons imported from a pack, folder, or Studio are finished: a bulk render
     // leaves them alone (only missing apps or previously generated icons are
     // rendered; an imported row is rendered again only when asked via "Rielabora")
@@ -29,25 +45,40 @@ extension PbControllerGenerate on PackBuilderController {
         if (r.generatedId != null && !r.generatedId!.startsWith('gen:'))
           r.original.id,
     };
-    final targets =
-        only?.map((r) => r.original).toList() ??
-        [
-          for (final o in originals)
-            if ((o.path != null || o.bytes != null) &&
-                renderOnBulk(
-                  originalId: o.id,
-                  hasStudioIcon: _studioFor(o) != null,
-                  rowFinished: finished.contains(o.id),
-                ))
-              o,
-        ];
-    final forceFromApp = only != null;
-    final wantDual = lightDarkOn && lightDarkSupported;
+    final targets = <PbIcon>[];
+    if (only != null) {
+      for (final r in only) {
+        if (!overwriteCustom && isUserCustomized(r)) {
+          lastSkippedCustomCount++;
+          continue;
+        }
+        targets.add(r.original);
+      }
+    } else {
+      for (final o in originals) {
+        if (o.path == null && o.bytes == null) continue;
+        final row = rowById[o.id];
+        final isCust = row != null
+            ? isUserCustomized(row)
+            : isKeyUserCustomized(o.key);
+        if (!overwriteCustom && isCust) {
+          lastSkippedCustomCount++;
+          continue;
+        }
+        if (renderOnBulk(
+          originalId: o.id,
+          hasStudioIcon: _studioFor(o) != null,
+          rowFinished: finished.contains(o.id),
+        )) {
+          targets.add(o);
+        }
+      }
+    }
+    final wantDual = runBatchOverride == null && lightDarkOn && lightDarkSupported;
     final dualFallbackRows = (targets.isEmpty && wantDual && !forceFromApp)
         ? [
             for (final r in (only ?? rows))
-              if (!r.custom &&
-                  chosenVariant(r) == null &&
+              if (!isUserCustomized(r) &&
                   r.generatedId != null &&
                   (r.original.path != null || r.original.bytes != null))
                 r,
@@ -57,14 +88,14 @@ extension PbControllerGenerate on PackBuilderController {
       return;
     }
     final byId = {for (final t in targets) t.id: t};
-    final rowById = {for (final r in rows) r.original.id: r};
     final out = await AppPaths.I.outputSession('builder');
     final items = <BatchItem>[];
     final toCache = <({String key, String path})>[];
     for (final o in targets) {
-      // When the user explicitly asks to regenerate from the installed app
-      // (`only != null`), always cut from the app's own icon rather than
-      // reusing a previously cached master (which may belong to a pack icon).
+      // When [forceFromApp] is true (explicit "Rielabora" from the installed
+      // app), cut again from the app's own icon rather than reusing a cached
+      // master. For plate-only changes, reuse the cached master in
+      // ForegroundStore so segmentation does not run again from scratch.
       final src = forceFromApp
           ? (path: o.path, cutOut: !o.alphaForeground)
           : _lookSource(o);
@@ -80,7 +111,7 @@ extension PbControllerGenerate on PackBuilderController {
           bytes: src.path == null ? o.bytes : null,
           output: p.join(
             out,
-            '${sanitizeDrawableName(name: o.package.isNotEmpty ? o.package : o.title)}_${o.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
+            '${_sanitizeDrawable(o.package.isNotEmpty ? o.package : o.title)}_${o.id.hashCode.toUnsigned(32).toRadixString(16)}.png',
           ),
           // Reuse the cached level-1 glyph when present; otherwise cut out once.
           segment: !src.cutOut
@@ -94,13 +125,28 @@ extension PbControllerGenerate on PackBuilderController {
     }
     _set(S.pbGenerazione(0, items.length), prog: 0, running: true);
     _deferAppSaves = true;
-    final cancel = CancelToken();
+    final cancel = runBatchOverride != null
+        ? _dummyCancelToken()
+        : CancelToken();
     _runCancel = cancel;
     var done = 0;
     var okCount = 0;
+    var reviewCount = 0;
+    var unlockedAny = false;
+    String? fatalErr;
+    final notifyBatch =
+        Platform.isAndroid && runBatchOverride == null && items.length > 8;
+    var lastNotifPush = DateTime.fromMillisecondsSinceEpoch(0);
     try {
+      if (notifyBatch) {
+        unawaited(
+          PlatformService.processingStart(items.length, source: 'builder'),
+        );
+      }
       if (targets.isNotEmpty) {
-        final baseSettings = (dark != null && _packLook != null)
+        final baseSettings = packSettingsOverride != null
+            ? packSettingsOverride!()
+            : (dark != null && _packLook != null)
             ? _lookSettings(dark)
             : _withPlate(
                 st.settingsFor(
@@ -109,12 +155,20 @@ extension PbControllerGenerate on PackBuilderController {
                   seg: st.packSegment,
                 ),
               );
-        await for (final ev in runBatch(
-          items: items,
-          settings: baseSettings,
-          threads: st.threads,
-          cancel: cancel,
-        )) {
+        final stream = runBatchOverride != null
+            ? runBatchOverride!(
+                items: items,
+                settings: baseSettings,
+                threads: st.threads,
+                cancel: cancel,
+              )
+            : runBatch(
+                items: items,
+                settings: baseSettings,
+                threads: st.threads,
+                cancel: cancel,
+              );
+        await for (final ev in stream) {
           done = ev.done;
           final r = ev.result;
           final o = byId[r.id];
@@ -122,6 +176,7 @@ extension PbControllerGenerate on PackBuilderController {
             _evictImage(r.output);
             final gid = 'gen:${o.id}';
             okCount++;
+            if (r.ambiguous) reviewCount++;
             // a scan of the whole list per icon was quadratic over a 5000 batch
             if (_genById.containsKey(gid)) {
               generated.removeWhere((g) => g.id == gid);
@@ -141,10 +196,10 @@ extension PbControllerGenerate on PackBuilderController {
             _changedKeys.remove(o.key);
             if (o.id.startsWith('app:')) unawaited(_rememberFingerprint(o));
             final row = rowById[o.id];
-            if (row != null && (forceFromApp || !row.custom)) {
-              if (forceFromApp && row.custom) {
-                custom.remove(row.original.key);
-                row.custom = false;
+            if (row != null && (overwriteCustom || !isUserCustomized(row))) {
+              if (overwriteCustom && isUserCustomized(row)) {
+                _clearCustomLock(row, deleteFiles: true);
+                unlockedAny = true;
               }
               if (forceFromApp) {
                 lightVariantByKey.remove(row.original.key);
@@ -154,6 +209,7 @@ extension PbControllerGenerate on PackBuilderController {
               row.baseGeneratedId = gid;
               row.auto = MatchState.confident;
               row.manual = false;
+              row.original.isFresh = false;
               row.changedOriginal = false;
               row.reason = S.pbRielaborata;
               _forgetChoice(row);
@@ -165,15 +221,31 @@ extension PbControllerGenerate on PackBuilderController {
             prog: ev.total == 0 ? null : done / ev.total,
             throttle: done < ev.total,
           );
+          if (notifyBatch) {
+            final now = DateTime.now();
+            if (done == ev.total ||
+                now.difference(lastNotifPush).inMilliseconds >= 500) {
+              lastNotifPush = now;
+              unawaited(
+                PlatformService.processingProgress(
+                  done,
+                  ev.total,
+                  source: 'builder',
+                ).then((stop) {
+                  if (stop) cancelGeneration();
+                }),
+              );
+            }
+          }
         }
         if (okCount > 0) {
           _log(
             only == null ? S.packLogCreate(okCount) : S.packLogRielabora(okCount),
           );
         }
-        if (only == null) await _redoCustom();
+        if (only == null || !forceFromApp) await _redoCustom();
         // the cut-out of every app cut here is kept for the plate-only renders
-        if (toCache.isNotEmpty) {
+        if (toCache.isNotEmpty && runBatchOverride == null) {
           await keepMasters(
             ForegroundStore.shared,
             toCache,
@@ -185,15 +257,13 @@ extension PbControllerGenerate on PackBuilderController {
         final dualRows = only != null
             ? [
                 for (final r in only)
-                  if (!r.custom &&
-                      chosenVariant(r) == null &&
+                  if (!isUserCustomized(r) &&
                       (r.original.path != null || r.original.bytes != null))
                     r,
               ]
             : [
                 for (final r in rows)
-                  if (!r.custom &&
-                      chosenVariant(r) == null &&
+                  if (!isUserCustomized(r) &&
                       r.generatedId != null &&
                       (r.original.path != null || r.original.bytes != null))
                     r,
@@ -203,12 +273,12 @@ extension PbControllerGenerate on PackBuilderController {
           final night = await _renderLook(
             dualRows,
             dark: true,
-            phaseLabel: 'Scuro',
+            phaseLabel: S.pbPhaseDark,
           );
           final day = await _renderLook(
             dualRows,
             dark: false,
-            phaseLabel: 'Chiaro',
+            phaseLabel: S.pbPhaseLight,
           );
           for (final r in dualRows) {
             final dPath = day[r.original.id];
@@ -225,7 +295,24 @@ extension PbControllerGenerate on PackBuilderController {
           await _ensureCalendarLightDarkVariants(force: true);
         }
       }
+    } catch (e) {
+      fatalErr = e.toString();
+      rethrow;
     } finally {
+      if (notifyBatch) {
+        unawaited(
+          PlatformService.processingDone(
+            ok: fatalErr == null,
+            cancelled: cancel.isCancelled(),
+            done: okCount,
+            total: items.length,
+            source: 'builder',
+            reviewCount: reviewCount,
+            protectedCount: lastSkippedCustomCount,
+            errorHint: fatalErr,
+          ),
+        );
+      }
       _runCancel = null;
       _deferAppSaves = false;
       if (_appSavePending) {
@@ -234,10 +321,20 @@ extension PbControllerGenerate on PackBuilderController {
       }
       _recount();
       _set(S.pbGenerateCaricate(generated.length), running: false);
-      unawaited(st.pruneCutouts());
+      if (unlockedAny) {
+        await flushPersist();
+        await syncCustomPackages();
+      }
+      if (runBatchOverride == null) {
+        unawaited(st.pruneCutouts());
+      }
     }
     if (only == null) await match();
+    unawaited(maybeRunPostImportConsistencyCheck());
   }
+
+  /// Placeholder token used only when [runBatchOverride] supplies synthetic events in tests.
+  CancelToken _dummyCancelToken() => _FakeCancelToken();
 
   /// Studio icons sent to the Pack, rendered from their source with the Pack's own
   /// settings. A stored cut-out (alphaForeground) is plated once; the render goes to
@@ -250,6 +347,10 @@ extension PbControllerGenerate on PackBuilderController {
     ];
     if (todo.isEmpty) return;
     final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
     final out = await AppPaths.I.outputSession('builder');
     final byId = {for (final g in todo) g.id: g};
     final items = [
@@ -292,14 +393,24 @@ extension PbControllerGenerate on PackBuilderController {
     if (originals.isEmpty) return;
     _set(S.pbAbbinamento, running: true);
     try {
-      if (!_sigCacheSet) {
+      _reindex();
+      _migrateCustomLocks();
+      if (!_sigCacheSet && (generated.isNotEmpty || setMatchCacheFileOverride != null)) {
         _sigCacheSet = true;
-        await setMatchCacheFile(
-          path: p.join(AppPaths.I.root.path, 'match_signatures.bin'),
-        );
+        final cachePath = p.join(AppPaths.I.root.path, 'match_signatures.bin');
+        if (setMatchCacheFileOverride != null) {
+          await setMatchCacheFileOverride!(cachePath);
+        } else {
+          await setMatchCacheFile(path: cachePath);
+        }
       }
       final res = generated.isEmpty
           ? const <MatchOutput>[]
+          : matchIconsOverride != null
+          ? await matchIconsOverride!(
+              originals: [for (final o in originals) o.toInput()],
+              generated: [for (final g in generated) g.toInput()],
+            )
           : await matchIcons(
               originals: [for (final o in originals) o.toInput()],
               generated: [for (final g in generated) g.toInput()],
@@ -341,12 +452,14 @@ extension PbControllerGenerate on PackBuilderController {
         final c = corr[row.original.key];
         if (c != null) {
           row.excluded = c['excluded'] == true;
+          row.customLocked = c['customLocked'] == true;
           // saved by icon id now; an older save holds the app key (first icon of it)
           final gk = c['generated'] as String?;
           final pick = gk == null ? null : (_genById[gk] ?? genByKey[gk]);
           if (pick != null) {
             row.generatedId = pick.id;
             row.manual = true;
+            row.customLocked = true;
             row.reason = S.pbCorrezioneSalvata;
           }
         }
@@ -355,18 +468,48 @@ extension PbControllerGenerate on PackBuilderController {
           row.original.isFresh = corr[row.original.key]?['fresh'] == true;
         }
         _applyCustom(row);
-        _applyStudio(row);
-        // an added app never reuses a pack, Studio or saved icon: only its own render
-        if (row.original.isFresh) {
+        if (_applyStudio(row)) {
+          row.customLocked = true;
+        }
+        row.baseGeneratedId = row.generatedId;
+        _linkVariant(row);
+        if (row.variant) {
+          row.customLocked = true;
+        }
+        // A customization whose icon file vanished on disk must never stay
+        // stuck in confident state without a valid image.
+        final resolved = generatedById(row.generatedId);
+        if (row.generatedId != null && !_iconFilePresent(resolved)) {
+          row.generatedId = null;
+          row.baseGeneratedId = null;
+          row.custom = false;
+          row.manual = false;
+          row.variant = false;
+          row.customLocked = false;
+          row.auto = MatchState.missing;
+          row.reason = S.pbNessunaIcona;
+        } else if (row.generatedId == null) {
+          row.custom = false;
+          row.manual = false;
+          row.variant = false;
+          row.customLocked = false;
+        }
+        // an added app never reuses a pack, Studio or saved icon: only its own render,
+        // EXCEPT when the user already customized this app (customization always wins).
+        if (row.original.isFresh && !isUserCustomized(row)) {
           final own = generatedById('gen:${row.original.id}');
           row.generatedId = own?.id;
+          row.baseGeneratedId = row.generatedId;
           row.manual = false;
           row.auto = own == null ? MatchState.missing : MatchState.confident;
           row.reason = own == null ? S.ux1bGenNotice : S.pbRielaborata;
+        } else if (isUserCustomized(row)) {
+          row.original.isFresh = false;
+          row.changedOriginal = false;
+          _changedKeys.remove(row.original.key);
+        } else {
+          row.changedOriginal = _changedKeys.contains(row.original.key);
         }
-        row.changedOriginal = _changedKeys.contains(row.original.key);
-        row.baseGeneratedId = row.generatedId;
-        _linkVariant(row);
       }
       _recount();
       final n = rows.where((r) => r.state == PbState.confident).length;
@@ -382,7 +525,7 @@ extension PbControllerGenerate on PackBuilderController {
     if (o.package.isEmpty) return null;
     PbIcon? byComp, byPkg;
     for (final g in among ?? generated) {
-      if (!g.id.startsWith('studio:') || g.path == null) continue;
+      if (!g.id.startsWith('studio:') || !_iconFilePresent(g)) continue;
       final pkg = g.package.isNotEmpty ? g.package : null;
       if (pkg == o.package) {
         if (g.activity.isNotEmpty && g.activity == o.activity) byComp = g;
@@ -441,7 +584,13 @@ extension PbControllerGenerate on PackBuilderController {
   void _applyCustom(PbRow row) {
     final c = custom[row.original.key];
     if (c == null) return;
+    final path = c['path'];
     final id = 'custom:${row.original.key}';
+    if (path == null || path.isEmpty || !File(path).existsSync()) {
+      generated.removeWhere((g) => g.id == id);
+      _genById.remove(id);
+      return;
+    }
     var g = _genById[id];
     if (g == null) {
       g = PbIcon(
@@ -449,20 +598,100 @@ extension PbControllerGenerate on PackBuilderController {
         label: row.original.label,
         package: row.original.package,
         activity: row.original.activity,
-        file: p.basename(c['path']!),
-        path: c['path'],
+        file: p.basename(path),
+        path: path,
       );
       generated.add(g);
       _genById[id] = g;
     }
     row.generatedId = id;
     row.custom = true;
+    row.customLocked = true;
+    row.changedOriginal = false;
+    row.original.isFresh = false;
     row.reason = S.pbIconaPersonalizzata;
+  }
+
+  /// Marks [row] as user-customized in persistent `packCorrections`.
+  void _setCustomLock(PbRow row, String origin) {
+    final key = row.original.key;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    row.customLocked = true;
+    row.changedOriginal = false;
+    row.original.isFresh = false;
+    _changedKeys.remove(key);
+    final old = AppState.I.packCorrections[key] ?? {};
+    final next = {
+      ...old,
+      'customLocked': true,
+      'customOrigin': origin,
+      'customAtMs': nowMs,
+      'fresh': false,
+    };
+    if (_deferAppSaves) {
+      AppState.I.packCorrections[key] = next;
+      _appSavePending = true;
+    } else {
+      AppState.I.update(() => AppState.I.packCorrections[key] = next);
+    }
+  }
+
+  /// Removes every user-customization lock and metadata on [row] (explicit restore).
+  void _clearCustomLock(PbRow row, {bool deleteFiles = false}) {
+    final key = row.original.key;
+    final c = custom.remove(key);
+    if (c != null) {
+      final id = 'custom:$key';
+      generated.removeWhere((g) => g.id == id);
+      _genById.remove(id);
+      if (deleteFiles) {
+        if (c['path'] != null) {
+          try {
+            File(c['path']!).deleteSync();
+          } catch (_) {}
+        }
+        if (c['src'] != null) {
+          try {
+            File(c['src']!).deleteSync();
+          } catch (_) {}
+        }
+      }
+    }
+    // Remove Studio override for this app so an explicit reset is not re-claimed on match().
+    final stIcon = _studioFor(row.original);
+    if (stIcon != null) {
+      generated.removeWhere((g) => g.id == stIcon.id);
+      _genById.remove(stIcon.id);
+    }
+    row.custom = false;
+    row.manual = false;
+    row.variant = false;
+    row.customLocked = false;
+    final old = Map<String, dynamic>.from(AppState.I.packCorrections[key] ?? {});
+    old.remove('customLocked');
+    old.remove('customOrigin');
+    old.remove('customAtMs');
+    old.remove('generated');
+    old.remove('variant');
+    void apply() {
+      if (old.isEmpty) {
+        AppState.I.packCorrections.remove(key);
+      } else {
+        AppState.I.packCorrections[key] = old;
+      }
+    }
+
+    if (_deferAppSaves) {
+      apply();
+      _appSavePending = true;
+    } else {
+      AppState.I.update(apply);
+    }
   }
 
   void _save(PbRow row) {
     final g = generatedById(row.generatedId);
-    // keeps the other saved fields (label, aliases, variants, keepWhite)
+    // keeps the other saved fields (label, aliases, variants, keepWhite, customLocked)
     final old = AppState.I.packCorrections[row.original.key] ?? {};
     void apply() => AppState.I.packCorrections[row.original.key] = {
       ...old,
@@ -471,6 +700,7 @@ extension PbControllerGenerate on PackBuilderController {
           ? (g.id.startsWith('pk') ? g.key : g.id)
           : null,
       'excluded': row.excluded,
+      'fresh': row.original.isFresh,
     };
     // a batch saves per icon: one app-wide rebuild and one disk save at the end
     if (_deferAppSaves) {
@@ -482,14 +712,19 @@ extension PbControllerGenerate on PackBuilderController {
   }
 
   void assign(PbRow row, PbIcon g) {
+    _genById[g.id] = g;
     row.generatedId = g.id;
     row.baseGeneratedId = g.id;
     row.manual = true;
     row.reason = S.pbAssegnataManualmente;
     _forgetChoice(row);
+    _setCustomLock(row, 'manual');
     _save(row);
+    if (row.original.path != null) unawaited(_rememberFingerprint(row.original));
     _recount();
     notifyListeners();
+    unawaited(flushPersist());
+    unawaited(syncCustomPackages());
   }
 
   /// Per app: keep the white areas closed inside the symbol (Calendar's
@@ -508,7 +743,7 @@ extension PbControllerGenerate on PackBuilderController {
     }
     AppState.I.update(() => AppState.I.packCorrections[row.original.key] = c);
     notifyListeners();
-    await generateFromOriginals(only: [row]);
+    await generateFromOriginals(only: [row], forceFromApp: true);
   }
 
   void setExcluded(PbRow row, bool v) {
@@ -540,12 +775,20 @@ extension PbControllerGenerate on PackBuilderController {
   }
 
   /// Settings of the pack mode with the per-icon treatment applied.
+  /// When [dark] is provided and the active look supports light/dark polarity,
+  /// overrides the plate polarity for preview/export in the Editor.
   ProcessSettings editSettings(
     EditTreatment t, {
     int? size,
     double? toleranceOverride,
+    double? glyphScaleOverride,
+    bool? dark,
   }) {
     final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
     final seg = toleranceOverride == null
         ? st.packSegment
         : copySegment(st.packSegment, tolerance: toleranceOverride);
@@ -563,8 +806,27 @@ extension PbControllerGenerate on PackBuilderController {
       EditTreatment.placeOnly => LucentStrategy.tile,
       _ => LucentStrategy.auto,
     };
+    final overrideScale = glyphScaleOverride?.clamp(0.42, 0.92).toDouble();
     var bg = s.background;
-    if (bg is BackgroundSettings_Lucent) {
+    if (dark != null && _packLook != null) {
+      final l = lookInMode(_packLook!, dark: dark).toSettings();
+      bg = BackgroundSettings.lucent(
+        params: LucentSettings(
+          ink: l.ink,
+          backdrop: l.backdrop,
+          shape: l.shape,
+          customShape: l.customShape,
+          nothingTone: l.nothingTone,
+          monochrome: l.monochrome,
+          keepComposition: l.keepComposition,
+          glyphScale: overrideScale ?? l.glyphScale,
+          rim: l.rim,
+          launcherShadow: l.launcherShadow,
+          launcherEncode: l.launcherEncode,
+          strategy: strategy,
+        ),
+      );
+    } else if (bg is BackgroundSettings_Lucent) {
       final l = bg.params;
       bg = BackgroundSettings.lucent(
         params: LucentSettings(
@@ -575,7 +837,7 @@ extension PbControllerGenerate on PackBuilderController {
           nothingTone: l.nothingTone,
           monochrome: l.monochrome,
           keepComposition: l.keepComposition,
-          glyphScale: l.glyphScale,
+          glyphScale: overrideScale ?? l.glyphScale,
           rim: l.rim,
           launcherShadow: l.launcherShadow,
           launcherEncode: l.launcherEncode,
@@ -598,17 +860,31 @@ extension PbControllerGenerate on PackBuilderController {
     String source,
     EditTreatment t, {
     double? toleranceOverride,
+    double? glyphScaleOverride,
+    bool? dark,
   }) {
     _lastEdit = (source, t);
-    return _renderEditAt(source, t, null, toleranceOverride: toleranceOverride);
+    return _renderEditAt(
+      source,
+      t,
+      null,
+      toleranceOverride: toleranceOverride,
+      glyphScaleOverride: glyphScaleOverride,
+      dark: dark,
+    );
   }
 
   /// Small render of [t] (about [size] px) for the treatment picker: the same
   /// engine path as [renderEdit], kept apart from the big preview's state.
-  Future<Uint8List> renderEditThumb(String source, EditTreatment t, int size) {
+  Future<Uint8List> renderEditThumb(
+    String source,
+    EditTreatment t,
+    int size, {
+    bool? dark,
+  }) {
     // "Originale" is the source itself: no engine call needed
     if (t == EditTreatment.raw) return File(source).readAsBytes();
-    return _renderEditAt(source, t, size);
+    return _renderEditAt(source, t, size, dark: dark);
   }
 
   Future<Uint8List> _renderEditAt(
@@ -616,6 +892,8 @@ extension PbControllerGenerate on PackBuilderController {
     EditTreatment t,
     int? size, {
     double? toleranceOverride,
+    double? glyphScaleOverride,
+    bool? dark,
   }) async {
     if (t == EditTreatment.raw) {
       final dest = p.join(await AppPaths.I.workDir('edit'), 'raw.png');
@@ -631,12 +909,24 @@ extension PbControllerGenerate on PackBuilderController {
       await importAsPng(src: source, dest: dest);
       return composeGlyphPng(
         glyphPng: await File(dest).readAsBytes(),
-        settings: editSettings(t, size: size, toleranceOverride: toleranceOverride),
+        settings: editSettings(
+          t,
+          size: size,
+          toleranceOverride: toleranceOverride,
+          glyphScaleOverride: glyphScaleOverride,
+          dark: dark,
+        ),
       );
     }
     final r = await previewFile(
       path: source,
-      settings: editSettings(t, size: size, toleranceOverride: toleranceOverride),
+      settings: editSettings(
+        t,
+        size: size,
+        toleranceOverride: toleranceOverride,
+        glyphScaleOverride: glyphScaleOverride,
+        dark: dark,
+      ),
     );
     return r.png;
   }
@@ -648,7 +938,7 @@ extension PbControllerGenerate on PackBuilderController {
     _handEdit.remove(row.original.key);
     await Directory(_customDir).create(recursive: true);
     final name =
-        '${sanitizeDrawableName(name: row.original.package.isNotEmpty ? row.original.package : row.original.title)}_${DateTime.now().millisecondsSinceEpoch}.png';
+        '${_sanitizeDrawable(row.original.package.isNotEmpty ? row.original.package : row.original.title)}_${DateTime.now().millisecondsSinceEpoch}.png';
     final path = p.join(_customDir, name);
     await File(path).writeAsBytes(png, flush: true);
     _evictImage(path);
@@ -690,9 +980,15 @@ extension PbControllerGenerate on PackBuilderController {
     row.variant = false;
     _applyCustom(row);
     row.baseGeneratedId = row.generatedId;
+    _setCustomLock(row, 'edit');
+    if (row.original.path != null) {
+      await _rememberFingerprint(row.original);
+    }
     _recount();
     status = S.pbIconaAggiornata(row.original.title);
     notifyListeners();
+    await flushPersist();
+    await syncCustomPackages();
   }
 
   /// Source and treatment of [row]'s hand-made icon, when its source file is there.
@@ -737,24 +1033,22 @@ extension PbControllerGenerate on PackBuilderController {
 
   bool hasCustom(PbRow row) => custom.containsKey(row.original.key);
 
-  /// Back to the icon used before "Edit icon".
+  /// Back to the icon used before manual customization ("Edit icon", manual
+  /// pick, variant, or Studio icon) and removes the customization lock.
   Future<void> restoreEdit(PbRow row) async {
-    final c = custom.remove(row.original.key);
-    if (c == null) return;
-    final id = 'custom:${row.original.key}';
-    generated.removeWhere((g) => g.id == id);
-    _genById.remove(id);
-    try {
-      await File(c['path']!).delete();
-    } catch (_) {}
-    row.custom = false;
-    final prev = generatedById(c['prev']);
+    final prevId = custom[row.original.key]?['prev'];
+    if (!isUserCustomized(row)) return;
+    _clearCustomLock(row, deleteFiles: true);
+    final prev = generatedById(prevId) ?? generatedById('gen:${row.original.id}');
     row.baseGeneratedId = prev?.id;
+    row.generatedId = prev?.id;
     _linkVariant(row);
     _recount();
     row.reason = prev == null ? S.pbNessunaIcona : S.pbRipristinata;
     status = S.pbIconaRipristinata(row.original.title);
     notifyListeners();
+    await flushPersist();
+    await syncCustomPackages();
   }
 
   /// Builds the pack folder (drawables, appfilter.xml, mapping.json).
@@ -830,8 +1124,7 @@ extension PbControllerGenerate on PackBuilderController {
     if (!lightDarkOn || !supportsLightDark(_packLook) || busy) return;
     final targets = [
       for (final r in rows)
-        if (!r.custom &&
-            chosenVariant(r) == null &&
+        if (!isUserCustomized(r) &&
             r.generatedId != null &&
             (r.original.path != null ||
                 r.original.bytes != null ||
@@ -854,26 +1147,19 @@ extension PbControllerGenerate on PackBuilderController {
     }
   }
 
-  /// Light and dark icons: each plain icon rendered twice, the light plate for
-  /// day and the dark plate for night. Null when the option is off or the look
-  /// has one tone. Hand-made and Studio icons keep their single image.
+  /// Light and dark icons: uses persisted OKLab/Studio/generated dark+light
+  /// pairs for every row that has both files on disk (including protected
+  /// custom icons that the user explicitly paired), and renders any remaining
+  /// non-customized icons when [lightDarkOn] is active.
   Future<Map<String, (String, String)>?> _lightDarkVariants(
     List<PbRow> ok,
   ) async {
-    if (!lightDarkOn || !supportsLightDark(_packLook)) return null;
-    // Render both light and dark plates for every app with a source image
-    // (including Studio imports), keeping per-app custom edits and chosen variants intact.
-    final plain = [
-      for (final r in ok)
-        if (!r.custom &&
-            chosenVariant(r) == null &&
-            (r.original.path != null || r.original.bytes != null))
-          r,
-    ];
-    if (plain.isEmpty) return null;
+    if (!lightDarkOn && iconThemeMode != IconPackThemeMode.followSystem) {
+      return null;
+    }
     final out = <String, (String, String)>{};
     final missing = <PbRow>[];
-    for (final r in plain) {
+    for (final r in ok) {
       final l = lightVariantByKey[r.original.key];
       final d = darkVariantByKey[r.original.key];
       if (l != null &&
@@ -881,7 +1167,9 @@ extension PbControllerGenerate on PackBuilderController {
           File(l).existsSync() &&
           File(d).existsSync()) {
         out[r.original.key] = (l, d);
-      } else {
+      } else if (supportsLightDark(_packLook) &&
+          !isUserCustomized(r) &&
+          (r.original.path != null || r.original.bytes != null)) {
         missing.add(r);
       }
     }
@@ -890,12 +1178,12 @@ extension PbControllerGenerate on PackBuilderController {
       final night = await _renderLook(
         missing,
         dark: true,
-        phaseLabel: 'Scuro',
+        phaseLabel: S.pbPhaseDark,
       );
       final day = await _renderLook(
         missing,
         dark: false,
-        phaseLabel: 'Chiaro',
+        phaseLabel: S.pbPhaseLight,
       );
       for (final r in missing) {
         final dPath = day[r.original.id];
@@ -907,10 +1195,10 @@ extension PbControllerGenerate on PackBuilderController {
         }
       }
     }
-    if (calendars.isNotEmpty) {
+    if (calendars.isNotEmpty && supportsLightDark(_packLook)) {
       await _ensureCalendarLightDarkVariants();
     }
-    return out;
+    return out.isEmpty ? null : out;
   }
 
   /// Forces the latest icons sent from Studio to take effect across matching
@@ -929,25 +1217,30 @@ extension PbControllerGenerate on PackBuilderController {
         r.baseGeneratedId = g.id;
         r.manual = false;
         r.custom = false;
+        r.customLocked = true;
+        r.changedOriginal = false;
         r.original.isFresh = false;
+        _changedKeys.remove(r.original.key);
         r.auto = MatchState.confident;
         r.reason = S.pbDaStudio;
         final corr = AppState.I.packCorrections[r.original.key];
-        if (corr != null) {
-          AppState.I.update(
-            () => AppState.I.packCorrections[r.original.key] = {
-              ...corr,
-              'generated': null,
-              'fresh': false,
-            },
-          );
-        }
+        AppState.I.update(
+          () => AppState.I.packCorrections[r.original.key] = {
+            ...?corr,
+            'generated': null,
+            'fresh': false,
+            'customLocked': true,
+            'customOrigin': 'studio',
+            'customAtMs': DateTime.now().millisecondsSinceEpoch,
+          },
+        );
         updated++;
       }
     }
     _recount();
-    _persist();
     notifyListeners();
+    await flushPersist();
+    await syncCustomPackages();
     if (lightDarkOn && lightDarkSupported) {
       for (final r in rows) {
         final g = generatedById(r.generatedId);
@@ -975,6 +1268,10 @@ extension PbControllerGenerate on PackBuilderController {
     String? phaseLabel,
   }) async {
     final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
     final out = await AppPaths.I.outputSession(dark ? 'packnight' : 'packday');
     final settings = _lookSettings(dark);
     final done = <String, String>{};
@@ -1082,6 +1379,10 @@ extension PbControllerGenerate on PackBuilderController {
       required String phaseLabel,
     }) async {
       final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
       final out = await AppPaths.I.outputSession(
         dark ? 'calnight' : 'calday',
       );
@@ -1122,11 +1423,11 @@ extension PbControllerGenerate on PackBuilderController {
 
     final darkMap = await renderCalLook(
       dark: true,
-      phaseLabel: 'Calendario scuro',
+      phaseLabel: S.pbPhaseCalDark,
     );
     final lightMap = await renderCalLook(
       dark: false,
-      phaseLabel: 'Calendario chiaro',
+      phaseLabel: S.pbPhaseCalLight,
     );
     for (final entry in darkMap.entries) {
       calendarDarkVariantByKey[entry.key] = entry.value;
@@ -1150,6 +1451,10 @@ extension PbControllerGenerate on PackBuilderController {
   /// The pack's settings with the Lucent plate in the dark or the light mode.
   ProcessSettings _lookSettings(bool dark) {
     final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
     final s = st.settingsFor(
       st.packMode,
       presetId: st.packPresetId,
@@ -1180,6 +1485,10 @@ extension PbControllerGenerate on PackBuilderController {
   /// still render day and night plates.
   LucentConfig? get _packLook {
     final st = AppState.I;
+    syncLightTuningToNative(
+      strength: st.lightProtectionStrength,
+      contactShadow: st.lightContactShadow,
+    );
     return switch (st.packMode) {
       StudioMode.translucent => st.lucent,
       StudioMode.preset => st.presetById(st.packPresetId).lucent,
@@ -1307,4 +1616,22 @@ extension PbControllerGenerate on PackBuilderController {
     }
     return n;
   }
+}
+
+/// Pure-Dart CancelToken stub used only when [PackBuilderController.runBatchOverride]
+/// is injected in host unit tests (avoids loading the Rust FFI DLL).
+class _FakeCancelToken implements CancelToken {
+  bool _cancelled = false;
+
+  @override
+  void cancel() => _cancelled = true;
+
+  @override
+  void dispose() {}
+
+  @override
+  bool get isDisposed => false;
+
+  @override
+  bool isCancelled() => _cancelled;
 }

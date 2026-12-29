@@ -17,7 +17,7 @@ List<int> packIconIndexes(List<String> rels, Map<String, (String, String)> compo
   final best = <String, int>{};
   for (var i = 0; i < rels.length; i++) {
     final rel = rels[i].replaceAll('\\', '/');
-    if (rel.startsWith('icons/')) continue;
+    if (rel.startsWith('icons/') || rel.startsWith('cutouts/')) continue;
     final stem = rel.split('/').last.replaceFirst(RegExp(r'\.[^.]*$'), '').toLowerCase();
     if (dayDrawable.hasMatch(stem)) continue;
     final c = componentOf[stem];
@@ -52,7 +52,7 @@ List<PackDayRef> packCalendarDays(List<String> rels, Map<String, (String, String
   final out = <PackDayRef>[];
   for (var i = 0; i < rels.length; i++) {
     final rel = rels[i].replaceAll('\\', '/');
-    if (rel.startsWith('icons/')) continue;
+    if (rel.startsWith('icons/') || rel.startsWith('cutouts/')) continue;
     final stem = rel.split('/').last.replaceFirst(RegExp(r'\.[^.]*$'), '').toLowerCase();
     final m = _dayDrawable.firstMatch(stem);
     if (m == null) continue;

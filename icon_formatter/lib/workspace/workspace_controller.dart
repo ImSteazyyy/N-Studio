@@ -346,7 +346,7 @@ class WorkspaceController extends ChangeNotifier {
             name: uniqueStem(stem),
             rel: p.basename(d.path),
             path: d.path,
-            label: 'Calendario ${d.day}',
+            label: S.wsCalendarDay(d.day),
             package: d.package,
             activity: d.activity,
           )

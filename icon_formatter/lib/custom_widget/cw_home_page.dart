@@ -22,10 +22,13 @@ import 'cw_templates.dart';
 /// The Widget tab: the custom widgets the user made, the starter templates,
 /// and the two built-in widgets (pack status and Quick apps).
 class CwHomePage extends StatefulWidget {
-  const CwHomePage({super.key, this.store});
+  const CwHomePage({super.key, this.store, this.showBack = false});
 
   /// Where the widgets are kept. Null: the app's data folder.
   final CwStore? store;
+
+  /// When pushed inside a nested navigator (from Create), show a back arrow.
+  final bool showBack;
 
   @override
   State<CwHomePage> createState() => _CwHomePageState();
@@ -44,7 +47,11 @@ class _CwHomePageState extends State<CwHomePage> {
         (AppPaths.ready
             ? CwStore(Directory(p.join(AppPaths.I.root.path, 'custom_widgets')))
             : null);
-    _load();
+    if (_store == null) {
+      _loaded = true;
+    } else {
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -174,45 +181,93 @@ class _CwHomePageState extends State<CwHomePage> {
       body: SafeArea(
         bottom: false,
         child: !_loaded
-            ? const SizedBox.shrink()
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  kPageGutter,
-                  AppSpace.md,
-                  kPageGutter,
-                  dockPadding(context).bottom,
-                ),
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Column(
-                    children: [
-                      Text(
-                        S.cwTab,
-                        textAlign: TextAlign.center,
-                        style: UiText.largeTitle(
-                          nothing: true,
-                          dotMatrix: false,
-                          color: t.text,
-                        ).copyWith(fontSize: 28),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${_widgets.length} ${S.cwMine.toLowerCase()}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: AppType.label,
-                          color: t.text2,
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      pageGutter(context),
+                      AppSpace.sm,
+                      pageGutter(context),
+                      0,
+                    ),
+                    child: SizedBox(
+                      height: 56,
+                      child: Center(
+                        child: Text(
+                          S.cwTab,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: UiText.screenTitle(context),
                         ),
                       ),
-                      const SizedBox(height: AppSpace.md),
-                      NPrimaryButton(
-                        key: const ValueKey('cw-new'),
-                        icon: Icons.add_rounded,
-                        label: S.cwNew,
-                        expand: false,
-                        compact: true,
-                        onPressed: _chooseTemplate,
-                      ),
-                    ],
+                    ),
+                  ),
+                  const Expanded(
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                ],
+              )
+            : ListView(
+                padding: EdgeInsets.fromLTRB(
+                  pageGutter(context),
+                  AppSpace.sm,
+                  pageGutter(context),
+                  MediaQuery.paddingOf(context).bottom +
+                      NavMetrics.current.stackH +
+                      AppSpace.md,
+                ),
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (widget.showBack)
+                          Positioned(
+                            left: 0,
+                            child: IconButton(
+                              tooltip: MaterialLocalizations.of(
+                                context,
+                              ).backButtonTooltip,
+                              icon: const Icon(Icons.arrow_back_rounded),
+                              onPressed: () => Navigator.of(context).maybePop(),
+                            ),
+                          ),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              S.cwTab,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: UiText.screenTitle(context),
+                            ),
+                            Text(
+                              '${_widgets.length} ${S.cwMine.toLowerCase()}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: UiText.caption(context),
+                            ),
+                          ],
+                        ),
+                        if (_widgets.isNotEmpty)
+                          Positioned(
+                            right: 0,
+                            child: NPrimaryButton(
+                              key: const ValueKey('cw-new'),
+                              icon: Icons.add_outlined,
+                              label: S.cwNew,
+                              expand: false,
+                              onPressed: _chooseTemplate,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: AppSpace.lg),
                   if (_widgets.isEmpty)
@@ -221,6 +276,7 @@ class _CwHomePageState extends State<CwHomePage> {
                       body: S.cwEmptyBody,
                       steps: [S.cwEmptyStep1, S.cwEmptyStep2, S.cwEmptyStep3],
                       illustration: const _WidgetMock(),
+                      primaryKey: const ValueKey('cw-new'),
                       primaryLabel: S.cwNew,
                       onPrimary: _chooseTemplate,
                     )
@@ -248,9 +304,6 @@ class _CwHomePageState extends State<CwHomePage> {
                     decoration: BoxDecoration(
                       color: t.card,
                       borderRadius: BorderRadius.circular(AppRadius.card),
-                      border: Border.all(
-                        color: t.text3.withValues(alpha: 0.14),
-                      ),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: Material(
@@ -262,20 +315,7 @@ class _CwHomePageState extends State<CwHomePage> {
                           padding: const EdgeInsets.all(AppSpace.lg),
                           child: Row(
                             children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: t.accentRed.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.md,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.widgets_outlined,
-                                  color: t.accentRed,
-                                ),
-                              ),
+                              const NSettingsIconBox(Icons.widgets_outlined),
                               const SizedBox(width: AppSpace.md),
                               Expanded(
                                 child: Text(
@@ -316,9 +356,6 @@ class _CwHomePageState extends State<CwHomePage> {
                       decoration: BoxDecoration(
                         color: t.card,
                         borderRadius: BorderRadius.circular(AppRadius.card),
-                        border: Border.all(
-                          color: t.text3.withValues(alpha: 0.14),
-                        ),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
@@ -388,7 +425,6 @@ class _WidgetCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: t.card,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(color: t.fg.withValues(alpha: 0.08)),
         ),
         padding: const EdgeInsets.all(AppSpace.sm),
         child: Row(

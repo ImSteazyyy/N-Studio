@@ -355,7 +355,7 @@ class _StudioScreenState extends State<StudioScreen>
         },
       );
       if (!mounted) return;
-      showMsg(context, S.mandateAlPack(n));
+      showMsg(context, S.studioMandateAlPackProtette(n));
       if (!auto) widget.onOpenPack?.call();
     } finally {
       if (mounted) setState(() => _sendingToPack = false);
@@ -669,7 +669,7 @@ class _StudioScreenState extends State<StudioScreen>
       if (hasItems)
         MoreAction(
           sel ? Icons.filter_center_focus_rounded : Icons.select_all_rounded,
-          sel ? 'Includi solo selezionate' : 'Seleziona tutte',
+          sel ? S.studioSelectOnly : S.studioSelectAll,
           '',
           sel ? () => c.includeOnlySelected() : c.selectAll,
           badge: sel ? '${c.selection.length}' : '${c.items.length}',
@@ -677,7 +677,7 @@ class _StudioScreenState extends State<StudioScreen>
       if (targetEdit != null)
         MoreAction(
           Icons.tune_rounded,
-          'Modifica icona selezionata',
+          S.studioEditSelected,
           targetEdit.displayName,
           busy ? null : () => WorkTile.menu(context, c, targetEdit),
           reason: busyReason,
@@ -695,14 +695,14 @@ class _StudioScreenState extends State<StudioScreen>
         ),
       MoreAction(
         Icons.inventory_2_outlined,
-        'Progetto (.nip)',
+        S.nipSheetTitolo,
         '',
         () => _showNipMenu(hasItems),
       ),
       if (hasItems)
         MoreAction(
           Icons.archive_outlined,
-          'Esporta ZIP',
+          S.studioExportZip,
           '',
           busy ? null : () => _export(),
           reason: busyReason,
@@ -710,7 +710,7 @@ class _StudioScreenState extends State<StudioScreen>
       if (hasItems)
         MoreAction(
           Icons.delete_outline_rounded,
-          'Svuota lista',
+          S.studioClearList,
           '',
           _clearAll,
           destructive: true,
@@ -718,39 +718,11 @@ class _StudioScreenState extends State<StudioScreen>
     ];
   }
 
-  Future<void> _showNipMenu(bool hasItems) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('Progetto (.nip)'),
-              subtitle: const Text('Salva o carica il lavoro corrente'),
-            ),
-            if (hasItems)
-              ListTile(
-                leading: const Icon(Icons.save_outlined),
-                title: Text(S.nipSaveTitle),
-                onTap: () => Navigator.of(sheet).pop('save'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.folder_open_rounded),
-              title: Text(S.nipOpenTitle),
-              onTap: () => Navigator.of(sheet).pop('open'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted) return;
-    if (choice == 'save') {
-      await saveProjectFlow(context);
-    } else if (choice == 'open') {
-      await projectOpenPick(context);
-    }
-  }
+  Future<void> _showNipMenu(bool hasItems) => showNipProjectSheet(
+    context,
+    onSaveStudio: hasItems ? () => saveProjectFlow(context) : null,
+    onOpenProject: () => projectOpenPick(context),
+  );
 
   Future<void> _clearAll() async {
     if (c.items.isNotEmpty &&
@@ -810,7 +782,7 @@ class _StudioScreenState extends State<StudioScreen>
       child: Builder(
         builder: (bctx) => EmptyGuide(
           title: S.studioVuotoTitolo,
-          body: '',
+          body: S.studioVuotoNota,
           steps: [
             S.studioPasso1Breve,
             S.studioPasso2Breve,

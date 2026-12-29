@@ -307,7 +307,9 @@ class AdjustPanel extends StatelessWidget {
           final name = await askText(
             context,
             S.nomeDelPreset,
-            initial: modified || pr.builtIn ? '${pr.name} copia' : pr.name,
+            initial: modified || pr.builtIn
+                ? S.wsPresetCopy(pr.name)
+                : pr.name,
           );
           if (name != null && name.isNotEmpty) {
             // the edited values become the new preset; the old one keeps its saved state

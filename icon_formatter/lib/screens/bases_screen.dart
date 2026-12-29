@@ -200,11 +200,12 @@ class _PackCleanupSectionState extends State<_PackCleanupSection> {
       children: [
         const SizedBox(height: AppSpace.lg),
         NGroupedCard(
+          dividerIndent: 48,
           children: [
-            ListTile(
-              leading: const Icon(Icons.calendar_today_outlined),
-              title: Text(S.calGiornaliero),
-              subtitle: Text(hasCalendar ? S.calGiornalieroInfo : S.calNessuno),
+            NSettingsRow(
+              icon: Icons.calendar_today_outlined,
+              title: S.calGiornaliero,
+              subtitle: hasCalendar ? S.calGiornalieroInfo : S.calNessuno,
               trailing: IconButton(
                 tooltip: S.calAggiornaOra,
                 onPressed: _busy || !hasCalendar ? null : () => _run(calendar: true),

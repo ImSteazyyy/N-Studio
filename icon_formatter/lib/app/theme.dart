@@ -188,12 +188,12 @@ ThemeData buildTheme(Appearance a) {
         ),
       ),
     ),
-    // secondary: `control` fill, 1 dp `tertiary` outline, 48 dp
+    // secondary: tonal `control` fill, borderless pill, 48 dp
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         backgroundColor: t.control,
         foregroundColor: t.text,
-        side: BorderSide(color: t.tertiary),
+        side: BorderSide.none,
         shape: const StadiumBorder(),
         textStyle: const TextStyle(
           fontSize: AppType.body,
@@ -267,7 +267,6 @@ ThemeData buildTheme(Appearance a) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        side: BorderSide(color: t.fg.withValues(alpha: 0.10)),
       ),
       titleTextStyle: UiText.dialogTitleIn(t.text),
       contentTextStyle: UiText.dialogBodyIn(t.text2),
@@ -330,7 +329,7 @@ ThemeData buildTheme(Appearance a) {
     ),
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
-      side: BorderSide(color: t.fg.withValues(alpha: 0.07)),
+      side: BorderSide.none,
       backgroundColor: t.card,
       selectedColor: t.tertiary,
       labelStyle: TextStyle(

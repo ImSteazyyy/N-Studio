@@ -37,21 +37,81 @@ class ExportService {
   /// ZIP masters: one `<package>.png` per app (no density folders, no night
   /// variants, calendar days and clock layers skipped). Returns the folder and
   /// the number of PNGs written.
+  static String _xmlAttr(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+
+  /// Checks `apps` for duplicate ComponentInfo entries or non-standard drawable names.
+  static List<String> validateAppfilter(List<IconPackApp> apps) {
+    final issues = <String>[];
+    final seenComp = <String>{};
+    final badChars = RegExp(r'[^a-zA-Z0-9_.]');
+    for (final a in apps) {
+      if (a.clock || a.calendarDay > 0 || a.package.isEmpty) continue;
+      final comp = a.activity.isEmpty
+          ? '${a.package}/'
+          : '${a.package}/${a.activity}';
+      if (!seenComp.add(comp)) {
+        issues.add('Duplicate ComponentInfo: $comp');
+      }
+      if (badChars.hasMatch(a.package)) {
+        issues.add('Invalid drawable name characters: ${a.package}');
+      }
+    }
+    return issues;
+  }
+
   static Future<({String dir, int count})> writeMasters(
     List<IconPackApp> apps,
-    String dir,
-  ) async {
+    String dir, {
+    Map<String, String> cutouts = const {},
+    String? projectJson,
+  }) async {
     final d = Directory(dir);
     if (d.existsSync()) d.deleteSync(recursive: true);
     d.createSync(recursive: true);
     final seen = <String>{};
+    final seenComp = <String>{};
+    final xml = StringBuffer()
+      ..writeln('<?xml version="1.0" encoding="utf-8"?>')
+      ..writeln('<resources>');
     for (final a in apps) {
       if (a.clock ||
           a.calendarDay > 0 ||
           a.package.isEmpty ||
-          !seen.add(a.package))
+          !seen.add(a.package)) {
         continue;
-      await File(a.png).copy(p.join(dir, '${a.package}.png'));
+      }
+      final comp = a.activity.isEmpty
+          ? '${a.package}/'
+          : '${a.package}/${a.activity}';
+      if (!seenComp.add(comp)) continue;
+      final drawable = a.package.replaceAll(RegExp(r'[^a-zA-Z0-9_.]'), '_');
+      await File(a.png).copy(p.join(dir, '$drawable.png'));
+      xml.writeln(
+        '    <item component="ComponentInfo{${_xmlAttr(comp)}}" drawable="${_xmlAttr(drawable)}" />',
+      );
+    }
+    xml.writeln('</resources>');
+    await File(p.join(dir, 'appfilter.xml')).writeAsString(xml.toString());
+    if (cutouts.isNotEmpty) {
+      final cutDir = Directory(p.join(dir, 'cutouts'));
+      await cutDir.create(recursive: true);
+      for (final e in cutouts.entries) {
+        if (e.key.isEmpty) continue;
+        final src = File(e.value);
+        if (src.existsSync()) {
+          await src.copy(p.join(cutDir.path, '${e.key}.png'));
+        }
+      }
+    }
+    if (projectJson != null && projectJson.isNotEmpty) {
+      await File(
+        p.join(dir, 'nstudio_pack_project.json'),
+      ).writeAsString(projectJson);
     }
     return (dir: dir, count: seen.length);
   }
@@ -61,14 +121,15 @@ class ExportService {
     String dir, {
     required String name,
     required bool zip,
+    String zipExt = '.zip',
   }) async {
     if (zip) {
-      final z = p.join(await AppPaths.I.workDir('zip'), '$name.zip');
+      final z = p.join(await AppPaths.I.workDir('zip'), '$name$zipExt');
       await zipDirectory(dir: dir, zipPath: z);
       final bytes = await File(z).readAsBytes();
       final saved = await FilePicker.platform.saveFile(
         dialogTitle: S.salvaZip,
-        fileName: '$name.zip',
+        fileName: '$name$zipExt',
         bytes: bytes,
       );
       if (saved == null) return null;

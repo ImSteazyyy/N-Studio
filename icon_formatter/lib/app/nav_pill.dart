@@ -90,16 +90,16 @@ class NavPill extends StatelessWidget {
     final n = icons.length;
     final tab = m.tabWidthFor(n, screenW);
     final radius = BorderRadius.circular(m.pillH / 2);
-    // translucent glass: the blur shows through a little more than before
-    final glass = t.navPill.withValues(alpha: t.navPill.a * 0.8);
+    // real frosted glass (Nothing Gallery style): translucent blur showing colorful icons softly beneath
+    final glass = t.navPill.withValues(alpha: 0.42);
     return Container(
       // the shadow sits outside the clip, so the frosted edge stays crisp
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: t.shadow.withValues(alpha: 0.08),
-            blurRadius: 20,
+            color: t.shadow.withValues(alpha: 0.14),
+            blurRadius: 24,
             offset: const Offset(0, 6),
           ),
         ],
@@ -110,7 +110,7 @@ class NavPill extends StatelessWidget {
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
+            filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
             child: DecoratedBox(
               // frosted fill only: no border, no rim
               decoration: BoxDecoration(color: glass, borderRadius: radius),
@@ -127,8 +127,8 @@ class NavPill extends StatelessWidget {
                     height: m.disc,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        // the pill's own ink at low alpha: visible on the light and the dark glass
-                        color: t.fg.withValues(alpha: 0.16),
+                        // solid high-contrast pill for the active tab (Nothing gallery frosted dock)
+                        color: t.fg,
                         borderRadius: BorderRadius.circular(m.disc / 2),
                       ),
                     ),
@@ -157,8 +157,8 @@ class NavPill extends StatelessWidget {
                                         ? (selectedIcons?[i] ?? icons[i])
                                         : icons[i],
                                     size: m.icon,
-                                    // selected: full contrast and filled; idle: outline in text2
-                                    color: i == index ? t.fg : t.text2,
+                                    // selected: filled and inverted against the solid active pill
+                                    color: i == index ? t.page : t.text2,
                                   ),
                                 ),
                               ),

@@ -131,7 +131,6 @@ class LiquidGlass extends StatelessWidget {
       decoration: BoxDecoration(
         color: dark ? t.control : t.card,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: t.fg.withValues(alpha: 0.08)),
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
@@ -184,7 +183,6 @@ Future<T?> showAppSheet<T>({
             color: theme.backgroundColor,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(r),
-              side: BorderSide(color: ctx.tokens.fg.withValues(alpha: 0.08)),
             ),
             clipBehavior: Clip.antiAlias,
             child: MediaQuery.removePadding(

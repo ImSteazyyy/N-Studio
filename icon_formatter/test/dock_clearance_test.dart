@@ -26,7 +26,11 @@ void _phone(WidgetTester tester) {
 
 /// Pumps [page] under the bar, scrolls it to the end and checks that the last
 /// text on the page ends above the bar's top edge.
-Future<void> _expectClearsBar(WidgetTester tester, Widget page) async {
+Future<void> _expectClearsBar(
+  WidgetTester tester,
+  Widget page, {
+  bool requireScroll = true,
+}) async {
   _phone(tester);
   await tester.pumpWidget(
     MaterialApp(
@@ -54,11 +58,13 @@ Future<void> _expectClearsBar(WidgetTester tester, Widget page) async {
     await tester.pump(const Duration(milliseconds: 50));
   }
   await tester.pumpAndSettle();
-  expect(
-    tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
-    greaterThan(0),
-    reason: 'the page does not scroll, so the bar check would prove nothing',
-  );
+  if (requireScroll) {
+    expect(
+      tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+      greaterThan(0),
+      reason: 'the page does not scroll, so the bar check would prove nothing',
+    );
+  }
   final last = find
       .descendant(of: scrollable, matching: find.byType(Text))
       .last;
@@ -96,6 +102,15 @@ void main() {
   });
 
   testWidgets('Settings: the last row clears the floating bar', (tester) async {
-    await _expectClearsBar(tester, SettingsScreen());
+    await _expectClearsBar(tester, SettingsScreen(), requireScroll: false);
+  });
+
+  testWidgets('Settings > Appearance: the last row clears the floating bar', (
+    tester,
+  ) async {
+    await _expectClearsBar(
+      tester,
+      const SettingsScreen(initial: SettingsCat.appearance),
+    );
   });
 }

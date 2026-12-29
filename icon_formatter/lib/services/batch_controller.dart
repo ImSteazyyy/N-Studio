@@ -73,11 +73,14 @@ class BatchController extends ChangeNotifier {
     // Android: a notification with progress while a long batch runs
     final notify = Platform.isAndroid && allItems.length > 8;
     var lastPush = DateTime.fromMillisecondsSinceEpoch(0);
+    var reviewCount = 0;
     ImageStamps.busy++;
     var offset = 0;
     // a throw before the stream starts must not leave `running` set for good
     try {
-      if (notify) unawaited(PlatformService.processingStart(total));
+      if (notify) {
+        unawaited(PlatformService.processingStart(total, source: 'studio'));
+      }
       for (final (phaseItems, phaseSettings) in phases) {
         if (phaseItems.isEmpty || token.isCancelled()) continue;
         final completer = Completer<void>();
@@ -112,12 +115,16 @@ class BatchController extends ChangeNotifier {
             final out = r.output;
             if (out != null) ImageStamps.bump(out);
             done = offset + ev.done;
-            if (!r.ok) errors++;
+            if (!r.ok) {
+              errors++;
+            } else if (r.ambiguous) {
+              reviewCount++;
+            }
             final now = DateTime.now();
             if (uiThrottle.allow(now, force: done == total)) notifyListeners();
             if (notify && (done == total || now.difference(lastPush).inMilliseconds >= 500)) {
               lastPush = now;
-              unawaited(PlatformService.processingProgress(done, total).then((stop) {
+              unawaited(PlatformService.processingProgress(done, total, source: 'studio').then((stop) {
                 if (stop) cancel();
               }));
             }
@@ -142,7 +149,17 @@ class BatchController extends ChangeNotifier {
       cancelled = token.isCancelled();
       _token = null;
       if (notify) {
-        unawaited(PlatformService.processingDone(ok: fatal == null, cancelled: cancelled, done: done, total: total));
+        unawaited(
+          PlatformService.processingDone(
+            ok: fatal == null,
+            cancelled: cancelled,
+            done: done,
+            total: total,
+            source: 'studio',
+            reviewCount: reviewCount,
+            errorHint: fatal,
+          ),
+        );
       }
       if (!cancelled) {
         if (fatal == null) {

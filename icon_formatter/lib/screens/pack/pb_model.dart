@@ -152,6 +152,10 @@ class PbRow {
   /// Icon replaced by hand ("Edit icon").
   bool custom = false;
 
+  /// Persistent lock protecting any user-chosen icon (edit, manual pick,
+  /// variant or Studio icon) from automatic/batch overwrites.
+  bool customLocked = false;
+
   /// One of the app's variant icons is the one used (see [PackBuilderController]).
   bool variant = false;
 
@@ -164,9 +168,10 @@ class PbRow {
   PbState get state {
     if (excluded) return PbState.excluded;
     if (generatedId == null) return PbState.missing;
+    // A hand-picked, edited, variant or locked custom icon always stays
+    // confident and never falls back to review when the system icon updates.
+    if (manual || custom || variant || customLocked) return PbState.confident;
     if (changedOriginal) return PbState.review;
-    // a hand-picked, edited or variant icon is matched whatever the automatic match said
-    if (manual || custom || variant) return PbState.confident;
     return switch (auto) {
       MatchState.confident => PbState.confident,
       MatchState.review => PbState.review,

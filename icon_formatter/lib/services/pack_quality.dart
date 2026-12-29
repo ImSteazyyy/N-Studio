@@ -78,6 +78,45 @@ List<PbProblem> packCheckPixels(Uint8List rgba, int width, int height) {
   return found;
 }
 
+/// Returns the contrast ratio (1..21) of the icon's symbol against its plate
+/// (or against a light #F6F6F8 / dark #161618 surface when no plate is present).
+double? packMeasuredContrast(Uint8List rgba, int width, int height, {bool lightPlate = false}) {
+  final n = width * height;
+  if (n == 0 || rgba.length < n * 4) return null;
+  var opaque = 0;
+  for (var i = 0; i < n; i++) {
+    if (rgba[i * 4 + 3] >= 128) opaque++;
+  }
+  final plate = opaque > n * 0.9 ? [rgba[0], rgba[1], rgba[2]] : null;
+  var count = 0;
+  var sr = 0.0, sg = 0.0, sb = 0.0;
+  for (var i = 0; i < n; i++) {
+    if (rgba[i * 4 + 3] < 128) continue;
+    if (plate != null) {
+      final d = (rgba[i * 4] - plate[0]).abs() +
+          (rgba[i * 4 + 1] - plate[1]).abs() +
+          (rgba[i * 4 + 2] - plate[2]).abs();
+      if (d <= 24) continue;
+    }
+    count++;
+    sr += rgba[i * 4];
+    sg += rgba[i * 4 + 1];
+    sb += rgba[i * 4 + 2];
+  }
+  if (count == 0) return null;
+  if (plate != null) {
+    var pr = 0, pg = 0, pb = 0;
+    for (final i in [0, width - 1, n - width, n - 1]) {
+      pr += rgba[i * 4];
+      pg += rgba[i * 4 + 1];
+      pb += rgba[i * 4 + 2];
+    }
+    return packContrastRatio([sr / count, sg / count, sb / count], [pr / 4, pg / 4, pb / 4]);
+  }
+  final bg = lightPlate ? [246.0, 246.0, 248.0] : [22.0, 22.0, 24.0];
+  return packContrastRatio([sr / count, sg / count, sb / count], bg);
+}
+
 /// Decodes a PNG to straight RGBA, scaled to [maxSide] wide (for the check).
 Future<({Uint8List rgba, int width, int height})> packDecodeRgba(Uint8List png, {int maxSide = 128}) async {
   final codec = await ui.instantiateImageCodec(png, targetWidth: maxSide);

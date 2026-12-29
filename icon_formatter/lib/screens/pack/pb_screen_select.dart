@@ -67,14 +67,30 @@ extension _PbScreenSelect on _PackBuilderScreenState {
     await showStyleSheet(context, c: styleCtl, showModes: false);
   }
 
-  /// Renders the picked apps with the current pack style.
+  /// Renders the picked apps with the current pack style, skipping
+  /// user-customized icons and reporting how many were preserved.
   Future<void> _processPicked() async {
     final rows = _pickedRows();
     if (rows.isEmpty) {
       showMsg(context, S.ux3uPickFirst, warning: true);
       return;
     }
-    await _run(() => c.generateFromOriginals(only: rows));
+    await _run(() async {
+      await c.generateFromOriginals(
+        only: rows,
+        forceFromApp: true,
+        overwriteCustom: false,
+      );
+      final preserved = c.lastSkippedCustomCount;
+      if (mounted && preserved > 0) {
+        showMsg(
+          context,
+          preserved == 1
+              ? S.pbPreservedCustomOne
+              : S.pbPreservedCustomMany(preserved),
+        );
+      }
+    });
   }
 
   void _setPickedExcluded(bool v) {
@@ -130,6 +146,20 @@ extension _PbScreenSelect on _PackBuilderScreenState {
                 S.ux3uCustomise,
                 S.ux3uCustomiseSub,
                 busy ? null : _customise,
+              ),
+              MoreAction(
+                Icons.inventory_2_outlined,
+                S.pbExportSelTitle,
+                S.pbExportSelSub,
+                busy || picked == 0
+                    ? null
+                    : () async {
+                        final r = await c.export(
+                          projectArchive: true,
+                          onlyRows: _pickedRows(),
+                        );
+                        if (mounted && r != null) showMsg(context, r.message);
+                      },
               ),
               MoreAction(
                 allExcluded

@@ -24,18 +24,16 @@ class OnboardingPageBody extends StatelessWidget {
   // language changes, because Flutter skips rebuilding identical widgets.
   @override
   Widget build(BuildContext context) => switch (page) {
-    OnboardingPage.cutoutRatio => const _SlidePage(
+    OnboardingPage.cutoutRatio => _SlidePage(
       icon: Icons.crop_free_rounded,
-      title: 'Scontornamento Intelligente & 1:1',
-      sub:
-          'Isola ogni simbolo rimuovendo sfondi pieni o sfumati e mantiene al millimetro le proporzioni originali dei pack importati.',
+      title: S.tourSlide1Titolo,
+      sub: S.tourSlide1Sub,
     ),
     OnboardingPage.aiEnhancer => const _AiEnhancerSlide(),
-    OnboardingPage.launcherLucent => const _SlidePage(
+    OnboardingPage.launcherLucent => _SlidePage(
       icon: Icons.brightness_6_rounded,
-      title: 'For Nothing Launcher & Lucent',
-      sub:
-          'Scegli tra icone a colori o glifi monocromatici, attiva Chiaro & Scuro automatico e l\'effetto vetro smerigliato Lucent.',
+      title: S.tourSlide3Titolo,
+      sub: S.tourSlide3Sub,
     ),
     OnboardingPage.reviewAndPack => const _ApplyPage(),
   };
@@ -51,8 +49,8 @@ class _TourPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) => SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.xl,
+      padding: EdgeInsets.symmetric(
+        horizontal: pageGutter(context),
         vertical: AppSpace.sm,
       ),
       child: ConstrainedBox(
@@ -74,7 +72,7 @@ class _TourPage extends StatelessWidget {
 
 /// The illustration area of a page: a soft card holding one drawing.
 class _ArtCard extends StatelessWidget {
-  const _ArtCard({required this.child, this.height = 180});
+  const _ArtCard({required this.child, this.height = 160});
 
   final Widget child;
   final double height;
@@ -87,9 +85,40 @@ class _ArtCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: Palette.card,
       borderRadius: BorderRadius.circular(AppRadius.xl),
-      border: Border.all(color: Palette.text3.withValues(alpha: 0.18)),
     ),
     child: child,
+  );
+}
+
+/// Header for onboarding slides: full wrapped title and description (no ellipsis).
+class _SlideHeader extends StatelessWidget {
+  const _SlideHeader({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        title,
+        maxLines: 2,
+        softWrap: true,
+        style: UiText.screenTitle(context),
+      ),
+      const SizedBox(height: AppSpace.sm),
+      Text(
+        subtitle,
+        softWrap: true,
+        style: TextStyle(
+          fontSize: AppType.body,
+          height: 1.4,
+          color: Palette.text2,
+        ),
+      ),
+    ],
   );
 }
 
@@ -109,7 +138,7 @@ class _SlidePage extends StatelessWidget {
   Widget build(BuildContext context) => _TourPage(
     children: [
       _ArtCard(child: Icon(icon, size: 64, color: Palette.text2)),
-      LargeHeader(title, subtitle: sub),
+      _SlideHeader(title: title, subtitle: sub),
     ],
   );
 }
@@ -125,10 +154,9 @@ class _AiEnhancerSlide extends StatelessWidget {
         padding: EdgeInsets.only(bottom: AppSpace.xl),
         child: AiEnhancerComparePreview(),
       ),
-      const LargeHeader(
-        'AI Icon Enhancer',
-        subtitle:
-            'Rifinisce bordi sgranati e tratti sottili su icone a bassa risoluzione senza mai deformare o inventare il logo.',
+      _SlideHeader(
+        title: S.tourSlide2Titolo,
+        subtitle: S.tourSlide2Sub,
       ),
     ],
   );
@@ -142,17 +170,16 @@ class _ApplyPage extends StatelessWidget {
   Widget build(BuildContext context) => _TourPage(
     children: [
       _ArtCard(
-        height: 140,
+        height: 128,
         child: Icon(
           Icons.style_outlined,
           size: 64,
           color: Palette.text2,
         ),
       ),
-      const LargeHeader(
-        'Revisione Rapida & Pack Parziali',
-        subtitle:
-            'Scorri le carte in Quick Review o usa "Includi solo selezionate" per creare un pack anche con 5–6 app in un tap.',
+      _SlideHeader(
+        title: S.tourSlide4Titolo,
+        subtitle: S.tourSlide4Sub,
       ),
       if (Platform.isAndroid) ...[
         const SizedBox(height: AppSpace.lg),
@@ -209,11 +236,12 @@ class _OnboardingPermissionsState extends State<OnboardingPermissions>
     } catch (_) {}
   }
 
-  // same call as the old setup screen: enabling automatic updates asks for notifications
+  // Requests only the OS notification permission; AutoSync stays off until explicitly enabled.
   Future<void> _allowNotif() async {
     try {
-      final r = await PlatformService.autoSyncSetEnabled(true);
-      if (mounted) setState(() => notif = r['notifications'] == true);
+      final granted = await PlatformService.requestNotificationPermission();
+      if (mounted) setState(() => notif = granted);
+      await _refresh();
     } catch (_) {}
   }
 
@@ -247,12 +275,13 @@ class _OnboardingPermissionsState extends State<OnboardingPermissions>
         _PermRow(
           icon: Icons.notifications_none_rounded,
           title: S.tourNotifiche,
-          desc: S.tourNotificheDesc,
+          desc: S.tourNotificheSoloPermessoDesc,
           ok: notif,
           status: notif ? S.tourStatoConcesso : S.tourStatoNonConcesso,
           action: notif
               ? null
               : NSecondaryButton(
+                  key: const ValueKey('tour-allow-notif'),
                   onPressed: _allowNotif,
                   label: S.tourConcedi,
                 ),
@@ -274,24 +303,21 @@ class _OnboardingPermissionsState extends State<OnboardingPermissions>
         Padding(
           padding: const EdgeInsets.only(top: AppSpace.md),
           child: Builder(
-            builder: (ctx) {
-              final it = Localizations.localeOf(ctx).languageCode == 'it';
-              return Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                children: [
-                  NSecondaryButton(
-                    onPressed: () => showLegalDocument(ctx, isTerms: false),
-                    label: 'Privacy Policy',
-                  ),
-                  NSecondaryButton(
-                    onPressed: () => showLegalDocument(ctx, isTerms: true),
-                    label: it ? 'Termini di servizio' : 'Terms of Service',
-                  ),
-                ],
-              );
-            },
+            builder: (ctx) => Wrap(
+              alignment: WrapAlignment.center,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.xs,
+              children: [
+                NSecondaryButton(
+                  onPressed: () => showLegalDocument(ctx, isTerms: false),
+                  label: S.settingsPrivacyPolicy,
+                ),
+                NSecondaryButton(
+                  onPressed: () => showLegalDocument(ctx, isTerms: true),
+                  label: S.settingsTermini,
+                ),
+              ],
+            ),
           ),
         ),
       ],

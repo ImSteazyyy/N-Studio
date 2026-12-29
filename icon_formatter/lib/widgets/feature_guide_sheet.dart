@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/design_tokens.dart';
 import '../app/theme.dart';
+import '../l10n/strings.dart';
 
 /// Mini-confronto visivo "Prima / Dopo" per AI Icon Enhancer
 /// (usato in Onboarding, Impostazioni ed Editor).
@@ -19,7 +20,6 @@ class AiEnhancerComparePreview extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: t.text3.withValues(alpha: 0.16)),
       ),
       child: Row(
         children: [
@@ -33,14 +33,13 @@ class AiEnhancerComparePreview extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: const Color(0xFF141416),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: t.text3.withValues(alpha: 0.25)),
                   ),
                   child: CustomPaint(painter: _PixelatedIconPainter(crisp: false)),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Prima (sgranata)',
-                  style: TextStyle(fontSize: 11, color: t.text2),
+                  S.prima,
+                  style: TextStyle(fontSize: AppType.caption, color: t.text2),
                 ),
               ],
             ),
@@ -59,15 +58,14 @@ class AiEnhancerComparePreview extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: const Color(0xFF141416),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFD71921).withValues(alpha: 0.6)),
                   ),
                   child: CustomPaint(painter: _PixelatedIconPainter(crisp: true)),
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Dopo (AI Enhancer)',
+                  '${S.dopo} (AI)',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: AppType.caption,
                     fontWeight: FontWeight.w600,
                     color: t.text,
                   ),
@@ -223,7 +221,6 @@ class _GuideCategory extends StatelessWidget {
       decoration: BoxDecoration(
         color: Palette.card,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: Palette.text3.withValues(alpha: 0.14)),
       ),
       child: ExpansionTile(
         leading: Icon(icon, size: 20, color: Palette.text),

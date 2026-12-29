@@ -107,7 +107,6 @@ class _MenuHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: t.control,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: t.fg.withValues(alpha: 0.08)),
                 ),
                 child: Text(
                   '$count',
@@ -221,15 +220,17 @@ class MenuRow extends StatelessWidget {
                 children: [
                   // tonal disc: a soft tint of the row's colour behind the icon
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
-                      color: discColor.withValues(alpha: enabled ? 0.12 : 0.06),
-                      shape: BoxShape.circle,
+                      color: destructive
+                          ? discColor.withValues(alpha: enabled ? 0.14 : 0.06)
+                          : context.tokens.control,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                     child: Icon(
                       icon,
-                      size: 20,
+                      size: 18,
                       color: enabled ? tint : Palette.text3,
                     ),
                   ),
@@ -244,7 +245,7 @@ class MenuRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: AppType.bodyLarge,
+                            fontSize: AppType.body,
                             fontWeight: FontWeight.w500,
                             color: tint,
                           ),
@@ -252,10 +253,9 @@ class MenuRow extends StatelessWidget {
                         if (subtitle != null && subtitle!.isNotEmpty)
                           Text(
                             subtitle!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
                             style: TextStyle(
-                              fontSize: AppType.body,
+                              fontSize: AppType.label,
                               color: Palette.text2,
                             ),
                           ),

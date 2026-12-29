@@ -801,11 +801,25 @@ class _WidgetSheet extends StatelessWidget {
                     context,
                     initial: widget.background,
                     title: S.cwBackground,
-                    onChanged: (v) => onChangedLive(widget.copyWith(background: v)),
+                    onChanged: (v) => onChangedLive(widget.copyWith(
+                      background: (widget.background & 0xFF000000) | (v & 0xFFFFFF),
+                    )),
                   );
                   onEnd();
                 },
               ),
+            ),
+          if (!transparent)
+            SliderRow(
+              label: S.cwOpacity,
+              value: ((widget.background >> 24) & 255) / 255.0,
+              defaultValue: 1.0,
+              min: 1 / 255,
+              max: 1,
+              onChanged: (v) => onChangedLive(widget.copyWith(
+                background: ((v * 255).round() << 24) | (widget.background & 0xFFFFFF),
+              )),
+              onChangeEnd: (_) => onEnd(),
             ),
           const SizedBox(height: AppSpace.sm),
           SliderRow(

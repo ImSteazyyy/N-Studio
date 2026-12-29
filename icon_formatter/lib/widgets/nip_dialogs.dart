@@ -9,6 +9,7 @@ import '../services/nip_project.dart';
 import '../services/nip_service.dart';
 import '../services/premium_service.dart';
 import 'common.dart';
+import 'menu_sheet.dart';
 
 /// Merge or replace, the user's choice before any data changes. Null when cancelled.
 Future<NipMode?> askNipMode(BuildContext context) {
@@ -89,4 +90,52 @@ Future<void> openProjectFlow(BuildContext context, String path) async {
   } on NipException catch (e) {
     if (context.mounted) showMsg(context, nipErrorText(e));
   }
+}
+
+/// Unified `.nip` project sheet shared by Icone, Studio and Settings > System.
+Future<void> showNipProjectSheet(
+  BuildContext context, {
+  Future<void> Function()? onExportPack,
+  Future<void> Function()? onSaveStudio,
+  Future<void> Function()? onOpenProject,
+}) {
+  return showMenuSheet<void>(
+    context,
+    title: S.nipSheetTitolo,
+    rows: (sheet) => [
+      if (onExportPack != null)
+        MenuRow(
+          key: const ValueKey('nip-sheet-export-pack'),
+          icon: Icons.ios_share_rounded,
+          title: S.pbEsportaNipBtn,
+          subtitle: S.pbEsportaNipSub,
+          onTap: () {
+            Navigator.of(sheet).pop();
+            onExportPack();
+          },
+        ),
+      if (onSaveStudio != null)
+        MenuRow(
+          key: const ValueKey('nip-sheet-save-studio'),
+          icon: Icons.save_outlined,
+          title: S.nipSaveTitle,
+          subtitle: S.nipSaveSub,
+          onTap: () {
+            Navigator.of(sheet).pop();
+            onSaveStudio();
+          },
+        ),
+      if (onOpenProject != null)
+        MenuRow(
+          key: const ValueKey('nip-sheet-open'),
+          icon: Icons.folder_open_rounded,
+          title: S.nipOpenTitle,
+          subtitle: S.nipOpenSub,
+          onTap: () {
+            Navigator.of(sheet).pop();
+            onOpenProject();
+          },
+        ),
+    ],
+  );
 }

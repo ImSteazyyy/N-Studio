@@ -139,7 +139,7 @@ class _QuickReviewPageState extends State<QuickReviewPage>
                   child: it == null
                       ? Center(
                           child: Text(
-                            isIt ? 'Nessuna icona' : 'No icons',
+                            S.ptNoIcon,
                             style: TextStyle(color: Palette.text2),
                           ),
                         )
@@ -223,7 +223,7 @@ class _QuickReviewPageState extends State<QuickReviewPage>
                       const SizedBox(width: AppSpace.sm),
                       IconButton.filledTonal(
                         key: const ValueKey('quick-review-undo'),
-                        tooltip: isIt ? 'Annulla' : 'Undo',
+                        tooltip: S.annulla,
                         onPressed: _history.isEmpty ? null : _undoLast,
                         icon: const Icon(Icons.undo_rounded),
                       ),
@@ -293,7 +293,7 @@ class _ReviewCard extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: onEdit,
                 icon: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(isIt ? 'Modifica' : 'Edit'),
+                label: Text(S.ptEdit),
               ),
             ),
           if (stampAlpha > 0.05)

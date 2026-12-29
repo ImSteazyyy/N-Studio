@@ -615,8 +615,8 @@ class _SliderRowState extends State<SliderRow> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
-            height: 24,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 24),
             child: Row(
               children: [
                 if (widget.icon != null) ...[
@@ -626,8 +626,8 @@ class _SliderRowState extends State<SliderRow> {
                 Expanded(
                   child: Text(
                     widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: 2,
+                    softWrap: true,
                     style: TextStyle(
                       fontSize: AppType.bodyLarge,
                       height: 1.2,
@@ -709,7 +709,7 @@ class SectionTitle extends StatelessWidget {
   /// The one section title: the NSectionHeader row (title style, 40 dp).
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(bottom: bottom ?? AppSpace.sm, top: top),
+    padding: EdgeInsets.only(bottom: bottom ?? AppSpace.xxs, top: top),
     child: Row(
       children: [
         Expanded(child: NSectionHeader(text)),
@@ -835,8 +835,6 @@ class _ProgressStripState extends State<ProgressStrip> {
             ? NothingColors.navPill
             : Color.alphaBlend(Palette.fg.withValues(alpha: 0.16), Palette.bg),
         borderRadius: BorderRadius.circular(AppRadius.xl),
-        // a hairline like the toasts; the bar stays neutral unless something failed
-        border: Border.all(color: Palette.fg.withValues(alpha: 0.14)),
         boxShadow: nothingStyle
             ? null
             : [
@@ -963,18 +961,20 @@ Widget pageWithHeader(
   ),
 );
 
-/// Bottom padding for a scrolling body (list, grid, scroll view): the last
-/// item ends above the nav pill (margin, pill, the jump-button column that
-/// floats over the list, 20 dp of air at the chosen bar size) plus the system
-/// inset. The full pill counts, not the compact scrolled one. A selection bar
-/// takes the pill's slot, so it needs no room of its own.
-/// Never less than the height the shell reports through [GlassInsets].
+/// Bottom padding for a scrolling body (pre-restyle dock + safe clearance so
+/// the last row, Info, Privacy and Novità are never covered by the dock).
 EdgeInsets dockPadding(BuildContext context) {
   final m = NavMetrics.current;
   final bottom = MediaQuery.viewPaddingOf(context).bottom;
-  final dock = bottom + m.stackH + m.jumpColumn + 20;
+  final dock = bottom + m.stackH + m.jumpColumn + 20 * m.scale;
   final glass = GlassInsets.of(context);
-  return EdgeInsets.fromLTRB(16, 12, 16, dock > glass ? dock : glass);
+  final gutter = pageGutter(context);
+  return EdgeInsets.fromLTRB(
+    gutter,
+    AppSpace.md,
+    gutter,
+    dock > glass ? dock : glass,
+  );
 }
 
 /// The one dialog shape: radius [AppRadius.lg], padding [AppSpace.xl], title
@@ -1437,15 +1437,17 @@ class IconChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? Theme.of(context).colorScheme.primary;
+    final t = context.tokens;
+    final hasCustom = color != null;
+    final fg = color ?? t.text;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: accent.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(size * 0.3),
+        color: hasCustom ? fg.withValues(alpha: 0.16) : t.control,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
-      child: Icon(icon, size: size * 0.56, color: accent),
+      child: Icon(icon, size: size * 0.56, color: fg),
     );
   }
 }
@@ -1477,22 +1479,29 @@ class LargeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isTopLevel = onBack == null && corner == null;
+    final sideSlot = (onBack != null || corner != null) ? 48.0 : 0.0;
     final titleBlock = Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // rebuilt when the dot-matrix option changes
         ListenableBuilder(
           listenable: AppState.I,
           builder: (context, _) => Text(
             title,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: UiText.largeTitle(
-              nothing: nothingStyle,
-              dotMatrix: AppState.I.appearance.dotMatrix,
-              color: Palette.text,
-            ),
+            style: AppState.I.appearance.dotMatrix
+                ? UiText.largeTitle(
+                    nothing: nothingStyle,
+                    dotMatrix: true,
+                    color: context.tokens.text,
+                  )
+                : UiText.screenTitle(context).copyWith(
+                    fontSize: isTopLevel ? AppType.display : AppType.pageTitle,
+                  ),
           ),
         ),
         if (subtitle != null) ...[
@@ -1500,74 +1509,68 @@ class LargeHeader extends StatelessWidget {
           Text(
             subtitle!,
             key: const ValueKey('header-subtitle'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: AppType.body,
-              color: Palette.text2,
-              height: 1.3,
-            ),
+            style: UiText.caption(context),
           ),
         ],
       ],
     );
     return Padding(
-      // buttons under the title: the same 10 dp gap as between the rows below
-      padding: EdgeInsets.fromLTRB(0, 8, 0, actions.isNotEmpty ? 10 : 14),
+      padding: EdgeInsets.only(bottom: actions.isNotEmpty ? AppSpace.sm : 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              if (onBack != null) ...[
-                SizedBox(
-                  width: kButtonHeight,
-                  height: kButtonHeight,
-                  child: nothingStyle
-                      ? IconButton(
-                          key: const ValueKey('header-back'),
-                          icon: const Icon(Icons.arrow_back, size: 26),
-                          onPressed: onBack,
-                          tooltip: S.indietro,
-                        )
-                      : GlassIconButton(
-                          key: const ValueKey('header-back'),
-                          icon: Icons.arrow_back_rounded,
-                          onPressed: onBack,
-                          size: kButtonHeight,
-                          tooltip: S.indietro,
-                        ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: sideSlot),
+                  child: titleBlock,
                 ),
-                const SizedBox(width: AppSpace.sm),
+                if (onBack != null)
+                  Positioned(
+                    left: 0,
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: IconButton(
+                        key: const ValueKey('header-back'),
+                        icon: const Icon(Icons.arrow_back_outlined, size: 22),
+                        padding: EdgeInsets.zero,
+                        onPressed: onBack,
+                        tooltip: S.indietro,
+                      ),
+                    ),
+                  ),
+                if (corner != null)
+                  Positioned(
+                    right: 0,
+                    child: SizedBox(width: 40, height: 40, child: corner),
+                  ),
               ],
-              Expanded(child: titleBlock),
-              if (corner != null) ...[
-                const SizedBox(width: AppSpace.sm),
-                SizedBox(
-                  width: kButtonHeight,
-                  height: kButtonHeight,
-                  child: corner,
-                ),
-              ] else if (onBack != null)
-                const SizedBox(width: 8 + kButtonHeight),
-            ],
+            ),
           ),
           if (actions.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.sm),
             Row(
               children: [
                 for (var i = 0; i < actions.length; i++) ...[
-                  if (i > 0) const SizedBox(width: AppSpace.md),
+                  if (i > 0) const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: SizedBox(height: kButtonHeight, child: actions[i]),
+                    child: SizedBox(height: 44, child: actions[i]),
                   ),
                 ],
               ],
             ),
           ],
           if (trailing != null) ...[
-            const SizedBox(height: AppSpace.md),
-            Center(child: trailing!),
+            const SizedBox(height: AppSpace.sm),
+            Align(alignment: Alignment.centerLeft, child: trailing!),
           ],
         ],
       ),
@@ -1591,6 +1594,18 @@ class SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (children.isNotEmpty && children.every((c) => c is NGroupedCard)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            children[i],
+          ],
+        ],
+      );
+    }
     if (nothingStyle) {
       final big = Radius.circular(AppRadius.card);
       const small = Radius.circular(AppRadius.xs);
@@ -1603,7 +1618,7 @@ class SettingsCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.lg,
-                vertical: AppSpace.md,
+                vertical: AppSpace.sm,
               ),
               decoration: BoxDecoration(
                 color: NothingColors.card,
@@ -1660,7 +1675,7 @@ List<Widget> sectioned(List<Widget> items) {
   void flush() {
     if (group.isNotEmpty) {
       out.add(SettingsCard(children: group));
-      out.add(const SizedBox(height: AppSpace.xl));
+      out.add(const SizedBox(height: AppSpace.sm));
     }
     group = <Widget>[];
   }
@@ -1675,7 +1690,7 @@ List<Widget> sectioned(List<Widget> items) {
     } else if (w is SettingsCard || w is LargeHeader) {
       flush();
       out.add(w);
-      out.add(const SizedBox(height: AppSpace.xl));
+      out.add(const SizedBox(height: AppSpace.sm));
     } else {
       group.add(w);
     }
@@ -1696,12 +1711,19 @@ class SettingsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottom = 24 + GlassInsets.of(context);
+    final gutter = pageGutter(context);
+    final glassBottom = 24 + GlassInsets.of(context);
+    final dockBottom =
+        MediaQuery.paddingOf(context).bottom +
+        NavMetrics.current.stackH +
+        AppSpace.xxl +
+        16;
+    final bottom = dockBottom > glassBottom ? dockBottom : glassBottom;
     final body = ListView(
       padding: EdgeInsets.fromLTRB(
-        AppSpace.lg,
+        gutter,
         header == null ? 4 : 14,
-        AppSpace.lg,
+        gutter,
         bottom,
       ),
       children: sectioned(children),
@@ -1741,6 +1763,7 @@ class SettingSwitch extends StatelessWidget {
     required this.onChanged,
     this.icon,
     this.subtitle,
+    this.wrap = true,
   });
 
   final String title;
@@ -1748,6 +1771,7 @@ class SettingSwitch extends StatelessWidget {
   final IconData? icon;
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context) {
@@ -1757,6 +1781,7 @@ class SettingSwitch extends StatelessWidget {
       title: title,
       subtitle: subtitle,
       value: value,
+      wrap: wrap,
       onChanged: onChanged,
     );
   }

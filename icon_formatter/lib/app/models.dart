@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../src/rust/api/engine.dart';
 import '../l10n/strings.dart';
 import '../services/haptics.dart';
+import '../services/icon_theme_engine.dart';
 import 'nav_metrics.dart';
 import 'plate_shape_json.dart';
 
@@ -429,6 +430,10 @@ class Appearance {
     NavMetrics.chosen.value = _navScale;
   }
 
+  /// Navigation bar layout: false = 3 tabs (Create | Icons | Settings, default),
+  /// true = 5 tabs (Studio | Widget | Icons | Extras | Settings).
+  bool navLayout5Tabs = false;
+
   Color get accentColor => const Color(nothingRed);
 
   Map<String, dynamic> toJson() => {
@@ -445,6 +450,7 @@ class Appearance {
     'savedAnimations': savedAnimations,
     'haptics': haptics,
     'navScale': navScale,
+    'navLayout5Tabs': navLayout5Tabs,
   };
 
   void load(Map<String, dynamic> j) {
@@ -464,6 +470,7 @@ class Appearance {
     haptics = j['haptics'] as bool? ?? haptics;
     // a backup from before the setting has no key: the size stays as it is
     if (j.containsKey('navScale')) navScale = clampNavScale(j['navScale']);
+    navLayout5Tabs = j['navLayout5Tabs'] as bool? ?? navLayout5Tabs;
     syncLight();
     Haptics.enabled = hapticsOn;
   }
@@ -498,8 +505,11 @@ class ExportSettings {
   /// is always the fixed Mono & Red accent; an old saved colour is ignored.
   String packName = '';
 
-  /// Light and dark icons: a light-plate and a dark-plate icon per app (off by default).
+  /// Light and dark icons: a light-plate and a dark-plate icon per app.
   bool lightDarkIcons = true;
+
+  /// Active icon theme mode in the Icons tab (Follow system / Dark / Light).
+  IconPackThemeMode iconThemeMode = IconPackThemeMode.dark;
 
   String packNameOr(String fallback) =>
       packName.trim().isNotEmpty ? packName.trim() : fallback;
@@ -512,10 +522,15 @@ class ExportSettings {
     'prefix': prefix,
     'destination': destination,
     'lightDarkIcons': lightDarkIcons,
+    'iconThemeMode': iconThemeMode.name,
   };
 
   void load(Map<String, dynamic> j) {
     lightDarkIcons = j['lightDarkIcons'] as bool? ?? lightDarkIcons;
+    iconThemeMode = IconPackThemeMode.values.firstWhere(
+      (m) => m.name == j['iconThemeMode'],
+      orElse: () => iconThemeMode,
+    );
     // size is always the 512 px master now: an old saved value is read and ignored
     naming = ExportNaming.values.firstWhere(
       (n) => n.name == j['naming'],
@@ -699,10 +714,10 @@ class LucentConfig {
   bool launcherShadow = false;
   bool launcherEncode = false;
 
-  /// Backdrop alpha per mode: dark plate 0x38 (22%, matches Nothing Lucent
-  /// widgets over coloured wallpapers), light plate 0xCC (80%).
+  /// Backdrop alpha per mode: dark and light plates both use 0x38 (22%,
+  /// matching Nothing Lucent widgets over coloured wallpapers).
   double backdropAlphaDark = 0x38 / 255;
-  double backdropAlphaLight = 0xCC / 255;
+  double backdropAlphaLight = 0x38 / 255;
 
   /// Alpha of the mode currently selected (the Look slider edits this).
   double get backdropAlpha => dark ? backdropAlphaDark : backdropAlphaLight;
@@ -753,12 +768,19 @@ class LucentConfig {
     rim = (j['rim'] as num?)?.toDouble() ?? rim;
     launcherShadow = j['launcherShadow'] as bool? ?? launcherShadow;
     launcherEncode = j['launcherEncode'] as bool? ?? launcherEncode;
-    // older saves hold one 'backdropAlpha' (the mode saved at the time)
-    backdropAlpha = (j['backdropAlpha'] as num?)?.toDouble() ?? backdropAlpha;
-    backdropAlphaDark =
-        (j['backdropAlphaDark'] as num?)?.toDouble() ?? backdropAlphaDark;
-    backdropAlphaLight =
-        (j['backdropAlphaLight'] as num?)?.toDouble() ?? backdropAlphaLight;
+    // older saves hold one 'backdropAlpha' (the mode saved at the time);
+    // migrate translucent Lucent values into the approved 12-35% range while
+    // preserving solid opaque presets (1.0).
+    double normAlpha(double v) => v >= 0.99 ? v : v.clamp(0.12, 0.35);
+    backdropAlpha = normAlpha(
+      (j['backdropAlpha'] as num?)?.toDouble() ?? backdropAlpha,
+    );
+    backdropAlphaDark = normAlpha(
+      (j['backdropAlphaDark'] as num?)?.toDouble() ?? backdropAlphaDark,
+    );
+    backdropAlphaLight = normAlpha(
+      (j['backdropAlphaLight'] as num?)?.toDouble() ?? backdropAlphaLight,
+    );
   }
 
   Map<String, dynamic> toJson() => {

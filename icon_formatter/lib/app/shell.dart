@@ -12,6 +12,7 @@ import '../screens/pack_builder_screen.dart';
 import '../services/haptics.dart';
 import '../services/platform_service.dart';
 import '../services/update_check.dart';
+import '../screens/create_hub_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/studio_screen.dart';
 import '../widgets/common.dart';
@@ -36,6 +37,7 @@ class _Dest {
 
   /// Filled icon of the selected tab (the outline [icon] is shown when idle).
   IconData get selectedIcon => switch (id) {
+    'create' => Icons.add_circle_rounded,
     'studio' => Icons.auto_awesome_mosaic_rounded,
     'builder' => Icons.apps_rounded,
     'widget' => Icons.widgets_rounded,
@@ -45,17 +47,24 @@ class _Dest {
   };
 }
 
-/// Destinations (Android only).
-List<_Dest> get _dests => [
-  _Dest('studio', S.studio, Icons.auto_awesome_mosaic_outlined),
-  // one Icons tab: the Pack builder with the selection of the former "Your apps"
-  _Dest('builder', S.ux3uIcons, Icons.apps_outlined),
-  // Widget tab: custom home-screen widgets (docs/WIDGETS.md)
-  _Dest('widget', S.cwTab, Icons.widgets_outlined),
-  // Extras: the optional tools (dock, inspector, suggestions, QR, wallpaper, AI)
-  _Dest('extras', S.xtExtras, Icons.extension_outlined),
-  _Dest('settings', S.impostazioni, Icons.settings_outlined, S.opzioni),
-];
+/// Destinations: default 3-tab (`Create | Icons | Settings`, Icons in center),
+/// or extended 5-tab (`Studio | Widget | Icons | Extras | Settings`, Icons in center).
+List<_Dest> _destsFor({required bool fiveTabs}) {
+  if (fiveTabs) {
+    return [
+      _Dest('studio', S.studio, Icons.auto_awesome_mosaic_outlined),
+      _Dest('widget', S.cwTab, Icons.widgets_outlined),
+      _Dest('builder', S.ux3uIcons, Icons.apps_outlined),
+      _Dest('extras', S.xtExtras, Icons.extension_outlined),
+      _Dest('settings', S.impostazioni, Icons.settings_outlined, S.opzioni),
+    ];
+  }
+  return [
+    _Dest('create', S.navCreateTab, Icons.add_circle_outline_rounded),
+    _Dest('builder', S.ux3uIcons, Icons.apps_outlined),
+    _Dest('settings', S.impostazioni, Icons.settings_outlined, S.opzioni),
+  ];
+}
 
 class Shell extends StatefulWidget {
   const Shell({super.key});
@@ -89,16 +98,17 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   static const _pillCompactAt = 24.0;
 
   final _settingsKey = GlobalKey<SettingsScreenState>();
-  late final List<_Dest> dests = _dests;
-  late final List<Widget> pages;
+  late bool _fiveTabs;
+  late List<_Dest> dests;
+  late List<Widget> pages;
 
   /// True while the Studio tab is shown (its folder watch runs only then).
-  final studioShown = ValueNotifier<bool>(true);
+  final studioShown = ValueNotifier<bool>(false);
   Timer? _updateTimer;
   static bool _updateScheduled = false;
 
   /// Android: sections side by side, reachable with a horizontal swipe.
-  final _pager = PageController();
+  late PageController _pager;
 
   /// The scroll-to-top button shows once the visible list is well down.
   /// Jump buttons: up past [_jumpAt] px, down while more than [_jumpAt] px remain
@@ -158,23 +168,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     curve: Curves.easeOutCubic,
   );
 
-  /// Down to the end. Far away (over six screens) or with animations off it jumps,
-  /// so a 3000-row list does not glide for seconds.
-  void _scrollBottom() {
-    final p = _position();
-    if (p == null) return;
-    final far = p.maxScrollExtent - p.pixels > 6 * p.viewportDimension;
-    if (far || !AppState.I.appearance.animations) {
-      p.jumpTo(p.maxScrollExtent);
-    } else {
-      p.animateTo(
-        p.maxScrollExtent,
-        duration: AppMotion.medium,
-        curve: Curves.easeOutCubic,
-      );
-    }
-  }
-
   /// The pill, centred, and the scroll-to-top button at its trailing end on the same row.
   /// Four tabs make the pill wide, so the button sits above its trailing end, not beside it.
   Widget _navRow(BuildContext context) => Column(
@@ -204,18 +197,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                         animate: AppState.I.appearance.animations,
                         onTap: _scrollTop,
                       ),
-                    if (upVisible && downVisible)
-                      SizedBox(height: NavMetrics.current.jumpCellGap),
-                    if (downVisible)
-                      NavScrollTop(
-                        visible: downVisible,
-                        idle: idle,
-                        animate: AppState.I.appearance.animations,
-                        onTap: _scrollBottom,
-                        icon: Icons.arrow_downward_rounded,
-                        tooltip: S.vaiInFondo,
-                        buttonKey: const ValueKey('nav-scroll-bottom'),
-                      ),
                   ],
                 ),
               ),
@@ -227,9 +208,66 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     ],
   );
 
+  List<Widget> _buildPages(List<_Dest> dList) => [
+    for (final d in dList)
+      switch (d.id) {
+        'create' => CreateHubScreen(
+          onOpenStudio: () => _go('studio'),
+          onOpenWidgets: () => _go('widget'),
+          onOpenExtras: () => _go('extras'),
+          studioBuilder: (_) => StudioScreen(
+            onOpenBases: _openBases,
+            onOpenPack: () => _go('builder'),
+            onOpenApps: () => _go('builder'),
+            onShow: () {},
+            tabShown: ValueNotifier<bool>(true),
+          ),
+        ),
+        'studio' => StudioScreen(
+          onOpenBases: _openBases,
+          onOpenPack: () => _go('builder'),
+          // the phone's apps now live in the Icons tab
+          onOpenApps: () => _go('builder'),
+          onShow: () => _go('studio'),
+          tabShown: studioShown,
+        ),
+        'builder' => const PackBuilderScreen(),
+        'widget' => const CwHomePage(),
+        'extras' => const ExtrasRoutePage(embedded: true),
+        _ => SettingsScreen(key: _settingsKey),
+      },
+  ];
+
+  void _onNavLayoutChanged() {
+    final wantFive = AppState.I.appearance.navLayout5Tabs;
+    if (wantFive == _fiveTabs || !mounted) return;
+    final currentId = dests[index].id;
+    _fiveTabs = wantFive;
+    dests = _destsFor(fiveTabs: _fiveTabs);
+    pages = _buildPages(dests);
+    final nextIdx = dests.indexWhere((d) => d.id == currentId);
+    final target = nextIdx >= 0
+        ? nextIdx
+        : dests.indexWhere((d) => d.id == 'builder');
+    index = target < 0 ? 0 : target;
+    studioShown.value = dests[index].id == 'studio';
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pager.hasClients) _pager.jumpToPage(index);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _fiveTabs = AppState.I.appearance.navLayout5Tabs;
+    dests = _destsFor(fiveTabs: _fiveTabs);
+    // Home is always Icons in the center (index 1 in 3-tab, index 2 in 5-tab).
+    final iconsIdx = dests.indexWhere((d) => d.id == 'builder');
+    index = iconsIdx >= 0 ? iconsIdx : 0;
+    _pager = PageController(initialPage: index);
+    studioShown.value = dests[index].id == 'studio';
+    AppState.I.addListener(_onNavLayoutChanged);
     // after the first frame: "What is new" after an update, one message if the automatic backup fails
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) checkWhatsNew(context, appVersion);
@@ -246,29 +284,24 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       });
     }
     if (Platform.isAndroid) {
-      // opened from the "icon pack da aggiornare" notification
+      // opened from a notification (cold start or while app is already open)
+      PlatformService.listenLaunchAction(_handleLaunchAction);
       PlatformService.takeLaunchAction().then((a) {
-        final i = dests.indexWhere((d) => d.id == a);
-        if (a != null && i >= 0 && mounted) _select(i);
+        if (a != null && mounted) _handleLaunchAction(a);
       });
     }
-    pages = [
-      for (final d in dests)
-        switch (d.id) {
-          'studio' => StudioScreen(
-            onOpenBases: _openBases,
-            onOpenPack: () => _go('builder'),
-            // the phone's apps now live in the Icons tab
-            onOpenApps: () => _go('builder'),
-            onShow: () => _go('studio'),
-            tabShown: studioShown,
-          ),
-          'builder' => const PackBuilderScreen(),
-          'widget' => const CwHomePage(),
-          'extras' => const ExtrasRoutePage(embedded: true),
-          _ => SettingsScreen(key: _settingsKey),
-        },
-    ];
+    pages = _buildPages(dests);
+  }
+
+  void _handleLaunchAction(String action) {
+    if (!mounted) return;
+    final parts = action.split(':');
+    final tabId = parts.first;
+    final i = dests.indexWhere((d) => d.id == tabId);
+    if (i >= 0) _select(i);
+    if (tabId == 'builder' && parts.length >= 2 && parts[1].isNotEmpty) {
+      pbDeepLinkRequest.value = parts[1];
+    }
   }
 
   void _onRequestedTab() {
@@ -280,6 +313,8 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    AppState.I.removeListener(_onNavLayoutChanged);
+    if (Platform.isAndroid) PlatformService.listenLaunchAction(null);
     requestedTab.removeListener(_onRequestedTab);
     AppState.I.autoBackupFailed.removeListener(_onAutoBackupFailed);
     _updateTimer?.cancel();
@@ -306,8 +341,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   }
 
   // 'apps' (the removed tab) opens the Icons tab, for any old caller
-  void _go(String id) =>
-      _select(dests.indexWhere((d) => d.id == (id == 'apps' ? 'builder' : id)));
+  void _go(String id) {
+    final targetId = id == 'apps' ? 'builder' : id;
+    var i = dests.indexWhere((d) => d.id == targetId);
+    if (i < 0 && (targetId == 'studio' || targetId == 'widget' || targetId == 'extras')) {
+      i = dests.indexWhere((d) => d.id == 'create');
+    }
+    _select(i);
+  }
 
   /// Selects a section from the bar (or code); the pager follows. Adjacent
   /// sections slide, farther ones jump (no intermediate page is built).
@@ -408,6 +449,27 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                   child: NotificationListener<Notification>(
                     onNotification: _onScroll,
                     child: SafeArea(bottom: false, child: stack),
+                  ),
+                ),
+              ),
+              // Subtle bottom gradient fade behind the frosted dock so scrolled content melts cleanly.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: covered + 32,
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          context.tokens.page.withValues(alpha: 0.0),
+                          context.tokens.page.withValues(alpha: 0.55),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
