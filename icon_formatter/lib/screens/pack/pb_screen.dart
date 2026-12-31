@@ -1210,7 +1210,9 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
               // When hosted by shell.dart (and keyboard closed), publish the dock into
               // SecondaryDockSlot so it stays physically anchored behind NavPill.
               if (SecondaryDockSlot.hosted &&
-                  (selecting || MediaQuery.viewInsetsOf(context).bottom > 0))
+                  (selecting ||
+                      _dockSearchOpen ||
+                      MediaQuery.viewInsetsOf(context).bottom > 0))
                 Builder(
                   builder: (context) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1364,7 +1366,7 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
                               ),
                           ],
                         );
-                    if (SecondaryDockSlot.hosted && kb == 0) {
+                    if (SecondaryDockSlot.hosted && kb == 0 && !_dockSearchOpen) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
                         if (mounted) {
                           SecondaryDockSlot.content.value = dockContent;

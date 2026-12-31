@@ -1,7 +1,7 @@
 name: icon_formatter
 description: "N-Studio: icon composition, translucent styling, AI theming, pack cleanup and Android icon packs."
 publish_to: 'none'
-version: 1.2.0+15
+version: 1.2.1+16
 
 environment:
   sdk: ^3.13.7
