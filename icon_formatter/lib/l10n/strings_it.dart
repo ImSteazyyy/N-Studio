@@ -1951,4 +1951,18 @@ class Strings {
   String get creaStudioSub => 'Pulisci o scontorna icone singole (priorità nel pack)';
   String get creaWidgetSub => 'Crea o gestisci i widget per la home';
   String get creaStrumentiSez => 'Strumenti';
+  String get editScalaSingola => 'Scala simbolo';
+  String get editScalaSingolaHint => 'Solo questa icona, indipendente dalle altre';
+  String get editMatchedVia => 'Abbinata via';
+  String get editProtettaBadge => 'Manuale protetta';
+  String get editAutoContropartiTitolo => 'Auto controparti';
+  String get editAutoContropartiHint => 'Parte solo al click: genera o aggiorna la coppia chiaro/scuro. Le icone manuali restano protette.';
+  String get editAutoContropartiBtn => 'Applica Auto controparti';
+  String get editSalvaPngSingola => 'Salva PNG singola';
+  String get editEsportataPng => 'PNG salvata';
+  String get editEsclusaMsg => 'Icona esclusa dal pack';
+  String get editInclusaMsg => 'Icona inclusa nel pack';
+  String get editRinominataMsg => 'Nome aggiornato';
+  String get editVarianteMsg => 'Variante aggiornata';
+  String get editAssegnataMsg => 'Icona sostituita';
 }

@@ -565,18 +565,44 @@ pub fn render_background_png(background: BackgroundSettings, size: u32) -> Resul
 /// Renders a glyph PNG (already isolated) on the given background.
 pub fn compose_glyph_png(glyph_png: Vec<u8>, settings: ProcessSettings) -> Result<Vec<u8>> {
     let size = check_size(settings.size)?;
-    // only the visible part counts for size and position (transparent
-    // margins of the PNG would make the symbol smaller and off-centre)
-    let glyph = compose::crop_to_content(&imageops::decode(&glyph_png)?);
+    let decoded = imageops::decode(&glyph_png)?;
+    let already_transparent = segment::has_real_transparent_background(&decoded);
+    // Preserve soft semi-transparent halos (alpha >= 1) when the source already
+    // has a transparent background; otherwise trim invisible margins as before.
+    let (bbox, glyph) = if already_transparent {
+        let (w, h) = decoded.dimensions();
+        let b = imageops::alpha_bbox(&decoded, 1).unwrap_or((0, 0, w, h));
+        (b, imageops::crop(&decoded, b.0, b.1, b.2, b.3))
+    } else {
+        let g = compose::crop_to_content(&decoded);
+        ((0, 0, g.width(), g.height()), g)
+    };
+    let pl: compose::Placement = (&settings.placement).into();
     if let Some(lp) = lucent_of(&settings.background) {
-        let bbox = (0, 0, glyph.width(), glyph.height());
-        let pl: compose::Placement = (&settings.placement).into();
-        let mut o = lucent::render(&glyph, &glyph, bbox, size, &lucent::with_placement(&lp, &pl)).image;
+        let src_ref = if already_transparent { &decoded } else { &glyph };
+        let mut o = lucent::render(src_ref, &glyph, bbox, size, &lucent::with_placement(&lp, &pl)).image;
         imageops::clean_transparent(&mut o);
         return Ok(imageops::encode_png(&o)?);
     }
     let mut bg = background_image(&settings.background, size)?;
-    compose::place_glyph(&mut bg, &glyph, &(&settings.placement).into());
+    if already_transparent {
+        let res = segment::SegmentResult {
+            glyph,
+            bbox,
+            source_size: decoded.dimensions(),
+            confidence: 1.0,
+            ambiguous: false,
+            method: "ready".into(),
+            notes: vec![
+                segment::NOTE_READY.to_string(),
+                segment::NOTE_TRANSPARENT_PRESERVED.to_string(),
+            ],
+            ratio_lock: None,
+        };
+        compose::place_on_plate(&mut bg, &decoded, &res, &pl);
+    } else {
+        compose::place_glyph(&mut bg, &glyph, &pl);
+    }
     imageops::clean_transparent(&mut bg);
     Ok(imageops::encode_png(&bg)?)
 }
@@ -971,7 +997,10 @@ pub fn collect_images(inputs: Vec<String>, work_dir: String) -> Result<Vec<PackI
     for (k, input) in inputs.iter().enumerate() {
         let p = Path::new(input);
         if p.is_file() && pack::is_image(p) {
-            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            let Some(fname) = p.file_name() else {
+                continue;
+            };
+            let name = fname.to_string_lossy().to_string();
             let (width, height) = pack::header_px(p);
             out.push(PackImage { output_rel: pack::output_rel(&name), rel: name, abs: input.clone(), width, height });
             continue;

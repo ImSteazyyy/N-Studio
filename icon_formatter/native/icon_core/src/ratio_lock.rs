@@ -383,9 +383,9 @@ pub fn is_full_bleed_artwork(img: &RgbaImage) -> bool {
     let mut ls: Vec<f32> = ring.iter().map(|c| c.l).collect();
     let mut as_: Vec<f32> = ring.iter().map(|c| c.a).collect();
     let mut bs: Vec<f32> = ring.iter().map(|c| c.b).collect();
-    ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    as_.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    bs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    ls.sort_by(f32::total_cmp);
+    as_.sort_by(f32::total_cmp);
+    bs.sort_by(f32::total_cmp);
     let med = crate::color::Lab {
         l: ls[ls.len() / 2],
         a: as_[as_.len() / 2],
@@ -421,7 +421,7 @@ pub fn detect_full_bleed_100(img: &RgbaImage) -> bool {
     corners.iter().filter(|&&c| c).count() >= 3
 }
 
-/// 1:1 non-destructive extraction for Pre-Plated icon packs (e.g. iPrismos Dark).
+/// 1:1 non-destructive extraction for Pre-Plated icon packs (e.g. third-party dark packs).
 /// Removes ONLY the connected original plate background via conservative OKLab +
 /// alpha-level flood-fill without eroding, feathering, noise-stripping or
 /// resizing the inner symbol.
@@ -664,7 +664,7 @@ pub fn extract_preplated_1_to_1(
                 return false;
             }
         }
-        // Smooth vertical luminance gradient on neutral dark plates (e.g. Notion, iPrismos)
+        // Smooth vertical luminance gradient on neutral dark plates (e.g. Notion, dark packs)
         if med_chroma_cie < 8.0 && chroma_cie < 8.0 && med_lab_cie.0 < 52.0 && l_star <= 58.0 && de_cie <= 32.0 {
             return true;
         }
@@ -1400,20 +1400,41 @@ pub fn render_lucent_ratio_locked(
             (plate_box.1 + plate_box.3) as f32 * 0.5 + pl.offset_y * size as f32,
         )
     } else {
-        // Layer 1 (transparent glyph) placed 1:1 at exact original ratio & offset over Layer 0
+        // Layer 1 (transparent glyph) placed at original ratio & offset over Layer 0,
+        // capped inside the destination plate's balanced safe area BEFORE explicit user
+        // scale (`mul`) so oversized opaque-plate subjects never bloat near plate edges.
         let gbox = alpha_bbox(&art_source, ALPHA_TRIM_THRESHOLD)
             .unwrap_or((0, 0, art_source.width(), art_source.height()));
         let trimmed = crop(&art_source, gbox.0, gbox.1, gbox.2, gbox.3);
         let (gw, gh) = (trimmed.width().max(1) as f32, trimmed.height().max(1) as f32);
-        let tw_target = pw * lock.ratio_x * mul;
-        let th_target = ph * lock.ratio_y * mul;
-        let k = (tw_target / gw).min(th_target / gh);
+        let pcx = (plate_box.0 + plate_box.2) as f32 * 0.5;
+        let pcy = (plate_box.1 + plate_box.3) as f32 * 0.5;
+        let base_cx = pcx + lock.offset_x * pw;
+        let base_cy = pcy + lock.offset_y * ph;
+        let mut k_auto = ((pw * lock.ratio_x) / gw).min((ph * lock.ratio_y) / gh);
+        let plate_span = pw.min(ph);
+        let aspect = (gw / gh).max(gh / gw);
+        let auto_margin_frac = if aspect >= 1.8 { 0.085 } else { 0.135 };
+        let auto_margin_px = (plate_span * auto_margin_frac).max(2.0);
+        let s_safe = crate::compose::safe_contain_scale(
+            &plate,
+            size,
+            &trimmed,
+            base_cx,
+            base_cy,
+            auto_margin_px,
+            ALPHA_TRIM_THRESHOLD,
+        );
+        if s_safe > 0.0 {
+            k_auto = k_auto.min(s_safe);
+        }
+        let k = k_auto * mul;
         (
             trimmed,
             (gw * k).round().max(1.0) as u32,
             (gh * k).round().max(1.0) as u32,
-            (plate_box.0 + plate_box.2) as f32 * 0.5 + lock.offset_x * pw + pl.offset_x * size as f32,
-            (plate_box.1 + plate_box.3) as f32 * 0.5 + lock.offset_y * ph + pl.offset_y * size as f32,
+            base_cx + pl.offset_x * size as f32,
+            base_cy + pl.offset_y * size as f32,
         )
     };
 
@@ -1865,11 +1886,39 @@ pub(crate) fn defringe_light_perimeter(img: &mut RgbaImage) {
     }
 }
 
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+static LIGHT_STRENGTH_BPS: AtomicU32 = AtomicU32::new(100);
+static LIGHT_CONTACT_SHADOW: AtomicBool = AtomicBool::new(false);
+
+/// Configures the runtime light-plate glyph protection strength (`0.4..=1.6`)
+/// and optional 1px contact shadow used by [remap_light_glyph_cielab].
+pub fn set_light_tuning(strength: f32, contact_shadow: bool) {
+    let bps = (strength.clamp(0.4, 1.6) * 100.0).round() as u32;
+    LIGHT_STRENGTH_BPS.store(bps, Ordering::Relaxed);
+    LIGHT_CONTACT_SHADOW.store(contact_shadow, Ordering::Relaxed);
+}
+
 /// Global Light-mode CIELAB Dark-Glyph remapping (#F6F6F8 plate):
 /// Converts neutral/metallic/iridescent dark-plate glyphs smoothly in CIELAB while preserving
 /// topologically enclosed interior whites (e.g. Contacts white silhouette inside dark grey disc,
 /// white glyphs inside coloured badges, camera lens reflections).
 pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
+    let strength = LIGHT_STRENGTH_BPS.load(Ordering::Relaxed) as f32 / 100.0;
+    let shadow = LIGHT_CONTACT_SHADOW.load(Ordering::Relaxed);
+    remap_light_glyph_cielab_tuned(img, strength, shadow);
+}
+
+/// Tunable light-plate glyph remapping:
+/// - `strength` in `0.4..=1.6` scales luminance compression & rim defringing.
+/// - `contact_shadow` adds a 1px soft neutral separation shadow under very bright
+///   exposed foregrounds (`L* >= 75`) on `#F6F6F8`.
+pub fn remap_light_glyph_cielab_tuned(
+    img: &mut RgbaImage,
+    strength: f32,
+    contact_shadow: bool,
+) {
+    let strength = strength.clamp(0.4, 1.6);
     let (w, h) = (img.width() as usize, img.height() as usize);
     let n = w * h;
     if n == 0 {
@@ -1949,7 +1998,7 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                 }
             }
         }
-        b_ls.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        b_ls.sort_by(f32::total_cmp);
         let l_p90 = b_ls[(b_ls.len() * 9) / 10];
         let total_border = open_border + host_border;
         if host_border > 0 && open_border * 100 <= total_border.max(1) * 15 {
@@ -2123,11 +2172,38 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
         let has_3d_neutral_volume = neutral_mid_3d_n * 100
             >= (neutral_mid_3d_n + neutral_bright_unenc_n).max(1) * 24;
 
+        let mut border_px = 0usize;
         for &idx in &comp {
-            let px = &mut samples[idx * 4..idx * 4 + 4];
-            if px[3] == 0 {
+            if samples[idx * 4 + 3] < 40 {
                 continue;
             }
+            let x = idx % w;
+            let y = idx / w;
+            let nt = (x == 0 || samples[(idx - 1) * 4 + 3] < 40)
+                || (x + 1 == w || samples[(idx + 1) * 4 + 3] < 40)
+                || (y == 0 || samples[(idx - w) * 4 + 3] < 40)
+                || (y + 1 == h || samples[(idx + w) * 4 + 3] < 40);
+            if nt {
+                border_px += 1;
+            }
+        }
+        // Thin line-art glyphs have a high perimeter-to-area ratio and need slightly
+        // deeper ink on light plates so strokes do not look washed out.
+        let is_thin_line_art = border_px * 100 >= opaque_n.max(1) * 45 && opaque_n < n / 4;
+        let line_ink_boost = if is_thin_line_art { 5.0 * strength } else { 0.0 };
+
+        for &idx in &comp {
+            let cur_a = samples[idx * 4 + 3];
+            if cur_a == 0 {
+                continue;
+            }
+            let x = idx % w;
+            let y = idx / w;
+            let near_transparent = (x == 0 || samples[(idx - 1) * 4 + 3] < 40)
+                || (x + 1 == w || samples[(idx + 1) * 4 + 3] < 40)
+                || (y == 0 || samples[(idx - w) * 4 + 3] < 40)
+                || (y + 1 == h || samples[(idx + w) * 4 + 3] < 40);
+            let px = &mut samples[idx * 4..idx * 4 + 4];
             let (l_star, a_star, b_star, chroma) = lab_cache[idx];
             if is_chromatic_comp || is_mostly_dark_lens {
                 if enclosed_bright[idx] {
@@ -2137,12 +2213,19 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                 if is_chromatic_comp && chroma < 8.0 && l_star < 18.0 && px[3] <= 145 {
                     // Strip translucent dark plate backdrop on full-bleed chromatic icons (e.g. Maps).
                     px[3] = 0;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && chroma < 18.0 && l_star >= 78.0 && px[3] >= 10 && px[3] <= 199 && near_transparent {
+                    // Alpha-weighted defringing on translucent bright edges (10..199): removes milky halo
+                    // smoothly proportional to edge transparency.
+                    let alpha_ratio = ((px[3] as f32 - 10.0) / 189.0).clamp(0.0, 1.0);
+                    let keep = (0.18 + 0.27 * alpha_ratio) / strength.max(0.7);
+                    px[3] = (px[3] as f32 * keep.clamp(0.12, 0.55)).round() as u8;
+                    continue;
                 } else if is_chromatic_comp && !is_mostly_dark_lens && has_3d_neutral_volume && chroma < 24.0 && l_star > 50.0 {
                     // 3D shaded neutral volumes attached to chromatic accents (e.g. Weather silver-white cloud
                     // in front of yellow moon): gently compress top highlights into [50..84] so the 3D silver
                     // shading stays upright, seamless, and clearly visible on #F6F6F8.
                     let w_neu = ((24.0 - chroma) / 16.0).clamp(0.0, 1.0);
-                    let vol_l = 50.0 + (l_star - 50.0) * 0.68;
+                    let vol_l = 50.0 + (l_star - 50.0) * (0.68 / strength.clamp(0.85, 1.25));
                     let target_l = l_star * (1.0 - w_neu) + vol_l * w_neu;
                     let [gr, gg, gb] = cielab_to_srgb(target_l, a_star, b_star);
                     px[0] = gr;
@@ -2152,15 +2235,40 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                     // Exposed flat pure-white strokes touching chromatic accents (e.g. Clock hands):
                     // darken smoothly across the stroke & its anti-aliased shoulder with zero halo ring.
                     let u_c = ((16.0 - chroma) / 16.0).clamp(0.0, 1.0);
-                    let dark_l = 18.0 + 14.0 * ((100.0 - l_star) / 52.0).clamp(0.0, 1.0);
+                    let dark_l = (18.0 - line_ink_boost * 0.4).max(12.0) + 14.0 * ((100.0 - l_star) / 52.0).clamp(0.0, 1.0);
                     let target_l = l_star * (1.0 - u_c) + dark_l * u_c;
                     let [gr, gg, gb] = cielab_to_srgb(target_l, a_star * (1.0 - u_c), b_star * (1.0 - u_c));
+                    px[0] = gr;
+                    px[1] = gg;
+                    px[2] = gb;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && chroma < 10.0 && l_star > 90.0 && px[3] >= 180 {
+                    // Pure exposed white (C* < 10, L* > 90) vs mid neutral grey: deepen more decisively
+                    // so pure white separates cleanly from #F6F6F8 without graying out neutral greys.
+                    let target_l = (75.0 - 4.0 * (strength - 1.0)).clamp(66.0, 77.0);
+                    let [gr, gg, gb] = cielab_to_srgb(target_l, 0.0, 0.0);
                     px[0] = gr;
                     px[1] = gg;
                     px[2] = gb;
                 } else if is_chromatic_comp && !is_mostly_dark_lens && chroma < 8.0 && l_star > 82.0 && px[3] >= 180 {
                     // Exposed pale-grey cards (e.g. Google Translate right sheet at L* ~ 85): subtle separation from #F6F6F8.
                     let [gr, gg, gb] = cielab_to_srgb(79.0, 0.0, 0.0);
+                    px[0] = gr;
+                    px[1] = gg;
+                    px[2] = gb;
+                } else if is_chromatic_comp && !is_mostly_dark_lens && chroma >= 16.0 && l_star > 70.0 {
+                    // High-luminance chromatic hues (bright yellow, cyan, mint) lose contrast on #F6F6F8;
+                    // apply stronger compression + subtle chroma preservation in yellow/green/cyan hues (65..210 deg).
+                    let mut hue = b_star.atan2(a_star).to_degrees();
+                    if hue < 0.0 {
+                        hue += 360.0;
+                    }
+                    let is_yellow_cyan = (65.0..=210.0).contains(&hue);
+                    let base_l = if is_yellow_cyan { 60.0 } else { 64.0 };
+                    let cap_l = if is_yellow_cyan { 67.5 } else { 71.0 };
+                    let comp_factor = (0.22 / strength.clamp(0.75, 1.35)).clamp(0.14, 0.30);
+                    let target_l = (base_l + (l_star - base_l) * comp_factor).clamp(56.0, cap_l);
+                    let chroma_gain = if is_yellow_cyan { 1.03 } else { 0.94 };
+                    let [gr, gg, gb] = cielab_to_srgb(target_l, a_star * chroma_gain, b_star * chroma_gain);
                     px[0] = gr;
                     px[1] = gg;
                     px[2] = gb;
@@ -2225,8 +2333,8 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                 // GitHub, Roblox, Seal, Siri): zero luminance cliffs, zero salt-and-pepper noise,
                 // and preserves smooth Lanczos3 anti-aliased alpha.
                 let t_l = (l_star / 100.0).clamp(0.0, 1.0);
-                let l_neu = 15.0 + 24.0 * t_l;
-                let l_irid = (24.0 + 0.42 * l_star).clamp(24.0, 56.0);
+                let l_neu = (15.0 + 24.0 * t_l - line_ink_boost).clamp(10.0, 39.0);
+                let l_irid = ((24.0 + 0.42 * l_star) - line_ink_boost * 0.7).clamp(18.0, 56.0);
                 let u_c = ((chroma - 4.0) / 28.0).clamp(0.0, 1.0);
                 let w_irid = u_c * u_c * (3.0 - 2.0 * u_c);
                 let target_l = l_neu * (1.0 - w_irid) + l_irid * w_irid;
@@ -2238,7 +2346,7 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
             } else {
                 // High-chroma accents (C* > 42) inside an iridescent component: keep hue, ensure contrast on #F6F6F8.
                 if l_star > 66.0 {
-                    let [r, g, b] = cielab_to_srgb(66.0, a_star, b_star);
+                    let [r, g, b] = cielab_to_srgb((66.0 / strength.clamp(0.85, 1.15)).clamp(56.0, 68.0), a_star, b_star);
                     px[0] = r;
                     px[1] = g;
                     px[2] = b;
@@ -2283,7 +2391,96 @@ pub fn remap_light_glyph_cielab(img: &mut RgbaImage) {
                 }
             }
         }
+        if contact_shadow && !is_white_outlined_cube {
+            let snap_shadow = samples.to_vec();
+            for y in 0..h {
+                for x in 0..w {
+                    let i = y * w + x;
+                    if snap_shadow[i * 4 + 3] >= 24 {
+                        continue;
+                    }
+                    let mut near_bright = false;
+                    for dy in -1i32..=1 {
+                        for dx in -1i32..=1 {
+                            if dx == 0 && dy == 0 {
+                                continue;
+                            }
+                            let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                            if nx >= 0 && ny >= 0 && nx < w as i32 && ny < h as i32 {
+                                let nb = ny as usize * w + nx as usize;
+                                if snap_shadow[nb * 4 + 3] >= 180 {
+                                    let (nl, _, _) = srgb_to_cielab(
+                                        snap_shadow[nb * 4],
+                                        snap_shadow[nb * 4 + 1],
+                                        snap_shadow[nb * 4 + 2],
+                                    );
+                                    if nl >= 75.0 {
+                                        near_bright = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if near_bright {
+                            break;
+                        }
+                    }
+                    if near_bright {
+                        samples[i * 4] = 24;
+                        samples[i * 4 + 1] = 24;
+                        samples[i * 4 + 2] = 28;
+                        samples[i * 4 + 3] = 34;
+                    }
+                }
+            }
+        }
     }
+}
+
+/// Computes the minimum WCAG contrast ratio across the four quadrants (NW, NE, SW, SE)
+/// against the light plate `#F6F6F8` (`rel_lum ~= 0.925`) so bicolour icons (e.g. half-dark,
+/// half-white) are caught even when the overall mean looks acceptable.
+pub fn light_quadrant_min_contrast(img: &RgbaImage) -> f32 {
+    let (w, h) = (img.width(), img.height());
+    if w < 2 || h < 2 {
+        return 21.0;
+    }
+    let (mx, my) = (w / 2, h / 2);
+    let mut min_cr = 21.0f32;
+    let lin = |c: u8| -> f32 {
+        let v = c as f32 / 255.0;
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    for (x0, x1, y0, y1) in [
+        (0, mx, 0, my),
+        (mx, w, 0, my),
+        (0, mx, my, h),
+        (mx, w, my, h),
+    ] {
+        let mut sum_lum = 0.0f32;
+        let mut sum_w = 0.0f32;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = img.get_pixel(x, y);
+                if p[3] >= 64 {
+                    let wt = p[3] as f32 / 255.0;
+                    let lum = 0.2126 * lin(p[0]) + 0.7152 * lin(p[1]) + 0.0722 * lin(p[2]);
+                    sum_lum += lum * wt;
+                    sum_w += wt;
+                }
+            }
+        }
+        if sum_w >= 8.0 {
+            let avg_lum = sum_lum / sum_w;
+            let plate_lum = 0.925f32;
+            let (hi, lo) = if plate_lum > avg_lum { (plate_lum, avg_lum) } else { (avg_lum, plate_lum) };
+            let cr = (hi + 0.05) / (lo + 0.05);
+            if cr < min_cr {
+                min_cr = cr;
+            }
+        }
+    }
+    min_cr
 }
 
 pub fn srgb_to_cielab(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
@@ -2663,5 +2860,65 @@ mod tests {
         assert!(!lock.is_full_bleed);
         assert_eq!(gbox.1, 48, "top container rim slope must be 100% removed, got {:?}", gbox);
         assert_eq!(gbox.3, 80, "bottom container rim slope must be 100% removed, got {:?}", gbox);
+    }
+
+    #[test]
+    fn remap_light_glyph_deepens_bright_yellow_cyan_for_light_plate_contrast() {
+        let mut img = RgbaImage::new(64, 64);
+        // Bright yellow-amber glyph (L* ~ 89, C* ~ 82) that would wash out on #F6F6F8 without compression
+        for y in 16..48 {
+            for x in 16..48 {
+                img.put_pixel(x, y, Rgba([255, 224, 50, 255]));
+            }
+        }
+        remap_light_glyph_cielab(&mut img);
+        let p = img.get_pixel(32, 32);
+        let (l_out, _, b_out) = srgb_to_cielab(p[0], p[1], p[2]);
+        assert!(l_out <= 72.0, "bright yellow L* should compress for light plate contrast, got {l_out}");
+        assert!(b_out > 35.0, "yellow hue/chroma should remain vibrant, got b*={b_out}");
+    }
+
+    #[test]
+    fn remap_light_glyph_attenuates_bright_outer_rim_light() {
+        let mut img = RgbaImage::new(64, 64);
+        for y in 16..48 {
+            for x in 16..48 {
+                img.put_pixel(x, y, Rgba([30, 120, 220, 255]));
+            }
+        }
+        // Translucent bright rim light on outer perimeter (1px)
+        for x in 16..48 {
+            img.put_pixel(x, 15, Rgba([245, 245, 250, 150]));
+        }
+        remap_light_glyph_cielab(&mut img);
+        assert!(img.get_pixel(32, 15)[3] < 80, "bright translucent outer rim should be attenuated");
+        assert_eq!(img.get_pixel(32, 32)[3], 255);
+    }
+
+    #[test]
+    fn remap_light_glyph_tuned_adds_contact_shadow_and_quadrant_contrast() {
+        let mut half_img = RgbaImage::new(64, 64);
+        for y in 16..48 {
+            for x in 16..32 {
+                half_img.put_pixel(x, y, Rgba([20, 20, 24, 255]));
+            }
+            for x in 32..48 {
+                half_img.put_pixel(x, y, Rgba([250, 250, 252, 255]));
+            }
+        }
+        assert!(light_quadrant_min_contrast(&half_img) < 1.2);
+
+        // Exposed pale-silver chromatic+neutral icon (L* ~ 87, not pure white) gets 1px contact shadow (alpha 34).
+        let mut bright_img = RgbaImage::new(64, 64);
+        for y in 16..48 {
+            for x in 16..24 {
+                bright_img.put_pixel(x, y, Rgba([220, 50, 50, 255]));
+            }
+            for x in 24..48 {
+                bright_img.put_pixel(x, y, Rgba([218, 218, 222, 255]));
+            }
+        }
+        remap_light_glyph_cielab_tuned(&mut bright_img, 1.0, true);
+        assert_eq!(bright_img.get_pixel(48, 32)[3], 34);
     }
 }

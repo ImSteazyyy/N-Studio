@@ -49,6 +49,8 @@ class MainActivity : FlutterActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var pendingTree: MethodChannel.Result? = null
     private val reqTree = 4711
+    private var pendingSharedTree: MethodChannel.Result? = null
+    private val reqSharedTree = 4714
     private var pendingCreate: MethodChannel.Result? = null
     private var pendingCreateBytes: ByteArray? = null
     private val reqCreate = 4713
@@ -68,6 +70,7 @@ class MainActivity : FlutterActivity() {
     // frames to draw the phone still lowers the rate where its panel can.
     override fun onStart() {
         super.onStart()
+        isForeground = true
         requestDisplayMode(fastestMode())
         // a key event (hardware keyboard, adb) leaves touch mode and Android
         // then rings the focused FlutterView with its default focus highlight:
@@ -78,8 +81,14 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onStop() {
+        isForeground = false
         requestDisplayMode(0)
         super.onStop()
+    }
+
+    companion object {
+        @Volatile
+        var isForeground: Boolean = false
     }
 
     /** The fastest mode at the current resolution (a different resolution would be a resolution change). */
@@ -106,6 +115,9 @@ class MainActivity : FlutterActivity() {
         DevicePack.appCtx = applicationContext
         super.configureFlutterEngine(flutterEngine)
         AutoSync.registerUnlock(applicationContext)
+        if (AutoSync.followTheme(applicationContext)) {
+            AutoSync.scheduleThemeTrigger(applicationContext)
+        }
         handleShortcut(intent, finishWhenDone = true)
         captureOpened(intent)
         // ask Shizuku permission once when Shizuku is running and it is missing
@@ -129,7 +141,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "appCatalog" -> ioScope.launch {
                     try {
-                        val dir = call.argument<String>("dir")!!
+                        val dir = call.argument<String>("dir")
+                        if (dir.isNullOrEmpty()) {
+                            withContext(Dispatchers.Main) { result.error("INVALID_ARG", "Missing dir", null) }
+                            return@launch
+                        }
                         val size = (call.argument<Int>("size") ?: 512).coerceIn(48, 1024)
                         val v = appCatalogAsync(dir, size)
                         withContext(Dispatchers.Main) { result.success(v) }
@@ -139,10 +155,18 @@ class MainActivity : FlutterActivity() {
                 }
                 "pickTree" -> pickTree(result)
                 "writeDirToTree" -> background(result) {
-                    writeDirToTree(call.argument<String>("treeUri")!!, call.argument<String>("srcDir")!!, call.argument<String>("subfolder"))
+                    val treeUri = call.argument<String>("treeUri")
+                        ?: throw IllegalArgumentException("Missing treeUri")
+                    val srcDir = call.argument<String>("srcDir")
+                        ?: throw IllegalArgumentException("Missing srcDir")
+                    SafTreeIo.writeDirToTree(this, treeUri, srcDir, call.argument<String>("subfolder"))
                 }
                 "copyTreeToDir" -> background(result) {
-                    copyTreeToDir(call.argument<String>("treeUri")!!, call.argument<String>("destDir")!!)
+                    val treeUri = call.argument<String>("treeUri")
+                        ?: throw IllegalArgumentException("Missing treeUri")
+                    val destDir = call.argument<String>("destDir")
+                        ?: throw IllegalArgumentException("Missing destDir")
+                    SafTreeIo.copyTreeToDir(this, treeUri, destDir)
                 }
                 "autoSyncStatus" -> background(result) { AutoSync.status(applicationContext) }
                 "autoSyncSetEnabled" -> {
@@ -181,6 +205,36 @@ class MainActivity : FlutterActivity() {
                     WidgetStudio.updateAll(applicationContext)
                     true
                 }
+                "autoSyncClearNotification" -> {
+                    AutoSync.cancelNotification(applicationContext)
+                    result.success(true)
+                }
+                "notifyConsistency" -> {
+                    val count = call.argument<Int>("count") ?: 0
+                    if (!isForeground && count > 0) {
+                        Notifier.consistencyReady(applicationContext, count)
+                        result.success(true)
+                    } else {
+                        if (count <= 0) Notifier.clearConsistency(applicationContext)
+                        result.success(false)
+                    }
+                }
+                "clearConsistencyNotification" -> {
+                    Notifier.clearConsistency(applicationContext)
+                    result.success(true)
+                }
+                "devicePackRefreshTheme" -> background(result) {
+                    val dark = call.argument<Boolean>("dark") ?: true
+                    DevicePack.refreshTheme(applicationContext, dark)
+                }
+                "requestNotificationPermission" -> {
+                    val granted = Build.VERSION.SDK_INT < 33 ||
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                    if (!granted && Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4713)
+                    }
+                    result.success(granted)
+                }
                 "widgetState" -> background(result) { WidgetStudio.state(applicationContext) }
                 "widgetSaveConfig" -> background(result) {
                     WidgetStudio.saveConfig(
@@ -208,9 +262,11 @@ class MainActivity : FlutterActivity() {
                 }
                 "cwPin" -> background(result) { CustomWidget.pin(applicationContext, call.argument<String>("id") ?: "") }
                 "takeLaunchAction" -> {
-                    val open = intent?.getBooleanExtra("openBuilder", false) ?: false
+                    val action = intent?.getStringExtra("launchAction")
+                        ?: if (intent?.getBooleanExtra("openBuilder", false) == true) "builder" else null
+                    intent?.removeExtra("launchAction")
                     intent?.removeExtra("openBuilder")
-                    result.success(if (open) "builder" else null)
+                    result.success(action)
                 }
                 "openHomeSettings" -> {
                     // launcher settings (icon pack choice lives there on most launchers)
@@ -248,6 +304,8 @@ class MainActivity : FlutterActivity() {
                         "version" to DevicePack.installedVersionName(applicationContext),
                         "package" to DevicePack.PACKAGE,
                         "selector" to try { DevicePack.currentSelector() } catch (_: Exception) { null },
+                        "sharedKeyActive" to (SharedPackStore.getTreeUri(applicationContext) != null),
+                        "signerMismatch" to DevicePack.signerMismatch(applicationContext),
                     )
                 }
                 "activeIconPack" -> background(result) {
@@ -259,14 +317,17 @@ class MainActivity : FlutterActivity() {
                         "isGithubEdition" to BuildConfig.IS_GITHUB_EDITION,
                         "isGithubBuild" to BuildConfig.IS_GITHUB_BUILD,
                         "isProUnlockedByDefault" to BuildConfig.IS_PRO_UNLOCKED_BY_DEFAULT,
+                        "isBetaBuild" to BuildConfig.IS_BETA_BUILD,
                         "flavor" to BuildConfig.FLAVOR,
                     )
                 )
                 "devicePackCleanup" -> background(result) { DevicePack.cleanupResidual(applicationContext) }
                 "devicePackBuild" -> background(result) {
+                    val packDir = call.argument<String>("packDir")
+                        ?: throw IllegalArgumentException("Missing packDir")
                     val built = DevicePack.build(
                         applicationContext,
-                        call.argument<String>("packDir")!!,
+                        packDir,
                         call.argument<String>("name") ?: "N-Studio Pack",
                         call.argument<String>("accent") ?: "#BA4CD4",
                         call.argument<Map<String, Any?>>("meta") ?: emptyMap(),
@@ -275,7 +336,9 @@ class MainActivity : FlutterActivity() {
                     mapOf("apk" to built.apk.absolutePath, "count" to built.count, "version" to built.versionName)
                 }
                 "devicePackInstall" -> background(result) {
-                    val apk = File(call.argument<String>("apk")!!)
+                    val apkPath = call.argument<String>("apk")
+                        ?: throw IllegalArgumentException("Missing apk")
+                    val apk = File(apkPath)
                     if (call.argument<Boolean>("shizuku") == true) {
                         DevicePack.installShizuku(applicationContext, apk)
                     } else {
@@ -284,9 +347,22 @@ class MainActivity : FlutterActivity() {
                 }
                 "devicePackApply" -> background(result) { DevicePack.apply(this) }
                 "devicePackSource" -> background(result) { DevicePack.installedSource(applicationContext) }
-                "devicePackArchiveInfo" -> background(result) { DevicePack.archiveInfo(applicationContext, call.argument<String>("path")!!) }
+                "devicePackArchiveInfo" -> background(result) {
+                    val path = call.argument<String>("path")
+                        ?: throw IllegalArgumentException("Missing path")
+                    DevicePack.archiveInfo(applicationContext, path)
+                }
                 "devicePackUninstall" -> background(result) { DevicePack.uninstallShizuku(applicationContext); true }
                 "devicePackRestore" -> background(result) { DevicePack.restore(applicationContext) }
+                "sharedPackFolderGet" -> background(result) { SharedPackStore.info(applicationContext) }
+                "sharedPackFolderPick" -> pickSharedTree(result)
+                "sharedPackFolderClear" -> background(result) { SharedPackStore.clearTreeUri(applicationContext); true }
+                "sharedPackWrite" -> background(result) {
+                    val path = call.argument<String>("path")
+                        ?: throw IllegalArgumentException("Missing path")
+                    SharedPackStore.writePack(applicationContext, path)
+                }
+                "sharedPackRead" -> background(result) { SharedPackStore.readPackToTemp(applicationContext) }
                 "takeSharedImages" -> {
                     val uris = sharedUris(intent)
                     // handled once: a later call, or a recreated activity, gets nothing
@@ -297,9 +373,24 @@ class MainActivity : FlutterActivity() {
                     AutoSync.setIgnored(applicationContext, call.argument<List<String>>("packages") ?: emptyList())
                     AutoSync.status(applicationContext)
                 }
-                "processingStart" -> result.success(ProcessingService.start(applicationContext, call.argument<Int>("total") ?: 0))
+                "autoSyncCustomSet" -> background(result) {
+                    AutoSync.setCustomPackages(applicationContext, call.argument<List<String>>("packages") ?: emptyList())
+                    AutoSync.status(applicationContext)
+                }
+                "processingStart" -> result.success(
+                    ProcessingService.start(
+                        applicationContext,
+                        call.argument<Int>("total") ?: 0,
+                        call.argument<String>("source") ?: "studio",
+                    ),
+                )
                 "processingProgress" -> {
-                    ProcessingService.update(applicationContext, call.argument<Int>("done") ?: 0, call.argument<Int>("total") ?: 0)
+                    ProcessingService.update(
+                        applicationContext,
+                        call.argument<Int>("done") ?: 0,
+                        call.argument<Int>("total") ?: 0,
+                        call.argument<String>("source") ?: "studio",
+                    )
                     // true when the user tapped Cancel on the notification
                     result.success(ProcessingService.takeCancelRequested())
                 }
@@ -315,6 +406,10 @@ class MainActivity : FlutterActivity() {
                         call.argument<Boolean>("cancelled") ?: false,
                         call.argument<Int>("done") ?: 0,
                         call.argument<Int>("total") ?: 0,
+                        call.argument<String>("source") ?: "studio",
+                        call.argument<Int>("reviewCount") ?: 0,
+                        call.argument<Int>("protectedCount") ?: 0,
+                        call.argument<String>("errorHint"),
                     )
                     result.success(true)
                 }
@@ -354,6 +449,13 @@ class MainActivity : FlutterActivity() {
         if (captureOpened(intent)) {
             // the app is already running: Dart takes the file now, not only on the next resume
             channelRef?.invokeMethod("openedFile", null)
+        }
+        val action = intent.getStringExtra("launchAction")
+            ?: if (intent.getBooleanExtra("openBuilder", false)) "builder" else null
+        if (action != null) {
+            intent.removeExtra("launchAction")
+            intent.removeExtra("openBuilder")
+            channelRef?.invokeMethod("launchAction", action)
         }
     }
 
@@ -549,7 +651,7 @@ class MainActivity : FlutterActivity() {
         }
         // icons of uninstalled / updated apps are removed from the cache
         d.listFiles()?.forEach { if (it.name !in keep) it.delete() }
-        android.util.Log.i("IconFormatter", "appCatalog ${apps.size} apps in ${System.currentTimeMillis() - t0} ms")
+        android.util.Log.i("NStudio", "appCatalog ${apps.size} apps in ${System.currentTimeMillis() - t0} ms")
         mapOf("apps" to out, "visible" to apps.size)
     }
 
@@ -557,6 +659,7 @@ class MainActivity : FlutterActivity() {
         val items = call.argument<List<Map<String, String>>>("items") ?: emptyList()
         val size = (call.argument<Int>("size") ?: 512).coerceIn(48, 1024)
         val glyphOnly = call.argument<Boolean>("glyphOnly") ?: true
+        val unmasked = call.argument<Boolean>("unmasked") ?: false
         val preferMonochrome = call.argument<Boolean>("monochrome") ?: false
         // display only: the icon the launcher shows, from its active pack
         val pack = if (call.argument<Boolean>("activePack") == true) ActivePack.current(applicationContext) else null
@@ -565,9 +668,9 @@ class MainActivity : FlutterActivity() {
             items.map { m ->
                 async(Dispatchers.Default) {
                     try {
-                        val pkg = m["package"]!!
+                        val pkg = m["package"] ?: return@async null
                         val act = m["activity"] ?: ""
-                        val cacheKey = "icon:${pack ?: "sys"}:$pkg:$act:$size:$glyphOnly:$preferMonochrome"
+                        val cacheKey = "icon:${pack ?: "sys"}:$pkg:$act:$size:$glyphOnly:$unmasked:$preferMonochrome"
                         iconMemCache.get(cacheKey)?.let { return@async it }
                         pack?.let { ActivePack.drawable(applicationContext, it, pkg, act) }?.let {
                             val drawn = draw(it, size)
@@ -582,6 +685,27 @@ class MainActivity : FlutterActivity() {
                                     iconMemCache.put(cacheKey, bytes)
                                 }
                             }
+                        }
+                        if (!glyphOnly && unmasked && Build.VERSION.SDK_INT >= 26 && d is AdaptiveIconDrawable) {
+                            // Full-bleed AdaptiveIconDrawable (background + foreground across the
+                            // 72dp viewport inside 108dp bounds) WITHOUT the Android system mask,
+                            // so N-Studio can apply the pack's own 100% shape mask cleanly.
+                            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                            val c = Canvas(bmp)
+                            val inset = size / 4
+                            d.background?.let { bg ->
+                                val old = bg.copyBounds()
+                                bg.setBounds(-inset, -inset, size + inset, size + inset)
+                                bg.draw(c)
+                                bg.bounds = old
+                            }
+                            d.foreground?.let { fg ->
+                                val old = fg.copyBounds()
+                                fg.setBounds(-inset, -inset, size + inset, size + inset)
+                                fg.draw(c)
+                                fg.bounds = old
+                            }
+                            return@async png(bmp).also { bytes -> iconMemCache.put(cacheKey, bytes) }
                         }
                         val (bmp, isAdaptiveGlyph) = renderIconFlag(d, size, glyphOnly)
                         val outBmp = if (glyphOnly && !isAdaptiveGlyph) MasterSymbolCutout.extractMasterSymbol(bmp) else bmp
@@ -828,18 +952,32 @@ class MainActivity : FlutterActivity() {
             return
         }
         pendingTree = result
+        startTreePicker(reqTree)
+    }
+
+    private fun pickSharedTree(result: MethodChannel.Result) {
+        if (pendingSharedTree != null) {
+            result.error("busy", "folder picker already open", null)
+            return
+        }
+        pendingSharedTree = result
+        startTreePicker(reqSharedTree)
+    }
+
+    private fun startTreePicker(reqCode: Int) {
         val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
                 Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
         )
-        startActivityForResult(i, reqTree)
+        startActivityForResult(i, reqCode)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == reqTree) {
-            val r = pendingTree
-            pendingTree = null
+        if (requestCode == reqTree || requestCode == reqSharedTree) {
+            val isShared = requestCode == reqSharedTree
+            val r = if (isShared) pendingSharedTree else pendingTree
+            if (isShared) pendingSharedTree = null else pendingTree = null
             val uri = data?.data
             if (resultCode == Activity.RESULT_OK && uri != null) {
                 try {
@@ -848,7 +986,20 @@ class MainActivity : FlutterActivity() {
                     )
                 } catch (_: Exception) {
                 }
-                r?.success(uri.toString())
+                if (isShared) {
+                    executor.execute {
+                        try {
+                            SharedPackStore.saveTreeUri(applicationContext, uri)
+                            SharedPackStore.getOrCreateSigningKey(applicationContext, uri)
+                            val info = SharedPackStore.info(applicationContext)
+                            main.post { r?.success(info) }
+                        } catch (e: Exception) {
+                            main.post { r?.error("shared", e.message, null) }
+                        }
+                    }
+                } else {
+                    r?.success(uri.toString())
+                }
             } else {
                 r?.success(null)
             }
@@ -877,72 +1028,6 @@ class MainActivity : FlutterActivity() {
             return
         }
         super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    private fun uniqueName(dir: DocumentFile, name: String): String {
-        if (dir.findFile(name) == null) return name
-        val dot = name.lastIndexOf('.')
-        val stem = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var i = 1
-        while (dir.findFile("$stem ($i)$ext") != null) i++
-        return "$stem ($i)$ext"
-    }
-
-    private fun mime(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "png" -> "image/png"
-        "xml" -> "text/xml"
-        "json" -> "application/json"
-        "zip" -> "application/zip"
-        "txt" -> "text/plain"
-        else -> "application/octet-stream"
-    }
-
-    private fun writeDirToTree(treeUri: String, srcDir: String, subfolder: String?): Int {
-        val root = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: throw IllegalStateException("invalid folder")
-        var target = root
-        if (!subfolder.isNullOrEmpty()) {
-            target = root.createDirectory(uniqueName(root, subfolder)) ?: throw IllegalStateException("cannot create folder")
-        }
-        return copyDir(File(srcDir), target)
-    }
-
-    private fun copyDir(src: File, dst: DocumentFile): Int {
-        var n = 0
-        val children = src.listFiles()?.sortedBy { it.name } ?: return 0
-        for (f in children) {
-            if (f.isDirectory) {
-                val sub = dst.findFile(f.name)?.takeIf { it.isDirectory } ?: dst.createDirectory(f.name) ?: continue
-                n += copyDir(f, sub)
-            } else {
-                val name = uniqueName(dst, f.name)
-                val doc = dst.createFile(mime(f.name), name) ?: continue
-                contentResolver.openOutputStream(doc.uri)?.use { out -> f.inputStream().use { it.copyTo(out) } }
-                n++
-            }
-        }
-        return n
-    }
-
-    private fun copyTreeToDir(treeUri: String, destDir: String): Int {
-        val root = DocumentFile.fromTreeUri(this, Uri.parse(treeUri)) ?: throw IllegalStateException("invalid folder")
-        val dest = File(destDir)
-        dest.mkdirs()
-        return copyTree(root, dest)
-    }
-
-    private fun copyTree(src: DocumentFile, dest: File): Int {
-        var n = 0
-        for (f in src.listFiles()) {
-            val name = f.name ?: continue
-            if (f.isDirectory) {
-                n += copyTree(f, File(dest, name).apply { mkdirs() })
-            } else {
-                contentResolver.openInputStream(f.uri)?.use { inp -> File(dest, name).outputStream().use { inp.copyTo(it) } }
-                n++
-            }
-        }
-        return n
     }
 
     override fun onDestroy() {

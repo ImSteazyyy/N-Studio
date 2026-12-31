@@ -56,17 +56,21 @@ void main() {
     expect(title.top, greaterThanOrEqualTo(_status));
     // the sheet's own box ends above the bottom edge and under the status bar
     final sheet = tester.getRect(
-      find.byWidgetPredicate(
-        (w) =>
-            w is Material &&
-            w.shape is RoundedRectangleBorder &&
-            (w.shape! as RoundedRectangleBorder).borderRadius ==
-                BorderRadius.circular(AppRadius.lg),
-      ),
+      find
+          .byWidgetPredicate(
+            (w) =>
+                w is Material &&
+                w.shape is RoundedRectangleBorder &&
+                (w.shape! as RoundedRectangleBorder).borderRadius ==
+                    const BorderRadius.vertical(
+                      top: Radius.circular(AppRadius.xl),
+                    ),
+          )
+          .last,
     );
     expect(sheet.top, greaterThanOrEqualTo(_status));
     expect(sheet.bottom, lessThanOrEqualTo(_size.height));
-    expect(sheet.height, lessThanOrEqualTo(_size.height - _status - 12));
+    expect(sheet.height, lessThanOrEqualTo(_size.height * 0.78 + 0.5));
     expect(tester.takeException(), isNull);
   });
 }

@@ -143,7 +143,7 @@ void main() {
     expect(tester.widget<InkWell>(btn).onTap, isNotNull);
   });
 
-  testWidgets('menu rows are at least 56 dp tall', (tester) async {
+  testWidgets('menu rows are at least 48 dp tall', (tester) async {
     _phone(tester);
     StudioScreen.controller.addItem(_item(0));
     await _show(tester);
@@ -151,7 +151,7 @@ void main() {
     final rows = find.byType(MenuRow);
     expect(rows, findsWidgets);
     for (var i = 0; i < tester.widgetList(rows).length; i++) {
-      expect(tester.getSize(rows.at(i)).height, greaterThanOrEqualTo(56));
+      expect(tester.getSize(rows.at(i)).height, greaterThanOrEqualTo(48));
     }
   });
 

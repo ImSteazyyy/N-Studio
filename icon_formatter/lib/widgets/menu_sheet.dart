@@ -25,43 +25,91 @@ Future<T?> showMenuSheet<T>(
   return showAppSheet<T>(
     context: context,
     isScrollControlled: true,
-    maxFraction: 0.85,
-    builder: (sheet) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (title.isNotEmpty || count != null)
-          _MenuHeader(title: title, count: count),
-        if (subtitle != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.xl,
-              0,
-              AppSpace.xl,
-              AppSpace.sm,
+    maxFraction: 0.90,
+    builder: (sheet) {
+      final isDark = Theme.of(sheet).brightness == Brightness.dark;
+      final t = sheet.tokens;
+      final sheetBg = isDark ? t.card : t.card;
+      final cardBg = isDark ? t.raised : t.control;
+      final hairline = t.text.withValues(alpha: 0.06);
+
+      // Automatically wrap consecutive MenuRow items inside a single rounded 20dp
+      // grouped card with 1px hairlines, matching the approved More 2 mockup exactly.
+      List<Widget> groupRows(List<Widget> raw) {
+        final out = <Widget>[];
+        var buf = <Widget>[];
+        void flush() {
+          if (buf.isEmpty) return;
+          out.add(
+            Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < buf.length; i++) ...[
+                    if (i > 0) Container(height: 1, color: hairline),
+                    buf[i],
+                  ],
+                ],
+              ),
             ),
-            child: Text(
-              subtitle,
-              style: TextStyle(fontSize: AppType.body, color: Palette.text2),
+          );
+          buf = <Widget>[];
+        }
+
+        for (final w in raw) {
+          if (w is MenuRow) {
+            buf.add(w);
+          } else {
+            flush();
+            out.add(w);
+          }
+        }
+        flush();
+        return out;
+      }
+
+      return Container(
+        color: sheetBg,
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty || count != null)
+              _MenuHeader(title: title, count: count),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.sm,
+                  0,
+                  AppSpace.sm,
+                  AppSpace.sm,
+                ),
+                child: Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: AppType.label, color: Palette.text2),
+                ),
+              ),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: groupRows(rows(sheet)),
+                ),
+              ),
             ),
-          ),
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.sm,
-              AppSpace.xs,
-              AppSpace.sm,
-              AppSpace.md,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows(sheet),
-            ),
-          ),
+          ],
         ),
-      ],
-    ),
+      );
+    },
   );
 }
 
@@ -76,7 +124,7 @@ class _MenuHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.xs, AppSpace.xl, AppSpace.sm),
+      padding: const EdgeInsets.only(bottom: AppSpace.md),
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -91,7 +139,14 @@ class _MenuHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: UiText.sheetTitle(context),
+                style: TextStyle(
+                  fontFamily: 'InstrumentSerif',
+                  fontSize: 30,
+                  fontWeight: FontWeight.w400,
+                  letterSpacing: -0.2,
+                  height: 1.05,
+                  color: t.text,
+                ),
               ),
             ),
           ),
@@ -133,17 +188,23 @@ class MenuSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(AppSpace.md, 12, AppSpace.md, 4),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpace.sm,
+      AppSpace.md,
+      AppSpace.sm,
+      AppSpace.xs,
+    ),
     child: Semantics(
       header: true,
       child: Center(
         child: Text(
-          title,
+          title.toUpperCase(),
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: AppType.label,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.0,
+            fontFamily: 'Inter',
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.66,
             color: context.tokens.text3,
           ),
         ),
@@ -189,20 +250,24 @@ class MenuRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final enabled = onTap != null;
     final tint = !enabled
-        ? Palette.text3
+        ? t.text3
         : destructive
         ? Palette.danger
-        : Palette.text;
-    final discColor = destructive && enabled ? Palette.danger : Palette.fg;
+        : t.text;
+    final iconColor = !enabled
+        ? t.text3
+        : destructive
+        ? Palette.danger
+        : t.text2;
     return Material(
       type: MaterialType.transparency,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 48),
         child: InkWell(
           key: ValueKey('menu-$title'),
-          borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: onTap,
           child: Semantics(
             button: true,
@@ -213,28 +278,13 @@ class MenuRow extends StatelessWidget {
             excludeSemantics: true,
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.md,
+                horizontal: AppSpace.lg,
                 vertical: AppSpace.sm,
               ),
               child: Row(
                 children: [
-                  // tonal disc: a soft tint of the row's colour behind the icon
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: destructive
-                          ? discColor.withValues(alpha: enabled ? 0.14 : 0.06)
-                          : context.tokens.control,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 18,
-                      color: enabled ? tint : Palette.text3,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.md),
+                  Icon(icon, size: 18, color: iconColor),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,7 +295,8 @@ class MenuRow extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: AppType.body,
+                            fontFamily: 'Inter',
+                            fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: tint,
                           ),
@@ -255,7 +306,8 @@ class MenuRow extends StatelessWidget {
                             subtitle!,
                             softWrap: true,
                             style: TextStyle(
-                              fontSize: AppType.label,
+                              fontFamily: 'Inter',
+                              fontSize: 12,
                               color: Palette.text2,
                             ),
                           ),
@@ -267,8 +319,9 @@ class MenuRow extends StatelessWidget {
                     Text(
                       badge!,
                       style: TextStyle(
-                        fontSize: AppType.body,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                         color: Palette.text2,
                       ),
                     ),
@@ -278,7 +331,7 @@ class MenuRow extends StatelessWidget {
                       padding: const EdgeInsets.only(left: AppSpace.sm),
                       child: Icon(
                         Icons.check_rounded,
-                        size: 20,
+                        size: 18,
                         color: Palette.selection,
                       ),
                     ),
@@ -292,8 +345,8 @@ class MenuRow extends StatelessWidget {
                       padding: const EdgeInsets.only(left: AppSpace.xs),
                       child: Icon(
                         Icons.chevron_right_rounded,
-                        size: 22,
-                        color: Palette.text3,
+                        size: 15,
+                        color: t.text3,
                       ),
                     ),
                 ],

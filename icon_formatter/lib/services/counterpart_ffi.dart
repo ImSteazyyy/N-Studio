@@ -3,6 +3,8 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'native_bridge_lib.dart';
+
 typedef _BatchNative = Int32 Function(
   Pointer<Uint8> reqPtr,
   IntPtr reqLen,
@@ -46,13 +48,11 @@ _NativeCounterpartBindings? _loadBindings() {
   if (_attempted) return _bindings;
   _attempted = true;
   try {
-    final lib = Platform.isAndroid
-        ? DynamicLibrary.open('libicon_bridge.so')
-        : Platform.isWindows
-        ? DynamicLibrary.open('icon_bridge.dll')
-        : Platform.isLinux
-        ? DynamicLibrary.open('libicon_bridge.so')
-        : DynamicLibrary.process();
+    final lib = openIconBridgeLibrary();
+    if (lib == null) {
+      _bindings = null;
+      return null;
+    }
     final batch = lib.lookupFunction<_BatchNative, _BatchDart>(
       'nstudio_counterpart_batch_json',
     );

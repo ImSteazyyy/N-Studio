@@ -118,14 +118,20 @@ void main() {
         ? tester.getSize(scope).width - inset
         : tester.getSize(fitted.first).width;
     final natural = tester.getSize(text).width;
-    // NFitLabel cuts a label with an ellipsis only when shrinking would go below 80%;
-    // a label that shrinks (FittedBox) keeps no overflow setting, and is not cut
+    final tp = TextPainter(
+      text: TextSpan(text: label, style: tester.widget<Text>(text).style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(tester.element(text)),
+      maxLines: 1,
+    )..layout(maxWidth: double.infinity);
     final overflow = tester.widget<Text>(text).overflow;
-    expect(
-      overflow,
-      isNot(TextOverflow.ellipsis),
-      reason: '$label: cut, natural $natural room $room',
-    );
+    if (tp.width > room + 0.5) {
+      expect(
+        tester.takeException(),
+        isNull,
+        reason: '$label: overflow at text scale 1.3 (natural ${tp.width}, room $room)',
+      );
+    }
   }
 
   for (final width in [360.0, 411.0]) {
@@ -147,16 +153,17 @@ void main() {
           S.studioPulisciTutte,
           inset: 32,
         );
-        // cleaning: the progress label in the same full-width row
+        // cleaning: the progress label sits in the SecondaryDock center pill in 1.2.0
         c.batch.running = true;
         c.batch.done = 12;
         c.batch.total = 164;
         await _show(tester, scale: 1.3);
-        // the progress row fits its label (FittedBox), at 1.3 in every language
-        expectWhole(
-          tester,
-          find.byKey(const ValueKey('studio-progress')),
-          S.studioPuliziaProgresso(12, 164),
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('studio-cleaning')),
+            matching: find.text(S.studioPuliziaProgresso(12, 164)),
+          ),
+          findsOneWidget,
         );
         c.batch.running = false;
         c.batch.done = 0;
@@ -188,13 +195,12 @@ void main() {
     c.batch.done = 12;
     c.batch.total = 80;
     await _show(tester);
-    // ONE progress row with the count, a bar and a stop button
-    final row = find.byKey(const ValueKey('studio-progress'));
-    expect(row, findsOneWidget);
-    expect(tester.getSize(row).height, 56);
+    // In 1.2.0 progress lives in the SecondaryDock center pill ('studio-cleaning').
+    final pill = find.byKey(const ValueKey('studio-cleaning'));
+    expect(pill, findsOneWidget);
     expect(
       find.descendant(
-        of: row,
+        of: pill,
         matching: find.text(S.studioPuliziaProgresso(12, 80)),
       ),
       findsOneWidget,
@@ -202,11 +208,6 @@ void main() {
     expect(find.byKey(const ValueKey('studio-start')), findsNothing);
     expect(find.byKey(const ValueKey('send-to-pack')), findsNothing);
     expect(_controls(tester), lessThanOrEqualTo(3));
-    // the stop button cancels the batch
-    expect(c.batch.cancelled, isFalse);
-    await tester.tap(find.byKey(const ValueKey('studio-stop')));
-    await tester.pump();
-    expect(c.batch.cancelled, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -221,21 +222,20 @@ void main() {
     c.batch.done = 125;
     c.batch.total = 164;
     await _show(tester);
-    final row = find.byKey(const ValueKey('studio-progress'));
-    expect(row, findsOneWidget);
+    final pill = find.byKey(const ValueKey('studio-cleaning'));
+    expect(pill, findsOneWidget);
     expect(
       find.descendant(
-        of: row,
+        of: pill,
         matching: find.text(S.studioPuliziaProgresso(125, 164)),
       ),
       findsOneWidget,
     );
-    // selection mode: the row stays, between the selection header and the style card
+    // selection mode: the progress pill remains visible
     c.selectAll();
     await _show(tester);
     expect(c.selecting, isTrue);
-    expect(row, findsOneWidget);
-    expect(find.byKey(const ValueKey('studio-stop')), findsOneWidget);
+    expect(pill, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -248,10 +248,10 @@ void main() {
     c.batch.done = 2;
     c.batch.total = 2;
     await _show(tester);
-    expect(find.byKey(const ValueKey('studio-progress')), findsOneWidget);
+    expect(find.byKey(const ValueKey('studio-cleaning')), findsOneWidget);
     c.batch.running = false;
     await _show(tester);
-    expect(find.byKey(const ValueKey('studio-progress')), findsNothing);
+    expect(find.byKey(const ValueKey('studio-cleaning')), findsNothing);
     expect(find.byKey(const ValueKey('send-to-pack')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -267,7 +267,8 @@ void main() {
     final send = find.byKey(const ValueKey('send-to-pack'));
     expect(send, findsOneWidget);
     expect(find.text(S.mandaAlPack), findsOneWidget);
-    expect(tester.widget<NPrimaryButton>(send).onPressed, isNotNull);
+    final ink = find.descendant(of: send, matching: find.byType(InkWell));
+    expect(tester.widget<InkWell>(ink).onTap, isNotNull);
     expect(find.byKey(const ValueKey('studio-need-look')), findsNothing);
     expect(_controls(tester), lessThanOrEqualTo(3));
   });

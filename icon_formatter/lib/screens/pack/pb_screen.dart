@@ -12,7 +12,6 @@ import '../../app/state.dart';
 import '../../app/storage.dart';
 import '../../app/theme.dart';
 import '../../l10n/strings.dart';
-import '../../services/export_service.dart';
 import '../../services/foreground_store.dart';
 import '../../services/icon_theme_engine.dart';
 import '../../services/pack_conflicts.dart';
@@ -20,22 +19,18 @@ import '../../widgets/import_sheet.dart';
 import '../../services/pack_mapping_import.dart';
 import '../../services/pack_quality.dart';
 import '../../services/platform_service.dart';
-import '../../widgets/app_search.dart';
 import 'pb_preview_toggle.dart';
 import '../../widgets/common.dart';
 import '../../widgets/n_components.dart';
 import '../../widgets/empty_guide.dart';
 import '../../widgets/glass_menu.dart';
 import '../../widgets/menu_sheet.dart';
-import '../../widgets/home_preview.dart';
 import '../../widgets/liquid_glass.dart';
+import '../../widgets/secondary_dock.dart';
 import '../../widgets/hand_edit_note.dart';
-import '../../widgets/nip_dialogs.dart';
 import '../../widgets/pack_rows.dart';
 import '../../workspace/style_sheet.dart';
-import '../../workspace/studio_top_zone.dart';
 import '../../workspace/workspace_controller.dart';
-import '../settings_screen.dart' show projectOpenPick;
 import '../studio_screen.dart';
 import '../../workspace/workspace_view.dart';
 import '../pack_screen.dart';
@@ -48,6 +43,7 @@ import 'pb_controller.dart';
 import 'pb_edit_page.dart';
 import 'pb_cards.dart';
 import '../../widgets/slim_progress_card.dart';
+import '../../widgets/toasts.dart' show Toasts;
 
 part 'pb_screen_sheets.dart';
 part 'pb_screen_rows.dart';
@@ -83,12 +79,17 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
   );
   final _scroll = ScrollController();
   final _search = TextEditingController();
+  final _dockSearchFocus = FocusNode();
   final _autoSyncKey = GlobalKey();
+  final _showScrollTop = ValueNotifier<bool>(false);
+  final _dockVisible = ValueNotifier<bool>(true);
+  double _lastScrollOffset = 0;
+  bool _dockSearchOpen = false;
+  String? _dismissedErrorText;
 
   /// The dark / light preview of the tiles, kept for the session. Null: it follows the theme.
   static bool? _previewDarkChoice;
 
-  bool _sharedKeyActive = false;
   bool _sharedPackNewer = false;
 
   bool get previewDark {
@@ -103,8 +104,15 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
 
   @override
   void dispose() {
+    _scroll.removeListener(_onScrollChanged);
     _scroll.dispose();
     _search.dispose();
+    _dockSearchFocus.dispose();
+    _showScrollTop.dispose();
+    _dockVisible.dispose();
+    if (SecondaryDockSlot.hosted) {
+      SecondaryDockSlot.content.value = null;
+    }
     styleCtl.dispose();
     navSwapped.removeListener(_onNavSwap);
     pbDeepLinkRequest.removeListener(_consumeDeepLink);
@@ -112,9 +120,24 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
     super.dispose();
   }
 
+  void _onScrollChanged() {
+    if (!_scroll.hasClients) return;
+    final off = _scroll.offset;
+    final show = off > 280;
+    if (_showScrollTop.value != show) _showScrollTop.value = show;
+    final delta = off - _lastScrollOffset;
+    _lastScrollOffset = off;
+    if (off <= 64 || delta < -6) {
+      if (!_dockVisible.value) _dockVisible.value = true;
+    } else if (delta > 8 && !_dockSearchOpen) {
+      if (_dockVisible.value) _dockVisible.value = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScrollChanged);
     navSwapped.addListener(_onNavSwap);
     pbDeepLinkRequest.addListener(_consumeDeepLink);
     WidgetsBinding.instance.addPostFrameCallback((_) => _consumeDeepLink());
@@ -207,7 +230,6 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
 
   Future<void> _checkSharedPackState() async {
     try {
-      final info = await PlatformService.devicePackInfo();
       final shared = await PlatformService.sharedPackFolderGet();
       if (!mounted) return;
       final hasNewer =
@@ -216,7 +238,6 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
           ((shared['packModifiedMs'] as num?)?.toInt() ?? 0) >
               AppState.I.lastSharedPackMs;
       setState(() {
-        _sharedKeyActive = info['sharedKeyActive'] == true;
         _sharedPackNewer = hasNewer;
       });
     } catch (_) {}
@@ -385,40 +406,9 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
           ],
           _ => [...reviewAll, ...confident, ...missing],
         };
-        final packTitle = AppState.I.export.packNameOr('N-Studio Pack');
         final totalCount = c.coverTotal > 0 ? c.coverTotal : c.rows.length;
-        final doneCount = c.coverTotal > 0 ? c.coverDone : matched.length;
 
         final gutter = pageGutter(context);
-        Widget headerBtn(
-          IconData icon, {
-          Key? key,
-          String? tooltip,
-          VoidCallback? onPressed,
-          bool active = false,
-        }) => Material(
-          key: key,
-          color: active ? t.accentRed.withValues(alpha: 0.16) : t.control,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: onPressed,
-            child: Tooltip(
-              message: tooltip ?? '',
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: onPressed == null
-                      ? t.text3
-                      : (active ? t.accentRed : t.text),
-                ),
-              ),
-            ),
-          ),
-        );
 
         Widget filterChip(String id, String label) {
           final active = _filter == id;
@@ -496,9 +486,9 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
           builder: (sctx) => SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppSpace.xl,
+                kPageGutter,
                 0,
-                AppSpace.xl,
+                kPageGutter,
                 AppSpace.lg,
               ),
               child: Column(
@@ -571,6 +561,17 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
                                 _run(() => c.addSource(original: false));
                               },
                       ),
+                      PackRow(
+                        key: const ValueKey('pb-import-pack-archive'),
+                        icon: Icons.upload_file_outlined,
+                        title: S.pbImportaPackZipOProgetto,
+                        onTap: c.busy
+                            ? null
+                            : () {
+                                Navigator.pop(sctx);
+                                _run(_importPackArchive);
+                              },
+                      ),
                       if (c.originals.any((o) => !o.id.startsWith('app:')))
                         PackRow(
                           icon: Icons.clear_all,
@@ -611,168 +612,34 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
             missing.isNotEmpty ||
             excluded.isNotEmpty ||
             c.lowContrastCount > 0;
-        final activeThemeLabel = c.showOriginalsInGrid
-            ? S.pbMostraOriginali
-            : switch (c.iconThemeMode) {
-                IconPackThemeMode.followSystem => S.pbTemaAutoBreve,
-                IconPackThemeMode.dark => S.temaIconeScuro,
-                IconPackThemeMode.light => S.temaIconeChiaro,
-              };
-        final activeThemeKey = c.showOriginalsInGrid
-            ? 'orig'
-            : switch (c.iconThemeMode) {
-                IconPackThemeMode.followSystem => 'auto',
-                IconPackThemeMode.dark => 'dark',
-                IconPackThemeMode.light => 'light',
-              };
         final canApplyPack =
             !c.busy &&
             c.rows.any((r) => !r.excluded && r.generatedId != null);
-
-        Future<void> onSelectThemeSegment(String v) async {
-          if (v == 'orig') {
-            if (!c.showOriginalsInGrid) {
-              c.toggleShowOriginalsInGrid();
-            }
-            return;
-          }
-          if (c.showOriginalsInGrid) {
-            c.toggleShowOriginalsInGrid();
-          }
-          final mode = switch (v) {
-            'dark' => IconPackThemeMode.dark,
-            'light' => IconPackThemeMode.light,
-            _ => IconPackThemeMode.followSystem,
-          };
-          final phoneDark = Theme.of(context).brightness == Brightness.dark;
-          setState(
-            () => _previewDarkChoice = v == 'auto' ? null : v == 'dark',
-          );
-          await c.setIconThemeMode(mode, phoneIsDark: phoneDark);
-          if (!mounted) return;
-          final staleCount = c.themePairsStaleCount;
-          final needsBuild =
-              c.themeEligibleCount > 0 &&
-              (staleCount > 0 ||
-                  c.themePairsCurrentCount < c.themeEligibleCount);
-          if (needsBuild &&
-              (mode == IconPackThemeMode.followSystem ||
-                  mode == IconPackThemeMode.light)) {
-            final applied = await showThemeCounterpartSheet(
-              context,
-              controller: c,
-              forceRegenerate: staleCount > 0,
-            );
-            if (mounted && applied != null && applied > 0) {
-              showMsg(context, S.temaIconeApplicateMsg(applied));
-            }
-          }
-        }
-
-        Widget secondaryPackBtn({
-          Key? key,
-          required IconData icon,
-          required String label,
-          required VoidCallback? onTap,
-          int flex = 1,
-        }) => Expanded(
-          flex: flex,
-          child: Material(
-            key: key,
-            color: t.control,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: onTap,
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 18,
-                      color: onTap == null ? t.text3 : t.text,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: onTap == null ? t.text3 : t.text,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-
-        Widget themeSegment(String id, String label) {
-          final active = activeThemeKey == id;
-          return Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              onTap: () => onSelectThemeSegment(id),
-              child: Container(
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
-                decoration: BoxDecoration(
-                  color: active ? t.on : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: active ? t.onOn : t.text2,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
 
         final page = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Sticky top section anchored above the scrolling icon grid (down to Auto/Dark/Light/Originals).
             Padding(
-              padding: EdgeInsets.fromLTRB(gutter, AppSpace.sm, gutter, AppSpace.xs),
+              padding: EdgeInsets.fromLTRB(
+                gutter,
+                0,
+                gutter,
+                AppSpace.sm,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 1. Compact header: clean full title on left (KPI lives once inside pack card), overflow menu on right.
-                  ConstrainedBox(
+                  // Centered editorial InstrumentSerif header with app count directly underneath.
+                  Padding(
                     key: c.rows.isEmpty
                         ? const ValueKey('pb-summary-card')
-                        : null,
-                    constraints: const BoxConstraints(minHeight: 48),
-                    child: Row(
+                        : const ValueKey('pb-icons-header'),
+                    padding: const EdgeInsets.only(top: 6, bottom: 6),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.center,
-                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
                           S.pbTitolo,
@@ -784,278 +651,36 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
                                   nothing: true,
                                   dotMatrix: true,
                                   color: t.text,
-                                ).copyWith(
-                                  fontSize: AppType.display,
-                                  height: 1.15,
-                                )
-                              : UiText.screenTitle(context).copyWith(
-                                  fontSize: AppType.display,
+                                ).copyWith(fontSize: 34, height: 1.0)
+                              : TextStyle(
+                                  fontFamily: 'InstrumentSerif',
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w400,
+                                  letterSpacing: -0.3,
+                                  height: 1.0,
+                                  color: t.text,
                                 ),
                         ),
-                      ],
-                    ),
-                  ),
-                  // 2. Pack management surface: info + primary Applica, grouped secondary row.
-                  if (c.rows.isNotEmpty) ...[
-                    const SizedBox(height: AppSpace.sm),
-                    Container(
-                      key: const ValueKey('pb-summary-card'),
-                      padding: const EdgeInsets.all(AppSpace.lg),
-                      decoration: BoxDecoration(
-                        color: t.card,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      packTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontFamily: 'Inter',
-                                        fontSize: AppType.body,
-                                        fontWeight: FontWeight.w600,
-                                        color: t.text,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _sharedKeyActive
-                                          ? '$activeThemeLabel · $doneCount/$totalCount · ${S.pbChiaveCondivisa}'
-                                          : '$activeThemeLabel · $doneCount/$totalCount',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: UiText.caption(context),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              Material(
-                                key: ValueKey(
-                                  Platform.isAndroid
-                                      ? 'pb-apply-shizuku'
-                                      : 'pb-export',
-                                ),
-                                color: canApplyPack ? t.accentRed : t.control,
-                                borderRadius: BorderRadius.circular(
-                                  AppRadius.md,
-                                ),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.md,
-                                  ),
-                                  onTap: !canApplyPack
-                                      ? null
-                                      : (Platform.isAndroid
-                                            ? () => _run(() async {
-                                                final msg = await c
-                                                    .applyOnDevice(
-                                                      confirmReplace: () =>
-                                                          confirm(
-                                                            context,
-                                                            S.dpSostituireTitolo,
-                                                            S.dpSostituireTesto,
-                                                            ok: S.dpSostituisci,
-                                                            destructive: true,
-                                                          ),
-                                                    );
-                                                if (mounted && msg != null) {
-                                                  showMsg(context, msg);
-                                                }
-                                              })
-                                            : _exportChoose),
-                                  child: Container(
-                                    height: 48,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpace.lg,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Platform.isAndroid
-                                              ? Icons.bolt_outlined
-                                              : Icons.download_outlined,
-                                          size: 18,
-                                          color: canApplyPack
-                                              ? t.accentPaper
-                                              : t.text3,
-                                        ),
-                                        const SizedBox(width: AppSpace.sm),
-                                        Text(
-                                          Platform.isAndroid
-                                              ? S.pbApplicaBreve
-                                              : S.pbEsporta,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: AppType.body,
-                                            fontWeight: FontWeight.w600,
-                                            fontVariations: const [
-                                              FontVariation('wght', 650),
-                                            ],
-                                            color: canApplyPack
-                                                ? t.accentPaper
-                                                : t.text3,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpace.sm),
-                          Row(
-                            children: [
-                              secondaryPackBtn(
-                                key: const ValueKey('pb-header-import'),
-                                icon: Icons.add_outlined,
-                                label: S.ux3iImportBtn,
-                                flex: 1,
-                                onTap: c.busy ? null : showImportMenu,
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              secondaryPackBtn(
-                                key: const ValueKey('pb-header-style'),
-                                icon: Icons.auto_awesome_outlined,
-                                label: S.stileApp,
-                                flex: 1,
-                                onTap: c.busy
-                                    ? null
-                                    : () => showStyleSheet(
-                                        context,
-                                        c: styleCtl,
-                                      ),
-                              ),
-                              const SizedBox(width: AppSpace.sm),
-                              Builder(
-                                builder: (mctx) => secondaryPackBtn(
-                                  key: const ValueKey('pb-header-more'),
-                                  icon: Icons.more_horiz_rounded,
-                                  label: S.altro,
-                                  flex: 1,
-                                  onTap: () => _moreSheet(anchorOf(mctx)),
-                                ),
-                              ),
-                            ],
-                          ),
-                          // Divisore interno sottile tra azioni pack e selettore tema/ricerca.
-                          if (matched.isNotEmpty) ...[
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: AppSpace.sm,
-                              ),
-                              child: Divider(
-                                height: 1,
-                                color: t.fg.withValues(alpha: 0.08),
-                              ),
-                            ),
-                            Container(
-                              key: const ValueKey('pb-theme-card'),
-                              height: 38,
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                color: t.control,
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                              child: Row(
-                                key: const ValueKey('pb-theme-mode-seg'),
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  themeSegment('auto', S.pbTemaAutoBreve),
-                                  themeSegment('dark', S.temaIconeScuro),
-                                  themeSegment('light', S.temaIconeChiaro),
-                                  themeSegment('orig', S.pbMostraOriginali),
-                                ],
-                              ),
-                            ),
-                          ],
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpace.sm,
-                            ),
-                            child: Divider(
-                              height: 1,
-                              color: t.fg.withValues(alpha: 0.08),
-                            ),
-                          ),
-                          // Barra di ricerca integrata SOTTO il selettore tema.
-                          Container(
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpace.md,
-                            ),
-                            decoration: BoxDecoration(
-                              color: t.control,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(Icons.search_outlined, size: 18, color: t.text2),
-                                const SizedBox(width: AppSpace.sm),
-                                Expanded(
-                                  child: TextField(
-                                    key: const ValueKey('pb-cmd-search'),
-                                    controller: _search,
-                                    onChanged: (v) => setState(() => query = v),
-                                    style: TextStyle(
-                                      fontSize: AppType.body,
-                                      color: t.text,
-                                    ),
-                                    decoration: InputDecoration(
-                                      hintText: S.androidIgnorateCerca,
-                                      hintStyle: TextStyle(
-                                        fontSize: AppType.body,
-                                        color: t.text2,
-                                      ),
-                                      filled: false,
-                                      isDense: true,
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      contentPadding: const EdgeInsets.symmetric(
-                                        vertical: AppSpace.sm,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (query.isNotEmpty)
-                                  InkWell(
-                                    key: const ValueKey('pb-cmd-clear'),
-                                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                                    onTap: () {
-                                      _search.clear();
-                                      setState(() => query = '');
-                                    },
-                                    child: SizedBox(
-                                      width: 36,
-                                      height: 36,
-                                      child: Icon(
-                                        Icons.close_outlined,
-                                        size: 16,
-                                        color: t.text2,
-                                      ),
-                                    ),
-                                  ),
+                        if (c.rows.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            '$totalCount apps',
+                            key: const ValueKey('pb-summary-card'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: AppType.label,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
                               ],
+                              color: t.text2,
                             ),
                           ),
                         ],
-                      ),
+                      ],
                     ),
-                  ],
+                  ),
                   // On Android, long processing runs use the system notification (ProcessingService.kt)
                   // instead of a persistent in-app banner blocking Icons.
                   if (status != null && !Platform.isAndroid) ...[
@@ -1215,6 +840,162 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
                             ),
                           ),
                         ),
+                      // Newly installed app(s): always highlighted at top for confirmation
+                      // using the app's own source icon (never reusing another app's icon).
+                      Builder(
+                        builder: (context) {
+                          final freshApps = c.rows
+                              .where((r) => r.original.isFresh && !r.excluded)
+                              .toList();
+                          if (freshApps.isEmpty) return const SizedBox.shrink();
+                          final fresh = freshApps.first;
+                          return Padding(
+                            padding: const EdgeInsets.only(top: AppSpace.sm),
+                            child: Container(
+                              key: const ValueKey('pb-fresh-apps-card'),
+                              padding: const EdgeInsets.all(AppSpace.lg),
+                              decoration: BoxDecoration(
+                                color: t.card,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.card,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          freshApps.length == 1
+                                              ? 'Nuova app rilevata'
+                                              : '${freshApps.length} nuove app rilevate',
+                                          style: TextStyle(
+                                            fontSize: AppType.label,
+                                            fontWeight: FontWeight.w600,
+                                            color: t.text,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: AppSpace.sm,
+                                          vertical: 3,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: t.control,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Da confermare',
+                                          style: TextStyle(
+                                            fontSize: AppType.caption,
+                                            color: t.text2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpace.sm),
+                                  Row(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.sm,
+                                        ),
+                                        child: SizedBox(
+                                          width: 44,
+                                          height: 44,
+                                          child: Checkerboard(
+                                            cell: 6,
+                                            child: IconImage(
+                                              bytes: fresh.original.bytes,
+                                              path: fresh.original.path,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpace.md),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              c.nameOf(fresh),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: AppType.body,
+                                                fontWeight: FontWeight.w600,
+                                                color: t.text,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Icona dalla sorgente app',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: AppType.caption,
+                                                color: t.text2,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpace.sm),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: NSecondaryButton(
+                                          label: S.modifica,
+                                          expand: true,
+                                          onPressed: () => _edit(fresh),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpace.sm),
+                                      Expanded(
+                                        child: Material(
+                                          color: t.fg,
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            onTap: () {
+                                              c.clearFresh(fresh);
+                                              setState(() {});
+                                            },
+                                            child: SizedBox(
+                                              height: 40,
+                                              child: Center(
+                                                child: Text(
+                                                  S.pbConfermaSostituzione,
+                                                  style: TextStyle(
+                                                    fontSize: AppType.label,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: t.onFg,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                       // Single priority banner slot above the grid so icons stay visible earlier.
                       if (_sharedPackNewer) ...[
                         const SizedBox(height: AppSpace.sm),
@@ -1312,52 +1093,6 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
                           ),
                         ),
                       ],
-                      if (matched.isNotEmpty &&
-                          (c.canUndoThemeCounterparts ||
-                              c.canUndoGlyphRegeneration)) ...[
-                        const SizedBox(height: AppSpace.sm),
-                        Wrap(
-                          spacing: AppSpace.sm,
-                          children: [
-                            if (c.canUndoThemeCounterparts)
-                              _CompactCardButton(
-                                key: const ValueKey('pb-theme-undo'),
-                                icon: Icons.undo_outlined,
-                                label: S.annulla,
-                                onTap: c.busy
-                                    ? null
-                                    : () async {
-                                        final ok = await c
-                                            .undoLastThemeCounterparts();
-                                        if (mounted && ok) {
-                                          showMsg(
-                                            context,
-                                            S.temaIconeAnnullaMsg,
-                                          );
-                                        }
-                                      },
-                              ),
-                            if (c.canUndoGlyphRegeneration)
-                              _CompactCardButton(
-                                key: const ValueKey('pb-glyph-regen-undo'),
-                                icon: Icons.undo_outlined,
-                                label: S.annulla,
-                                onTap: c.busy
-                                    ? null
-                                    : () async {
-                                        final ok = await c
-                                            .undoLastGlyphRegeneration();
-                                        if (mounted && ok) {
-                                          showMsg(
-                                            context,
-                                            S.glyphRegenAnnullaMsg,
-                                          );
-                                        }
-                                      },
-                              ),
-                          ],
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -1365,71 +1100,68 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
             if (visibleRows.isNotEmpty)
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(gutter, 0, gutter, AppSpace.md),
-                sliver: SliverGrid.builder(
-                  // 4 compact columns on phones (>= 370dp), 3 only on very narrow 360dp devices
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount:
-                        MediaQuery.sizeOf(context).width >= 370 ? 4 : 3,
-                    mainAxisExtent: 108,
-                    crossAxisSpacing: 6,
-                    mainAxisSpacing: 6,
-                  ),
-                  itemCount: visibleRows.length,
-                  itemBuilder: (context, i) => _card(visibleRows[i]),
+                sliver: Builder(
+                  builder: (context) {
+                    final cols = AppState.I.appearance.iconGridCols.clamp(3, 5);
+                    final extent = switch (cols) {
+                      3 => 122.0,
+                      5 => 94.0,
+                      _ => 108.0,
+                    };
+                    return SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: cols,
+                        mainAxisExtent: extent,
+                        crossAxisSpacing: 6,
+                        mainAxisSpacing: 6,
+                      ),
+                      itemCount: visibleRows.length,
+                      itemBuilder: (context, i) => _card(visibleRows[i]),
+                    );
+                  },
                 ),
               ),
             SliverPadding(
-              // Real clearance for the floating NavPill without leaving an oversized empty void.
+              // Unified 16 dp clearance above the floating NavPill.
               padding: EdgeInsets.fromLTRB(
                 gutter,
                 0,
                 gutter,
-                MediaQuery.paddingOf(context).bottom +
-                    NavMetrics.current.stackH +
-                    AppSpace.xxl,
+                dockScrollBottom(context),
               ),
               sliver: SliverList.list(
                 children: [
-                  if (c.rows.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: AppSpace.md),
-                      padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-                      decoration: BoxDecoration(
-                        color: t.card,
-                        borderRadius: BorderRadius.circular(AppRadius.card),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          NToggleTile(
-                            key: const ValueKey('pb-clock-row'),
-                            icon: Icons.schedule_rounded,
-                            title: S.clockTitle,
-                            subtitle: S.clockSub,
-                            wrap: true,
-                            value: c.clockOn,
-                            onChanged: c.busy ? null : (v) => c.clockOn = v,
-                          ),
-                          const SizedBox(height: AppSpace.sm),
-                          NToggleTile(
-                            key: const ValueKey('pb-lightdark-row'),
-                            icon: Icons.brightness_6_rounded,
-                            title: S.ldTitle,
-                            subtitle: !c.lightDarkSupported
-                                ? S.ldUnsupported
-                                : c.lightDarkOn
-                                ? S.ldOn
-                                : S.ldOff,
-                            wrap: true,
-                            value: c.lightDarkOn && c.lightDarkSupported,
-                            onChanged: c.lightDarkSupported && !c.busy
-                                ? (v) => c.lightDarkOn = v
-                                : null,
-                          ),
-                        ],
-                      ),
+                  if (c.rows.isNotEmpty) ...[
+                    NGroupedCard(
+                      children: [
+                        NToggleTile(
+                          key: const ValueKey('pb-clock-row'),
+                          icon: Icons.schedule_rounded,
+                          title: S.clockTitle,
+                          subtitle: S.clockSub,
+                          wrap: true,
+                          value: c.clockOn,
+                          onChanged: c.busy ? null : (v) => c.clockOn = v,
+                        ),
+                        NToggleTile(
+                          key: const ValueKey('pb-lightdark-row'),
+                          icon: Icons.brightness_6_rounded,
+                          title: S.ldTitle,
+                          subtitle: !c.lightDarkSupported
+                              ? S.ldUnsupported
+                              : c.lightDarkOn
+                              ? S.ldOn
+                              : S.ldOff,
+                          wrap: true,
+                          value: c.lightDarkOn && c.lightDarkSupported,
+                          onChanged: c.lightDarkSupported && !c.busy
+                              ? (v) => c.lightDarkOn = v
+                              : null,
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: AppSpace.md),
+                  ],
                   if (Platform.isAndroid)
                     AutoSyncCard(key: _autoSyncKey, builder: c),
                 ],
@@ -1473,6 +1205,228 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
           child: Stack(
             children: [
               page,
+              // A+C Symmetrical 3-Pill Secondary Bar anchored directly above primary dock:
+              // [Search]  [Apply]  [⋮]   (+ lateral ↑ orb beside primary dock when scrolled)
+              // When hosted by shell.dart (and keyboard closed), publish the dock into
+              // SecondaryDockSlot so it stays physically anchored behind NavPill.
+              if (SecondaryDockSlot.hosted &&
+                  (selecting || MediaQuery.viewInsetsOf(context).bottom > 0))
+                Builder(
+                  builder: (context) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (SecondaryDockSlot.content.value != null) {
+                        SecondaryDockSlot.content.value = null;
+                      }
+                    });
+                    return const SizedBox.shrink();
+                  },
+                ),
+              if (!selecting)
+                Builder(
+                  builder: (context) {
+                    final kb = MediaQuery.viewInsetsOf(context).bottom;
+                    final dockBottom = kb > 0
+                        ? kb + AppSpace.sm
+                        : MediaQuery.paddingOf(context).bottom +
+                              NavMetrics.current.stackH +
+                              AppSpace.sm;
+                    final pendingCount = c.rows
+                        .where((r) => r.original.isFresh || r.changedOriginal)
+                        .length;
+                    final hasPending = pendingCount > 0 && canApplyPack;
+                    final dockContent = Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            if (_dockSearchOpen)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: BackdropFilter(
+                                  filter: ui.ImageFilter.blur(
+                                    sigmaX: 24,
+                                    sigmaY: 24,
+                                  ),
+                                  child: Container(
+                                    key: const ValueKey("pb-second-dock"),
+                                    height: 48,
+                                    width: (MediaQuery.sizeOf(context).width -
+                                            gutter * 2)
+                                        .clamp(220.0, 420.0),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: t.toast.withValues(alpha: 0.90),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const SizedBox(width: 4),
+                                        Icon(
+                                          Icons.search_rounded,
+                                          size: 19,
+                                          color: t.text2,
+                                        ),
+                                        const SizedBox(width: AppSpace.sm),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _search,
+                                            focusNode: _dockSearchFocus,
+                                            onChanged: (v) => setState(
+                                              () => query = v.trim(),
+                                            ),
+                                            style: TextStyle(
+                                              fontSize: AppType.body,
+                                              color: t.text,
+                                            ),
+                                            decoration: InputDecoration(
+                                              hintText: S.androidIgnorateCerca,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: S.chiudi,
+                                          icon: Icon(
+                                            Icons.close_rounded,
+                                            size: 19,
+                                            color: t.text2,
+                                          ),
+                                          onPressed: () {
+                                            _search.clear();
+                                            _dockSearchFocus.unfocus();
+                                            setState(() {
+                                              query = "";
+                                              _dockSearchOpen = false;
+                                            });
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              SecondaryDock(
+                                key: const ValueKey("pb-second-dock"),
+                                leadingKey: const ValueKey(
+                                  "pb-dock-search-pill",
+                                ),
+                                leadingIcon: Icons.search_rounded,
+                                leadingTooltip: S.androidIgnorateCerca,
+                                onLeadingTap: () {
+                                  setState(() => _dockSearchOpen = true);
+                                  WidgetsBinding.instance.addPostFrameCallback((
+                                    _,
+                                  ) {
+                                    if (mounted) {
+                                      _dockSearchFocus.requestFocus();
+                                    }
+                                  });
+                                },
+                                centerKey: const ValueKey("pb-dock-apply-pill"),
+                                centerIcon: Icons.bolt_rounded,
+                                centerLabel: hasPending
+                                    ? "${S.pbApplicaBreve} · $pendingCount"
+                                    : S.pbApplicaBreve,
+                                centerActive: hasPending,
+                                onCenterTap: !canApplyPack
+                                    ? null
+                                    : () => _run(() async {
+                                        final msg = await c.applyOnDevice(
+                                          confirmReplace: () => confirm(
+                                            context,
+                                            S.dpSostituireTitolo,
+                                            S.dpSostituireTesto,
+                                            ok: S.dpSostituisci,
+                                            destructive: true,
+                                          ),
+                                        );
+                                        if (mounted && msg != null) {
+                                          showMsg(context, msg);
+                                        }
+                                      }),
+                                moreKey: const ValueKey("pb-dock-more-pill"),
+                                moreTooltip: S.altreAzioni,
+                                onMoreTap: () => _moreSheet(
+                                  const Rect.fromLTWH(0, 0, 1, 1),
+                                  onImport: c.busy ? null : showImportMenu,
+                                  onStyle: c.busy
+                                      ? null
+                                      : () => showStyleSheet(
+                                          context,
+                                          c: styleCtl,
+                                          onChangeBackground: c.rows.isEmpty
+                                              ? null
+                                              : () =>
+                                                    showPlateSheet(context, c),
+                                        ),
+                                ),
+                              ),
+                          ],
+                        );
+                    if (SecondaryDockSlot.hosted && kb == 0) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          SecondaryDockSlot.content.value = dockContent;
+                        }
+                      });
+                      return const SizedBox.shrink();
+                    }
+                    return AnimatedPositioned(
+                      duration: AppMotion.medium,
+                      curve: Curves.easeOutCubic,
+                      left: gutter,
+                      right: gutter,
+                      bottom: dockBottom,
+                      child: dockContent,
+                    );
+                  },
+                ),
+              if (!selecting && MediaQuery.viewInsetsOf(context).bottom == 0)
+                Positioned(
+                  right: gutter,
+                  bottom: MediaQuery.paddingOf(context).bottom +
+                      NavMetrics.current.barGap +
+                      6,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _showScrollTop,
+                    builder: (context, showTop, _) => AnimatedScale(
+                      duration: AppMotion.medium,
+                      curve: showTop ? Curves.easeOutBack : Curves.easeInCubic,
+                      scale: showTop ? 1.0 : 0.0,
+                      child: ClipOval(
+                        child: BackdropFilter(
+                          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                          child: Material(
+                            key: const ValueKey("pb-scroll-top"),
+                            color: t.toast.withValues(alpha: 0.90),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                if (_scroll.hasClients) {
+                                  _scroll.animateTo(
+                                    0,
+                                    duration: AppMotion.medium,
+                                    curve: Curves.easeOutCubic,
+                                  );
+                                }
+                              },
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Icon(
+                                  Icons.arrow_upward_rounded,
+                                  size: 19,
+                                  color: t.text,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (selecting && MediaQuery.viewInsetsOf(context).bottom == 0)
                 _selectionBar(shown),
             ],
@@ -1487,59 +1441,5 @@ class _PackBuilderScreenState extends State<PackBuilderScreen> {
     if (d == null) return '';
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(d.day)}/${two(d.month)}/${d.year} ${two(d.hour)}:${two(d.minute)}';
-  }
-}
-
-class _CompactCardButton extends StatelessWidget {
-  const _CompactCardButton({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final fg = onTap == null ? t.text3 : t.text;
-    return Material(
-      color: t.control,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        onTap: onTap,
-        child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: fg),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: AppType.label,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

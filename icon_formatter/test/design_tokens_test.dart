@@ -20,8 +20,6 @@ const _allowList = <String, String>{
   'lib/workspace/shape_studio.dart': 'Shape Studio preview: the Nothing plates (black, white) are artwork, like the sample icon',
   'lib/services/extra_contact_sheet.dart':
       'exported contact-sheet image on a fixed background, not on-screen UI',
-  'lib/widgets/home_preview.dart':
-      'simulated phone home screen with its own fixed wallpapers',
   'lib/extras/qr_view.dart':
       'QR code bitmap and high-contrast white QR background',
   'lib/extras/wallpaper_view.dart':

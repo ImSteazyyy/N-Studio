@@ -13,10 +13,7 @@ use crate::lucent::{dark_plate_of, plate_mask, LucentParams};
 use crate::ratio_lock::srgb_to_cielab;
 use image::{GrayImage, Luma, RgbaImage};
 
-fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
-    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
+use crate::lucent::smoothstep;
 
 /// Returns true when the icon is a full-bleed illustration/photo (e.g. Honkai: Star Rail)
 /// rather than a flat-region icon or map: high edge-gradient density across a 32x32 thumbnail

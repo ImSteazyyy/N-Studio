@@ -351,8 +351,8 @@ pub fn copy_pack_metadata(scan: &PackScan, out_dir: &Path) -> Result<Vec<String>
         .filter_map(|i| {
             let o = output_rel(&i.rel);
             if o != i.rel {
-                let a = i.rel.rsplit('/').next().unwrap().to_string();
-                let b = o.rsplit('/').next().unwrap().to_string();
+                let a = i.rel.rsplit('/').next().unwrap_or(&i.rel).to_string();
+                let b = o.rsplit('/').next().unwrap_or(&o).to_string();
                 Some((a, b))
             } else {
                 None

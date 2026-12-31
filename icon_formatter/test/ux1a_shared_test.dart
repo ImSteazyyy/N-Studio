@@ -178,8 +178,8 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Edit'), findsOneWidget);
-    await tester.tap(find.text('Edit'));
+    expect(find.text('EDIT'), findsOneWidget);
+    await tester.tap(find.text('EDIT'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Undo'), findsOneWidget); // still open
     await tester.tap(find.text('Clear'));

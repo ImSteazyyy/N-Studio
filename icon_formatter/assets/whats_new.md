@@ -1,22 +1,6 @@
-# Novità in 1.1.0
-- Menu e stile: intestazioni più chiare, righe più comode, e confronto Prima/Dopo che mostra solo l'immagine del proprio lato.
-- Pack: anteprima scura o chiara delle icone e invio dallo Studio con la sorgente originale, colorata una sola volta.
-- Importazione: con un icon pack puoi importare solo le icone delle app installate su questo telefono.
-- Stile: sistema di design aggiornato, con nero AMOLED per i temi scuri e colori più coerenti in tutta l'app.
-- Benvenuto: un primo avvio guidato spiega lo Studio, il Pack e le impostazioni principali.
-- Font a punti opzionale (Doto) per i titoli, e bagliore dei glifi per chi lo vuole, entrambi da Impostazioni.
-- Modalità sviluppatore: si attiva dalle Impostazioni e mostra le opzioni avanzate.
-- Extras: Smart dock, ispettore del pack, suggerimenti per le icone, condivisione con QR, generatore di sfondi e Widget Studio.
-- Extra è ora una scheda in basso, non più nelle Impostazioni. Due pulsanti portano in cima e in fondo alle liste.
-- Generatore AI: crea icone con la tua chiave Gemini, che resta sul dispositivo.
-- Progetti .nip: salva il lavoro in un file unico e riaprilo quando vuoi.
-- Editor dell'Icon Studio: più controllo su ogni icona, con anteprima immediata.
-- Colore pulito: il colore dei bordi viene ripulito dalle tinte dello sfondo.
-- Notifiche e vibrazione: avvisi discreti sullo stato del lavoro, spegnibili uno per uno.
-- Widget per la schermata home, per vedere a colpo d'occhio il pack e lo stato delle icone.
-- Scheda Widget: crea widget tuoi per la home con testo, forme, immagini, icone del pack e batteria.
-- Generatore sfondi: sei stili (sfumature, aloni, vetro, griglie di punti), colori con codice HEX e stili salvati.
-- Pacchetto: anche la schermata del pack ha il nuovo stile, con nero AMOLED nel tema scuro, tema chiaro e ricerca e filtri rifatti.
-- Studio: un solo pulsante chiaro in alto (Pulisci tutte, poi Manda al Pack), lo stile in una riga e il menu "..." raggruppato.
-- Aspetto: la barra di navigazione in basso si può rendere più piccola o più grande, con un'anteprima.
-- Menu: un solo menu a foglio in tutta l'app, con gruppi e voci chiare; lo stile dello Studio ora è un pulsante.
+# Novità in 1.2.0-early.1 (Early GitHub)
+- Icone chiare adattate (anteprima iniziale): nuovo motore per generare la variante chiara delle icone partendo dalle regioni, con migliore resa per griglie di tasti (`Gboard`), mappe (`Maps`), sfondi brand (`CieID`, `Instagram`) e testo esposto (`ATM`).
+- Esportazione progetto Pack (`.nip`): pulsante visibile direttamente nella card in cima alla scheda Icone per salvare l'intero pack con originali e personalizzazioni.
+- Interfaccia e menu più puliti: menu Icone ridotto da 22 a 11 voci senza duplicati, rimossa la card pack duplicata in basso, foglio `.nip` condiviso tra Icone, Studio e Impostazioni, verifica del pack raccolta in un solo foglio e anteprima Prima/Dopo interattiva.
+- Correzioni di impaginazione e traduzioni: risolti testi troncati su 360dp e in Aspetto/Scontorno/Onboarding, clearance della barra in basso sistemata, e 35 nuove stringhe tradotte in tutte e 6 le lingue (it, en, es, fr, de, pt).
+- Note oneste sui residui noti: `1.2.0-early.1` è una prerelease pensata per aggiornarsi sopra la `1.1.1` mantenendo i dati; la versione definitiva seguirà con un `versionCode` superiore. Sul motore chiaro restano alcuni difetti visivi noti in lavorazione (`M.I.C RAMEN` con volto leggermente scuro, gradiente `Instagram` più caldo rispetto all'originale, bordi/tagli ereditati dalla sorgente del pack su `Contatti` e `Gboard`).

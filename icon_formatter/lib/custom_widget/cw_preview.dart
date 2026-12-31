@@ -18,7 +18,7 @@ Rect cwLayerRect(CwLayer l, Size size) => Rect.fromLTWH(
 /// Font family names: Doto is bundled, the others are the platform families
 /// that the Kotlin renderer uses too (Typeface.SANS_SERIF, SERIF, MONOSPACE).
 String? cwFamily(CwFont f) => switch (f) {
-  CwFont.doto => 'Doto',
+  CwFont.doto => 'Inter',
   CwFont.sans => null,
   CwFont.serif => 'serif',
   CwFont.mono => 'monospace',

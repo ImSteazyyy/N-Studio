@@ -10,9 +10,11 @@ import '../services/import_service.dart';
 import '../services/platform_service.dart';
 import '../src/rust/api/engine.dart';
 import '../widgets/common.dart'
-    show dockPadding, kTouchMin, showMsg, ChipSurface;
+    show kTouchMin, showMsg, ChipSurface;
 import 'extras_logic.dart';
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 
 /// Longest list of entries drawn at once; the search narrows it further.
 const _inspectorRowsMax = 200;
@@ -97,21 +99,66 @@ class _PackInspectorViewState extends State<PackInspectorView> {
     final hasDetails =
         duplicates.isNotEmpty || info.missingDrawables.isNotEmpty;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        dockPadding(context).bottom,
-      ),
+    final reportLines = <String>[
+      for (final (label, value) in summary) '$label: $value',
+      for (final entry in density.entries) '${entry.key}: ${entry.value}',
+      if (duplicates.isNotEmpty) '\n${S.xtInspDuplicates}',
+      for (final entry in duplicates.entries)
+        '${entry.key}: ${entry.value.join(', ')}',
+      if (info.missingDrawables.isNotEmpty) '\n${S.xtInspMissing}',
+      ...info.missingDrawables,
+      if (widget.canCompareInstalled) ...[
+        '\n${S.xtInspUnmatched(missingApps.length)}',
+        for (final entry in missingApps) entry.component,
+      ],
+    ];
+
+    return Stack(
       children: [
-        NGroupedCard(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+        ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.sm,
+            AppSpace.lg,
+            secondaryDockScrollBottom(context),
+          ),
           children: [
-            for (final (label, value) in summary)
-              _Row(label: label, value: value),
-          ],
-        ),
+            // Create 6 · 2x2 KPI tiles matching the approved mockup.
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.05,
+              children: [
+                _KpiTile(label: S.xtInspIcons, value: '${info.images.length}'),
+                _KpiTile(
+                  label: S.xtInspMissing,
+                  value: '${info.missingDrawables.length}',
+                  alert: info.missingDrawables.isNotEmpty,
+                ),
+                _KpiTile(
+                  label: S.xtInspCalendar,
+                  value: '${widget.calendarCount}',
+                ),
+                _KpiTile(
+                  label: S.xtInspDuplicates,
+                  value: '${duplicates.length}',
+                  alert: duplicates.isNotEmpty,
+                ),
+              ],
+            ),
+            SheetSectionLabel(S.xtInspName),
+            SheetGroupedList(
+              children: [
+                for (final (label, value) in summary)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: _Row(label: label, value: value),
+                  ),
+              ],
+            ),
         if (hasDetails) ...[
           if (duplicates.isNotEmpty)
             ExpansionTile(
@@ -135,42 +182,21 @@ class _PackInspectorViewState extends State<PackInspectorView> {
               ],
             ),
         ],
-        const SizedBox(height: AppSpace.md),
-        NSecondaryButton(
-          key: const ValueKey('inspector-report'),
-          icon: Icons.save_alt_rounded,
-          label: S.devExport,
-          onPressed: _exporting
-              ? null
-              : () => _exportReport([
-                  for (final (label, value) in summary) '$label: $value',
-                  for (final entry in density.entries)
-                    '${entry.key}: ${entry.value}',
-                  if (duplicates.isNotEmpty) '\n${S.xtInspDuplicates}',
-                  for (final entry in duplicates.entries)
-                    '${entry.key}: ${entry.value.join(', ')}',
-                  if (info.missingDrawables.isNotEmpty) '\n${S.xtInspMissing}',
-                  ...info.missingDrawables,
-                  if (widget.canCompareInstalled) ...[
-                    '\n${S.xtInspUnmatched(missingApps.length)}',
-                    for (final entry in missingApps) entry.component,
-                  ],
-                ]),
-        ),
-        const SizedBox(height: AppSpace.lg),
-        Text(S.xtInspDensity, style: UiText.sectionTitle(context)),
-        const SizedBox(height: AppSpace.sm),
+        SheetSectionLabel(S.xtInspDensity),
         if (density.isEmpty)
-          Text(S.xtInspNone, style: TextStyle(color: t.text2))
+          Text(
+            S.xtInspNone,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.text2),
+          )
         else
-          Wrap(
-            spacing: AppSpace.sm,
-            runSpacing: AppSpace.sm,
+          SheetGroupedList(
             children: [
               for (final e in density.entries)
-                ChipSurface(
+                Padding(
                   key: ValueKey('density-${e.key}'),
-                  child: Text('${e.key}: ${e.value}'),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _Row(label: e.key, value: '${e.value}'),
                 ),
             ],
           ),
@@ -219,6 +245,81 @@ class _PackInspectorViewState extends State<PackInspectorView> {
             ),
         ],
       ],
+    ),
+        Positioned(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: secondaryDockBottom(context),
+          child: SecondaryDock(
+            centerKey: const ValueKey('inspector-report'),
+            centerIcon: Icons.save_alt_rounded,
+            centerLabel: S.devExport,
+            centerActive: true,
+            centerBusy: _exporting,
+            onCenterTap: _exporting ? null : () => _exportReport(reportLines),
+            moreTooltip: S.altreAzioni,
+            onMoreTap: () => showMenuSheet<void>(
+              context,
+              title: S.xtInspTitle,
+              rows: (sheet) => [
+                for (final (label, value) in summary.take(4))
+                  MenuRow(
+                    icon: Icons.info_outline_rounded,
+                    title: '$label · $value',
+                    onTap: () => Navigator.of(sheet).pop(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KpiTile extends StatelessWidget {
+  const _KpiTile({
+    required this.label,
+    required this.value,
+    this.alert = false,
+  });
+
+  final String label;
+  final String value;
+  final bool alert;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return SheetCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: t.text2),
+          ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: alert ? t.danger : t.text,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

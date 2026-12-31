@@ -182,8 +182,6 @@ class _PlateSheetState extends State<_PlateSheet> {
                   SizedBox(
                     height: 32,
                     child: InputChip(
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
                       label: Text(
                         '${prof['name'] ?? ''}',
                         maxLines: 1,
@@ -224,8 +222,6 @@ class _PlateSheetState extends State<_PlateSheet> {
                 SizedBox(
                   height: 32,
                   child: ActionChip(
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
                     avatar: const Icon(Icons.bookmark_add_outlined, size: 15),
                     label: Text(
                       S.pbPlateAddProfileChip,

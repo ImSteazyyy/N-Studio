@@ -59,8 +59,6 @@ object DevicePack {
     private const val TEMPORARY_PACK = "THEMED_ICONS_NOTHING"
     private const val KEY_ALIAS = "iconformatter_pack"
     private const val PREFS = "device_pack"
-    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-    private const val REQ_SHIZUKU = 4713
     private const val BASE = "iconpack_base.apk"
     private const val NIGHT_BASE = "iconpack_base_night.apk"
     /** assets/pack.json: the look ("light" or "dark") the day slots of the installed pack show. */
@@ -69,55 +67,16 @@ object DevicePack {
     // ---------------------------------------------------------------- Shizuku
 
     /** missing | stopped | denied | granted | old */
-    fun shizukuState(context: Context): String {
-        val installed = try {
-            context.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0); true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
-        if (!Shizuku.pingBinder()) return if (installed) "stopped" else "missing"
-        if (Shizuku.isPreV11()) return "old"
-        return if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) "granted" else "denied"
-    }
-
-    private var askedThisRun = false
+    fun shizukuState(context: Context): String = ShizukuShell.state(context)
 
     /** Asks for Shizuku permission once per app run when Shizuku is running. */
-    fun requestShizukuIfNeeded(force: Boolean = false): Boolean {
-        if (!Shizuku.pingBinder() || Shizuku.isPreV11()) return false
-        if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) return true
-        if (!force && (askedThisRun || Shizuku.shouldShowRequestPermissionRationale())) return false
-        askedThisRun = true
-        Shizuku.requestPermission(REQ_SHIZUKU)
-        return false
-    }
+    fun requestShizukuIfNeeded(force: Boolean = false): Boolean = ShizukuShell.requestIfNeeded(force)
 
-    fun openShizuku(context: Context): Boolean {
-        val i = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE) ?: return false
-        context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return true
-    }
+    fun openShizuku(context: Context): Boolean = ShizukuShell.open(context)
 
     /** Runs a shell command as Shizuku's user (shell/adb). */
-    private fun shell(cmd: String, stdin: InputStream? = null): Pair<Int, String> {
-        check(Shizuku.pingBinder()) { AppText.get(appCtx, R.string.err_shizuku_off) }
-        check(Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) { AppText.get(appCtx, R.string.err_shizuku_perm) }
-        // newProcess is hidden in the public API since v12; reflection is the
-        // documented-by-practice way for one-shot shell commands.
-        val m = Shizuku::class.java.getDeclaredMethod(
-            "newProcess", Array<String>::class.java, Array<String>::class.java, String::class.java,
-        )
-        m.isAccessible = true
-        val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
-        if (stdin != null) {
-            p.outputStream.use { out -> stdin.copyTo(out) }
-        } else {
-            p.outputStream.close()
-        }
-        val out = p.inputStream.bufferedReader().readText() + p.errorStream.bufferedReader().readText()
-        val code = p.waitFor()
-        return code to out.trim()
-    }
+    private fun shell(cmd: String, stdin: InputStream? = null): Pair<Int, String> =
+        ShizukuShell.exec(appCtx, cmd, stdin)
 
     // ------------------------------------------------------------------ build
 
@@ -261,7 +220,7 @@ object DevicePack {
                 put("assets/pack.json", meta.toByteArray(), true)
             }
             val signed = File(work, "NStudioPack.apk")
-            sign(unsigned, signed)
+            sign(context, unsigned, signed)
             unsigned.delete()
             base.delete()
             if (groups.isNotEmpty()) AutoSync.calendarPackBuilt(context)
@@ -438,7 +397,7 @@ object DevicePack {
         } catch (_: PackageManager.NameNotFoundException) {
             return false
         } ?: return false
-        val current = java.security.MessageDigest.getInstance("SHA-256").digest(signingKey().second.encoded)
+        val current = java.security.MessageDigest.getInstance("SHA-256").digest(signingKey(context).second.encoded)
         return sigs.none { java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).contentEquals(current) }
     }
 
@@ -549,7 +508,10 @@ object DevicePack {
             "${m.groupValues[1]}=\"${rename[v] ?: v}\""
         }
 
-    private fun signingKey(): Pair<PrivateKey, X509Certificate> {
+    private fun signingKey(context: Context): Pair<PrivateKey, X509Certificate> {
+        SharedPackStore.getTreeUri(context)?.let { treeUri ->
+            return SharedPackStore.getOrCreateSigningKey(context, treeUri)
+        }
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!ks.containsAlias(KEY_ALIAS)) {
             val gen = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, "AndroidKeyStore")
@@ -568,8 +530,8 @@ object DevicePack {
         return entry.privateKey to (entry.certificate as X509Certificate)
     }
 
-    private fun sign(input: File, output: File) {
-        val (key, cert) = signingKey()
+    private fun sign(context: Context, input: File, output: File) {
+        val (key, cert) = signingKey(context)
         val signer = ApkSigner.SignerConfig.Builder("pack", key, listOf(cert)).build()
         ApkSigner.Builder(listOf(signer))
             .setInputApk(input)
@@ -774,7 +736,7 @@ object DevicePack {
                     }
                 }
                 val signed = File(work, "NStudioPack.apk")
-                sign(unsigned, signed)
+                sign(context, unsigned, signed)
                 unsigned.delete()
                 installShizuku(context, signed)
                 signed.delete()
@@ -787,49 +749,42 @@ object DevicePack {
     }
 
     /**
-     * "Follow the phone theme" (only for a pack with light and dark icons, and
-     * only when the launcher ignores night resources): the installed pack swaps
-     * its day and night slots so the day slots show the look of [dark].
-     * Returns state: current, updated, no_night, no_shizuku, not_installed, error.
+     * "Follow the phone theme" without rebuilding/reinstalling the pack APK:
+     * dual-theme packs already bundle both day (`drawable-*`) and night
+     * (`drawable-night-*`) slots inside the same APK. On system theme change we
+     * only ask the launcher to reload the pack via [reselect] so Android's
+     * resource resolver serves the matching day/night assets immediately.
      */
     fun refreshTheme(context: Context, dark: Boolean): Map<String, Any?> {
+        val t0 = android.os.SystemClock.elapsedRealtime()
         val src = installedSource(context) ?: return mapOf("state" to "not_installed")
         val want = if (dark) "dark" else "light"
-        val densities = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
-        try {
-            ZipFile(src).use { zip ->
-                val names = zip.entries().asSequence().map { it.name }.toList()
-                if (names.none { it.contains("/drawable-night-") && it.endsWith("/slot_0000.png") }) return mapOf("state" to "no_night")
-                val pack = zip.getEntry("assets/pack.json")?.let { e -> JSONObject(zip.getInputStream(e).use { it.readBytes() }.toString(Charsets.UTF_8)) } ?: JSONObject()
-                if (pack.optString(DAY_LOOK, "light") == want) return mapOf("state" to "current", "look" to want)
-                if (!canShell()) return mapOf("state" to "no_shizuku")
-                // "res/drawable-<qualifiers>/slot_NNNN.png" -> "<density>/slot_NNNN.png", day and night folders apart
-                val day = HashMap<String, String>()
-                val night = HashMap<String, String>()
-                for (n in names) {
-                    val folder = n.split('/').getOrNull(1) ?: continue
-                    val file = n.substringAfterLast('/')
-                    if (!file.startsWith("slot_") && !file.startsWith("cal")) continue
-                    val d = folder.split('-').firstOrNull { it in densities } ?: continue
-                    if (folder.contains("-night-")) night["$d/$file"] = n else day["$d/$file"] = n
+        return try {
+            val prefs = context.getSharedPreferences("device_pack_theme", Context.MODE_PRIVATE)
+            val stamp = "$src|${installedVersion(context) ?: 0L}"
+            val hasNight = if (prefs.getString("nightStamp", null) == stamp) {
+                prefs.getBoolean("hasNight", false)
+            } else {
+                val found = ZipFile(src).use { zip ->
+                    zip.entries().asSequence().any { it.name.contains("/drawable-night-") && it.name.endsWith("/slot_0000.png") }
                 }
-                // day slot and night slot swap bytes: the day folders now show the other look
-                val replace = HashMap<String, ByteArray>()
-                for ((slot, nightName) in night) {
-                    val dayName = day[slot] ?: continue
-                    val dayBytes = zip.getInputStream(zip.getEntry(dayName)).use { it.readBytes() }
-                    val nightBytes = zip.getInputStream(zip.getEntry(nightName)).use { it.readBytes() }
-                    replace[dayName] = nightBytes
-                    replace[nightName] = dayBytes
-                }
-                pack.put(DAY_LOOK, want)
-                replace["assets/pack.json"] = pack.toString().toByteArray()
-                val (vCode, vName) = nextVersion(context)
-                repack(context, zip, replace, vCode, vName)
-                return mapOf("state" to "updated", "look" to want)
+                prefs.edit().putString("nightStamp", stamp).putBoolean("hasNight", found).apply()
+                found
             }
+            val tZip = android.os.SystemClock.elapsedRealtime()
+            if (!hasNight) return mapOf("state" to "no_night", "zip_check_ms" to (tZip - t0))
+            if (prefs.getString("lastLook", null) == want) {
+                android.util.Log.i("NStudioTheme", "already_current look=$want zip_check_ms=${tZip - t0}")
+                return mapOf("state" to "current", "look" to want, "zip_check_ms" to (tZip - t0))
+            }
+            if (!canShell()) return mapOf("state" to "no_shizuku", "zip_check_ms" to (tZip - t0))
+            if (currentSelector() == PACKAGE) reselect(context, fastThemeSwitch = true)
+            prefs.edit().putString("lastLook", want).apply()
+            val totalMs = android.os.SystemClock.elapsedRealtime() - t0
+            android.util.Log.i("NStudioTheme", "devicepack_updated look=$want zip_check_ms=${tZip - t0} total_ms=$totalMs")
+            mapOf("state" to "updated", "look" to want, "mode" to "reselect_only", "zip_check_ms" to (tZip - t0), "total_ms" to totalMs)
         } catch (e: Exception) {
-            return mapOf("state" to "error", "message" to (e.message ?: e.toString()))
+            mapOf("state" to "error", "message" to (e.message ?: e.toString()))
         }
     }
 
@@ -864,7 +819,7 @@ object DevicePack {
             }
         }
         val signed = File(work, "NStudioPack.apk")
-        sign(unsigned, signed)
+        sign(context, unsigned, signed)
         unsigned.delete()
         installShizuku(context, signed)
         signed.delete()
@@ -872,17 +827,26 @@ object DevicePack {
     }
 
     /** The launcher reads the pack again: picker behind, then the selector off and on. */
-    private fun reselect(context: Context) {
+    private fun reselect(context: Context, fastThemeSwitch: Boolean = false) {
+        val pickerWaitMs = if (fastThemeSwitch) 200L else 1500L
+        val toggleWaitMs = if (fastThemeSwitch) 80L else 500L
+        val t0 = android.os.SystemClock.elapsedRealtime()
         if (launcherInstalled(context) != null) {
             shell(
                 "am start -a com.nothing.launcher.icon_pack_picker -p $LAUNCHER_PKG --activity-no-history " +
                     "--activity-exclude-from-recents --activity-no-animation --activity-multiple-task --activity-new-task",
             )
-            Thread.sleep(1500)
+            Thread.sleep(pickerWaitMs)
         }
+        val tPicker = android.os.SystemClock.elapsedRealtime()
         shell("settings put system $SELECTOR $TEMPORARY_PACK")
-        Thread.sleep(500)
+        Thread.sleep(toggleWaitMs)
         shell("settings put system $SELECTOR $PACKAGE")
+        val tDone = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i(
+            "NStudioTheme",
+            "reselect fast=$fastThemeSwitch picker_ms=${tPicker - t0} toggle_ms=${tDone - tPicker} total_ms=${tDone - t0}",
+        )
     }
 
     // ---------------------------------------------------------------- install
@@ -1012,10 +976,17 @@ object DevicePack {
         }
     }
 
+    private val SELECTOR_VALUE_RE = Regex("^[a-zA-Z0-9._]+(/[a-zA-Z0-9._]+)?$")
+
     /** Puts back the selector value found before the first apply. */
     fun restore(context: Context): String? {
         val prev = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("previous", null)
-        val (c, o) = if (prev.isNullOrEmpty()) shell("settings delete system $SELECTOR") else shell("settings put system $SELECTOR $prev")
+        val (c, o) = if (prev.isNullOrEmpty()) {
+            shell("settings delete system $SELECTOR")
+        } else {
+            require(SELECTOR_VALUE_RE.matches(prev)) { "Invalid saved selector value" }
+            shell("settings put system $SELECTOR $prev")
+        }
         check(c == 0) { o }
         return currentSelector()
     }

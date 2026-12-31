@@ -3828,4 +3828,32 @@ class StringsDe extends Strings {
   String get creaWidgetSub => 'Widgets für den Startbildschirm verwalten';
   @override
   String get creaStrumentiSez => 'Werkzeuge';
+  @override
+  String get editScalaSingola => 'Symbolskala';
+  @override
+  String get editScalaSingolaHint => 'Nur dieses Symbol, unabhängig von anderen';
+  @override
+  String get editMatchedVia => 'Zugeordnet über';
+  @override
+  String get editProtettaBadge => 'Manuell geschützt';
+  @override
+  String get editAutoContropartiTitolo => 'Auto-Gegenstücke';
+  @override
+  String get editAutoContropartiHint => 'Startet nur per Klick: aktualisiert Hell/Dunkel. Manuelle bleiben geschützt.';
+  @override
+  String get editAutoContropartiBtn => 'Auto-Gegenstücke anwenden';
+  @override
+  String get editSalvaPngSingola => 'Einzelnes PNG speichern';
+  @override
+  String get editEsportataPng => 'PNG gespeichert';
+  @override
+  String get editEsclusaMsg => 'Symbol vom Paket ausgeschlossen';
+  @override
+  String get editInclusaMsg => 'Symbol ins Paket aufgenommen';
+  @override
+  String get editRinominataMsg => 'Name aktualisiert';
+  @override
+  String get editVarianteMsg => 'Variante aktualisiert';
+  @override
+  String get editAssegnataMsg => 'Symbol ersetzt';
 }

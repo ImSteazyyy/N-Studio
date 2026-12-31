@@ -40,8 +40,11 @@ object AutoSync {
     private const val PREFS = "auto_sync"
     private const val JOB_PERIODIC = 5101
     private const val JOB_NOW = 5102
+    const val JOB_THEME_URI = 4402
     private const val CHANNEL = "auto_sync"
     private const val NOTIF_ID = 5103
+    private val themeSyncBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val themeSyncPending = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -59,6 +62,28 @@ object AutoSync {
     fun setFollowTheme(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("followTheme", on).apply()
         if (wanted(c)) schedule(c) else cancelIfUnwanted(c)
+        scheduleThemeTrigger(c)
+    }
+
+    /**
+     * Watches Settings.Secure.ui_night_mode via AOSP JobInfo.TriggerContentUri
+     * so theme swaps fire in the background shortly after a system dark/light
+     * toggle without polling or keeping a foreground service alive.
+     * Note: TriggerContentUri jobs are one-shot and re-armed inside AutoSyncJob.
+     */
+    fun scheduleThemeTrigger(c: Context) {
+        val js = c.getSystemService(JobScheduler::class.java)
+        if (!followTheme(c)) {
+            js.cancel(JOB_THEME_URI)
+            return
+        }
+        val uri = android.provider.Settings.Secure.getUriFor("ui_night_mode") ?: return
+        val info = JobInfo.Builder(JOB_THEME_URI, ComponentName(c, AutoSyncJob::class.java))
+            .addTriggerContentUri(JobInfo.TriggerContentUri(uri, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+            .setTriggerContentUpdateDelay(0)
+            .setTriggerContentMaxDelay(0)
+            .build()
+        runCatching { js.schedule(info) }
     }
 
     private fun cancelIfUnwanted(c: Context) {
@@ -66,6 +91,7 @@ object AutoSync {
         val js = c.getSystemService(JobScheduler::class.java)
         js.cancel(JOB_PERIODIC)
         js.cancel(JOB_NOW)
+        js.cancel(JOB_THEME_URI)
     }
 
     fun setEnabled(c: Context, on: Boolean) {
@@ -113,8 +139,20 @@ object AutoSync {
             // no_shizuku / error: not stored, so the next check retries
             if (state == "updated" || state == "current") p.edit().putString("lastCalendarDay", today).apply()
             // the pack changed in the background: the user applies it from the app
-            if (state == "updated") Notifier.packReady(c)
+            if (state == "updated") Notifier.packReady(c, kind = "calendar", day = now.get(java.util.Calendar.DAY_OF_MONTH))
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun readSystemDark(c: Context): Boolean {
+        val secureMode = runCatching {
+            android.provider.Settings.Secure.getInt(c.contentResolver, "ui_night_mode", 0)
+        }.getOrDefault(0)
+        return when (secureMode) {
+            2 -> true
+            1 -> false
+            else -> (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
     }
 
@@ -122,14 +160,46 @@ object AutoSync {
      * From the job: the night flag of the phone decides the day look of the
      * pack. DevicePack.refreshTheme compares it with the look the installed
      * pack records, so a check without a change only reads the pack's metadata.
+     * Coalesces rapid dark/light toggles so the final state always wins without
+     * dropping a flip that happened while [DevicePack.refreshTheme] was running.
      */
     fun refreshThemeIfDue(c: Context) {
         if (!followTheme(c)) return
-        val dark = (c.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val tCall = android.os.SystemClock.elapsedRealtime()
+        themeSyncPending.set(true)
+        if (!themeSyncBusy.compareAndSet(false, true)) {
+            android.util.Log.i("NStudioTheme", "coalesce_queued t=$tCall")
+            return
+        }
         try {
-            if (DevicePack.refreshTheme(c, dark)["state"] == "updated") Notifier.packReady(c)
+            var guard = 0
+            while (guard < 4 && followTheme(c) && themeSyncPending.compareAndSet(true, false)) {
+                guard++
+                val dark = readSystemDark(c)
+                val tStart = android.os.SystemClock.elapsedRealtime()
+                val res = DevicePack.refreshTheme(c, dark)
+                val tDone = android.os.SystemClock.elapsedRealtime()
+                android.util.Log.i(
+                    "NStudioTheme",
+                    "refresh_done pass=$guard dark=$dark state=${res["state"]} mode=${res["mode"]} elapsed_ms=${tDone - tStart}",
+                )
+                if (res["state"] == "updated") {
+                    Notifier.packReady(c, kind = "theme", dark = dark)
+                }
+                // Short settle check so a fast light<->dark toggle during reselect is applied immediately.
+                if (!followTheme(c)) break
+                Thread.sleep(40)
+                if (readSystemDark(c) != dark) {
+                    android.util.Log.i("NStudioTheme", "coalesce_recheck dark_changed_after=${dark}")
+                    themeSyncPending.set(true)
+                }
+            }
         } catch (_: Throwable) {
+        } finally {
+            themeSyncBusy.set(false)
+            if (followTheme(c) && themeSyncPending.get()) {
+                scheduleThemeTrigger(c)
+            }
         }
     }
 
@@ -152,6 +222,7 @@ object AutoSync {
             .setRequiresCharging(onlyCharging(c))
             .build()
         js.schedule(info)
+        scheduleThemeTrigger(c)
     }
 
     /** One-shot check as soon as the system allows it (after unlock). */
@@ -238,8 +309,11 @@ object AutoSync {
         var pending = p.getString("pending", null)?.let { JSONArray(it) } ?: JSONArray()
         var added = 0
         val skip = ignored(c)
+        val protectedPkgs = customPackages(c)
         fun push(component: String, label: String, kind: String) {
             if (baseline || component.substringBefore('/') in skip) return
+            val pkg = component.substringBefore('/')
+            val isProtected = pkg in protectedPkgs
             // latest change wins (e.g. uninstalled, then installed again)
             val keep = JSONArray()
             for (i in 0 until pending.length()) {
@@ -247,7 +321,14 @@ object AutoSync {
                 if (o.getString("component") == component && o.optString("change") == kind) return
                 if (o.getString("component") != component) keep.put(o)
             }
-            keep.put(JSONObject().put("component", component).put("label", label).put("change", kind).put("time", now))
+            keep.put(
+                JSONObject()
+                    .put("component", component)
+                    .put("label", label)
+                    .put("change", kind)
+                    .put("protected", isProtected)
+                    .put("time", now),
+            )
             pending = keep
             added++
         }
@@ -276,17 +357,28 @@ object AutoSync {
             pm.getChangedPackages(0)?.let { p.edit().putInt("sequence", it.sequenceNumber).apply() }
         }
         p.edit().putString("snapshot", snap.toString()).putString("pending", pending.toString()).apply()
-        if (notify && added > 0) notifyChanges(c, pending.length())
+        if (notify && added > 0) notifyChanges(c)
         return added
     }
 
     fun status(c: Context): Map<String, Any?> {
         val p = prefs(c)
         val pending = p.getString("pending", null)?.let { JSONArray(it) } ?: JSONArray()
+        val protectedPkgs = customPackages(c)
         val list = ArrayList<Map<String, Any?>>()
         for (i in 0 until pending.length()) {
             val o = pending.getJSONObject(i)
-            list.add(mapOf("component" to o.getString("component"), "label" to o.optString("label"), "change" to o.optString("change"), "time" to o.optLong("time")))
+            val comp = o.getString("component")
+            val pkg = comp.substringBefore('/')
+            list.add(
+                mapOf(
+                    "component" to comp,
+                    "label" to o.optString("label"),
+                    "change" to o.optString("change"),
+                    "protected" to (o.optBoolean("protected", false) || pkg in protectedPkgs),
+                    "time" to o.optLong("time"),
+                ),
+            )
         }
         val js = c.getSystemService(JobScheduler::class.java)
         return mapOf(
@@ -303,6 +395,7 @@ object AutoSync {
             "followTheme" to followTheme(c),
             "calendar" to DevicePack.calendarInfo(c),
             "ignored" to ignored(c).sorted(),
+            "customPackages" to protectedPkgs.sorted(),
         )
     }
 
@@ -317,6 +410,26 @@ object AutoSync {
             p.edit().putString("pending", keep.toString()).apply()
         }
         c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+    }
+
+    /** Packages with user-customized icons: kept separate from ignored apps so updates can still be reported as protected without overwriting them. */
+    fun customPackages(c: Context): Set<String> = prefs(c).getStringSet("customPackages", null)?.toSet() ?: emptySet()
+
+    /** Replaces the local list of user-customized packages and updates pending tags. */
+    fun setCustomPackages(c: Context, packages: List<String>) {
+        val protectedPkgs = packages.filter { it.isNotBlank() }.toSet()
+        val p = prefs(c)
+        val pending = p.getString("pending", null)?.let { JSONArray(it) }
+        val edit = p.edit().putStringSet("customPackages", protectedPkgs)
+        if (pending != null) {
+            for (i in 0 until pending.length()) {
+                val o = pending.getJSONObject(i)
+                val pkg = o.getString("component").substringBefore('/')
+                o.put("protected", pkg in protectedPkgs)
+            }
+            edit.putString("pending", pending.toString())
+        }
+        edit.apply()
     }
 
     /** Packages left out of the change check: no pending entries and no notification for them. */
@@ -337,39 +450,129 @@ object AutoSync {
 
     fun pendingCount(c: Context): Int = prefs(c).getString("pending", null)?.let { JSONArray(it).length() } ?: 0
 
-    private fun notifyChanges(c: Context, n: Int) {
+    fun cancelNotification(c: Context) {
+        c.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+        Notifier.syncGroupSummary(c)
+    }
+
+    const val ACTION_IGNORE_PENDING = "com.iconformatter.icon_formatter.AUTOSYNC_IGNORE_PENDING"
+
+    private fun notifyChanges(c: Context) {
         if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val pending = prefs(c).getString("pending", null)?.let { JSONArray(it) } ?: JSONArray()
+        val protectedPkgs = customPackages(c)
+        val actionableLabels = ArrayList<String>()
+        var protectedCount = 0
+        for (i in 0 until pending.length()) {
+            val o = pending.getJSONObject(i)
+            if (o.optString("change") == "disinstallata") continue
+            val pkg = o.optString("component").substringBefore('/')
+            val isProt = o.optBoolean("protected", false) || pkg in protectedPkgs
+            if (isProt) {
+                protectedCount++
+            } else {
+                val label = o.optString("label").ifBlank { pkg }
+                if (label.isNotBlank()) actionableLabels.add(label)
+            }
+        }
+        // User decision: suppress notification when only protected custom apps changed.
+        if (actionableLabels.isEmpty()) {
+            cancelNotification(c)
+            return
+        }
         val nm = c.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, AppText.get(c, R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
         }
+        val n = actionableLabels.size
+        val title = if (n == 1) {
+            AppText.get(c, R.string.notif_autosync_title_one)
+        } else {
+            AppText.get(c, R.string.notif_autosync_title_many, n)
+        }
+        val body = when {
+            protectedCount == 0 -> AppText.get(c, R.string.notif_autosync_body_plain)
+            protectedCount == 1 -> AppText.get(c, R.string.notif_autosync_body_protected_one)
+            else -> AppText.get(c, R.string.notif_autosync_body_protected_many, protectedCount)
+        }
         val open = PendingIntent.getActivity(
-            c, 0,
-            Intent(c, MainActivity::class.java).putExtra("openBuilder", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            c,
+            NOTIF_ID,
+            Intent(c, MainActivity::class.java)
+                .putExtra("openBuilder", true)
+                .putExtra("launchAction", "builder:autosync")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CHANNEL) else @Suppress("DEPRECATION") android.app.Notification.Builder(c)
-        nm.notify(
-            NOTIF_ID,
-            b.setSmallIcon(R.drawable.ic_stat_n)
-                .setContentTitle(AppText.get(c, R.string.notif_title))
-                .setContentText(AppText.get(c, R.string.notif_text, n))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build(),
+        val ignore = PendingIntent.getBroadcast(
+            c,
+            NOTIF_ID + 1,
+            Intent(c, AutoSyncActionReceiver::class.java).setAction(ACTION_IGNORE_PENDING),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        @Suppress("DEPRECATION")
+        val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CHANNEL) else android.app.Notification.Builder(c)
+        b.setSmallIcon(R.drawable.ic_stat_n)
+            .setLargeIcon(NothingNotificationArt.largeIcon(NothingNotificationArt.Kind.AUTOSYNC))
+            .setColor(NothingNotificationArt.ACCENT_RED)
+            .setSubText(AppText.get(c, R.string.notif_sub_autosync))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(open)
+            .setGroup(Notifier.GROUP_KEY)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .addAction(android.app.Notification.Action.Builder(0, AppText.get(c, R.string.notif_action_review), open).build())
+            .addAction(android.app.Notification.Action.Builder(0, AppText.get(c, R.string.notif_action_ignore), ignore).build())
+        if (protectedCount == 0) {
+            val inbox = android.app.Notification.InboxStyle()
+            for (name in actionableLabels.take(4)) inbox.addLine("· $name")
+            if (actionableLabels.size > 4) {
+                inbox.setSummaryText(AppText.get(c, R.string.notif_autosync_more, actionableLabels.size - 4))
+            }
+            b.setStyle(inbox)
+        } else {
+            val previewNames = actionableLabels.take(4).joinToString(" · ")
+            val more = if (actionableLabels.size > 4) {
+                " (${AppText.get(c, R.string.notif_autosync_more, actionableLabels.size - 4)})"
+            } else {
+                ""
+            }
+            b.setStyle(android.app.Notification.BigTextStyle().bigText("$body\n$previewNames$more"))
+        }
+        nm.notify(NOTIF_ID, b.build())
+        Notifier.syncGroupSummary(c)
+    }
+}
+
+class AutoSyncActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action == AutoSync.ACTION_IGNORE_PENDING) {
+            AutoSync.clearPending(context, null)
+            runCatching { WidgetStudio.updateAll(context) }
+        }
     }
 }
 
 class AutoSyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
+        val isThemeTrigger = params.jobId == AutoSync.JOB_THEME_URI
         Thread {
             try {
-                if (AutoSync.isEnabled(applicationContext)) AutoSync.check(applicationContext)
-                AutoSync.refreshCalendarIfDue(applicationContext)
-                AutoSync.refreshThemeIfDue(applicationContext)
-                WidgetStudio.updateAll(applicationContext)
+                if (isThemeTrigger) {
+                    AutoSync.refreshThemeIfDue(applicationContext)
+                    WidgetStudio.updateAll(applicationContext)
+                } else {
+                    if (AutoSync.isEnabled(applicationContext)) AutoSync.check(applicationContext)
+                    AutoSync.refreshCalendarIfDue(applicationContext)
+                    AutoSync.refreshThemeIfDue(applicationContext)
+                    WidgetStudio.updateAll(applicationContext)
+                }
             } finally {
+                val shouldRearm = isThemeTrigger || AutoSync.followTheme(applicationContext)
+                if (shouldRearm) {
+                    AutoSync.scheduleThemeTrigger(applicationContext)
+                }
                 jobFinished(params, false)
             }
         }.start()

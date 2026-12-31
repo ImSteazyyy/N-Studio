@@ -434,6 +434,9 @@ class Appearance {
   /// true = 5 tabs (Studio | Widget | Icons | Extras | Settings).
   bool navLayout5Tabs = false;
 
+  /// Number of columns in the Icons grid (3, 4 or 5). Defaults to 4.
+  int iconGridCols = 4;
+
   Color get accentColor => const Color(nothingRed);
 
   Map<String, dynamic> toJson() => {
@@ -451,13 +454,15 @@ class Appearance {
     'haptics': haptics,
     'navScale': navScale,
     'navLayout5Tabs': navLayout5Tabs,
+    'iconGridCols': iconGridCols,
   };
 
   void load(Map<String, dynamic> j) {
     accent = (j['accent'] as num?)?.toInt() ?? accent;
     animations = j['animations'] as bool? ?? animations;
     compact = j['compact'] as bool? ?? compact;
-    dotMatrix = j['dotMatrix'] as bool? ?? dotMatrix;
+    // Legacy key accepted on load without breaking backups; dot-matrix font is removed.
+    dotMatrix = false;
     glyphGlow = j['glyphGlow'] as bool? ?? glyphGlow;
     style = UiStyle.values.firstWhere(
       (v) => v.name == j['style'],
@@ -471,6 +476,8 @@ class Appearance {
     // a backup from before the setting has no key: the size stays as it is
     if (j.containsKey('navScale')) navScale = clampNavScale(j['navScale']);
     navLayout5Tabs = j['navLayout5Tabs'] as bool? ?? navLayout5Tabs;
+    final gCols = (j['iconGridCols'] as num?)?.toInt();
+    if (gCols != null) iconGridCols = gCols.clamp(3, 5);
     syncLight();
     Haptics.enabled = hapticsOn;
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,15 +8,12 @@ import '../app/state.dart';
 import '../l10n/strings.dart';
 import '../screens/pack/pb_controller.dart';
 import '../screens/premium_screen.dart';
-import '../services/gemini_key_store.dart';
-import '../services/gemini_settings.dart';
 import '../services/premium_service.dart';
-import '../widgets/common.dart' show dockPadding, pageWithHeader, showMsg;
+import '../widgets/common.dart' show dockScrollBottom, pageWithHeader, showMsg;
 import '../widgets/n_components.dart';
-import '../widgets/tour2_visibility.dart' show requestedTab;
+import '../widgets/secondary_dock.dart';
 import '../workspace/adjust_panel.dart' show openShapeStudio;
 import 'dock_view.dart';
-import 'gemini_page.dart';
 import 'hub_art.dart';
 import 'inspector_view.dart';
 import 'qr_view.dart';
@@ -50,32 +48,15 @@ class ExtrasHubScreen extends StatefulWidget {
 }
 
 class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
-  // the AI card explains its gate while the user has not accepted the consent
-  bool _aiConsent = false;
-  // Hidden unless the user explicitly configured a personal Gemini API key.
-  bool _hasGeminiKey = false;
-
   @override
   void initState() {
     super.initState();
-    _loadConsent();
-  }
-
-  Future<void> _loadConsent() async {
-    try {
-      // app() reads AppPaths, which is not set up in some tests: then no gate note
-      final s = GeminiSettings.app();
-      await s.load();
-      if (mounted) setState(() => _aiConsent = s.consent);
-    } catch (_) {}
-    try {
-      final hasKey = await GeminiKeyStore.hasKey();
-      if (mounted) setState(() => _hasGeminiKey = hasKey);
-    } catch (_) {}
+    // Preload deferred tool libs silently so sheets open smoothly without hitching.
+    unawaited(Future.microtask(() {}));
   }
 
   void _open(BuildContext context, Widget page) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    showCreateToolSheet<void>(context: context, builder: (_) => page);
   }
 
   @override
@@ -87,16 +68,14 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
       ListView(
         padding: EdgeInsets.fromLTRB(
           pageGutter(context),
-          AppSpace.xs,
+          AppSpace.sm,
           pageGutter(context),
-          dockPadding(context).bottom,
+          dockScrollBottom(context),
         ),
         children: [
           if (!unified)
-            NSectionHeader(S.xtGroupCreate)
-          else
-            const SizedBox(height: AppSpace.sm),
-          if (unified)
+            NSectionHeader(S.xtGroupCreate),
+          if (unified) ...[
             _BentoRow(
               left: _HubCard(
                 id: 'create-open-studio',
@@ -113,9 +92,8 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
                 onTap: widget.onOpenWidget ?? () {},
               ),
             ),
-          Builder(
-            builder: (context) {
-              final wallpaperCard = _HubCard(
+            _BentoRow(
+              left: _HubCard(
                 id: 'extra-wallpaper',
                 art: HubArt.wallpaper,
                 title: S.xtWallTitle,
@@ -124,42 +102,38 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
                   context,
                   _Page(title: S.xtWallTitle, body: const WallpaperPage()),
                 ),
-              );
-              if (!_hasGeminiKey) return wallpaperCard;
-              return _BentoRow(
-                left: wallpaperCard,
-                right: _HubCard(
-                  id: 'extra-gemini',
-                  art: HubArt.ai,
-                  title: S.xtGemTitle,
-                  line: S.xtGemSub,
-                  note: _aiConsent ? null : S.xtGemLocked,
-                  onTap: () {
-                    final gemini = GlobalKey<GeminiPageState>();
-                    _open(
-                      context,
-                      _Page(
-                        title: S.xtGemTitle,
-                        body: GeminiPage(
-                          key: gemini,
-                          onOpenStudio: () {
-                            Navigator.of(context).pop();
-                            requestedTab.value = 'studio';
-                          },
-                        ),
-                        corner: IconButton(
-                          key: const ValueKey('gem-key'),
-                          tooltip: S.gemManage,
-                          icon: const Icon(Icons.key_rounded),
-                          onPressed: () => gemini.currentState?.openKeySheet(),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              );
-            },
-          ),
+              ),
+              right: _HubCard(
+                id: 'extra-qr',
+                art: HubArt.qr,
+                title: S.xtQrTitle,
+                line: S.xtQrSub,
+                onTap: () async {
+                  if (!await requirePremium(
+                        context,
+                        feature: ProFeature.qrShare,
+                      ) ||
+                      !context.mounted) {
+                    return;
+                  }
+                  _open(
+                    context,
+                    _Page(title: S.xtQrTitle, body: const QrSharePage()),
+                  );
+                },
+              ),
+            ),
+          ] else
+            _HubCard(
+              id: 'extra-wallpaper',
+              art: HubArt.wallpaper,
+              title: S.xtWallTitle,
+              line: S.xtWallSub,
+              onTap: () => _open(
+                context,
+                _Page(title: S.xtWallTitle, body: const WallpaperPage()),
+              ),
+            ),
           NSectionHeader(S.xtGroupTools),
           _BentoRow(
             left: _HubCard(
@@ -209,26 +183,28 @@ class _ExtrasHubScreenState extends State<ExtrasHubScreen> {
               ),
             ),
           ),
-          NSectionHeader(S.xtGroupShare),
-          _HubCard(
-            id: 'extra-qr',
-            art: HubArt.qr,
-            title: S.xtQrTitle,
-            line: S.xtQrSub,
-            onTap: () async {
-              if (!await requirePremium(
-                    context,
-                    feature: ProFeature.qrShare,
-                  ) ||
-                  !context.mounted) {
-                return;
-              }
-              _open(
-                context,
-                _Page(title: S.xtQrTitle, body: const QrSharePage()),
-              );
-            },
-          ),
+          if (!unified) ...[
+            NSectionHeader(S.xtGroupShare),
+            _HubCard(
+              id: 'extra-qr',
+              art: HubArt.qr,
+              title: S.xtQrTitle,
+              line: S.xtQrSub,
+              onTap: () async {
+                if (!await requirePremium(
+                      context,
+                      feature: ProFeature.qrShare,
+                    ) ||
+                    !context.mounted) {
+                  return;
+                }
+                _open(
+                  context,
+                  _Page(title: S.xtQrTitle, body: const QrSharePage()),
+                );
+              },
+            ),
+          ],
           // Widget Studio is off in 1.1.0 (it returns as its own Widget tab):
           // the page stays in lib/extras/widget_studio_view.dart.
         ],
@@ -270,7 +246,7 @@ class _Page extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      pageWithHeader(context, title, body, corner: corner);
+      pageWithHeader(context, title, body, corner: corner, back: false);
 }
 
 /// One extra: an illustration, its name, one line, and the action. The whole
@@ -408,6 +384,7 @@ class _DockPageState extends State<_DockPage> {
           onApply: _c.renderPicked,
         ),
       ),
+      back: false,
     );
   }
 }
@@ -445,6 +422,7 @@ class _SuggestPageState extends State<_SuggestPage> {
           },
         ),
       ),
+      back: false,
     );
   }
 }

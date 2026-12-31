@@ -13,14 +13,26 @@ import '../../workspace/workspace_controller.dart';
 import '../../app/storage.dart';
 import '../../app/theme.dart';
 import '../../l10n/strings.dart';
+import '../../services/export_service.dart';
+import '../../services/foreground_store.dart';
 import '../../widgets/common.dart';
 import '../../widgets/liquid_glass.dart';
+import '../../widgets/menu_sheet.dart';
 import '../../widgets/n_components.dart';
+import '../../widgets/secondary_dock.dart';
 import 'pb_model.dart';
 import 'pb_controller.dart';
 import 'pb_cut_editor.dart';
 import 'pb_treatment_picker.dart';
 import '../../app/design_tokens.dart';
+
+/// Result returned when confirming an edit in [IconEditPage].
+class IconEditResult {
+  const IconEditResult({required this.png, this.glyphScale});
+
+  final Uint8List png;
+  final double? glyphScale;
+}
 
 /// Edge of the treatment thumbnails, in engine pixels (shown at 60 dp).
 const int _kThumbPx = 128;
@@ -41,8 +53,9 @@ class PbIconStyle {
   static PbIconStyle? copied;
 }
 
-/// "Edit icon": pick an image, process it with the pack pipeline,
-/// compare Before/After, then confirm (returns the PNG) or cancel (null).
+/// "Edit icon": unified icon editor. Pick or start from the user's own icon,
+/// adjust per-icon symbol scale, style/plate, cut-out, replacements, variants,
+/// rename/exclude/reset, single PNG export, and explicit on-click Auto counterparts.
 class IconEditPage extends StatefulWidget {
   const IconEditPage({
     super.key,
@@ -52,6 +65,15 @@ class IconEditPage extends StatefulWidget {
     this.pickSource,
     this.renderOverride,
     this.detectTransparentOverride,
+    this.onChoosePackIcon,
+    this.onReuseForOthers,
+    this.onRefineCutout,
+    this.onRename,
+    this.onToggleExclude,
+    this.onRestoreCustom,
+    this.onPickVariant,
+    this.onGenerateFromApp,
+    this.onAutoCounterparts,
   });
 
   final PackBuilderController controller;
@@ -64,10 +86,22 @@ class IconEditPage extends StatefulWidget {
     String source,
     EditTreatment treatment, {
     double? toleranceOverride,
+    double? glyphScaleOverride,
     bool? dark,
   })?
   renderOverride;
   final Future<bool> Function(String path)? detectTransparentOverride;
+
+  /// Optional unified-editor actions wired by PackBuilderScreen.
+  final Future<PbIcon?> Function()? onChoosePackIcon;
+  final Future<void> Function()? onReuseForOthers;
+  final Future<void> Function()? onRefineCutout;
+  final Future<void> Function()? onRename;
+  final Future<void> Function()? onToggleExclude;
+  final Future<void> Function()? onRestoreCustom;
+  final Future<void> Function()? onPickVariant;
+  final Future<void> Function(bool dark)? onGenerateFromApp;
+  final Future<void> Function(bool dark)? onAutoCounterparts;
 
   @override
   State<IconEditPage> createState() => _IconEditPageState();
@@ -84,33 +118,37 @@ class _IconEditPageState extends State<IconEditPage> {
   /// Thumbnails of the picked image per treatment, rendered on first use.
   /// Cleared when the image or the pack settings change.
   final Map<EditTreatment, Future<Uint8List>> _thumbs = {};
+  final Map<EditTreatment, Uint8List> _cachedThumbs = {};
+  final Map<EditTreatment, int> _thumbHashes = {};
+  Timer? _scaleDebounce;
+  bool _usingCustomSource = false;
+  PbIcon? _pickedPackIcon;
 
   @override
   void initState() {
     super.initState();
+    _defaultScale = widget.controller.defaultEditGlyphScale();
+    _glyphScale = widget.controller.customGlyphScale(widget.row);
     source = widget.initialSource;
-    // a hand-made icon reopens on its source, so the saved edit (mask and feather) loads in the editor
+    if (source != null) {
+      _usingCustomSource = true;
+    }
+    // Priority 1: user's custom or Studio icon source (keeping mask/feather/scale).
     final saved = source == null
         ? widget.controller.customSource(widget.row)
         : null;
     if (saved != null) {
       source = saved.src;
       treatment = saved.treatment;
+      _usingCustomSource = true;
     }
-    // Fallback to the existing app/pack icon so Edit never opens on an empty screen.
+    // Priority 2: app original/base icon when no custom/Studio icon is set.
     if (source == null) {
       final origPath = widget.row.original.path;
-      final genPath = widget.controller
-          .generatedById(widget.row.generatedId)
-          ?.path;
       if (origPath != null &&
           origPath.isNotEmpty &&
           File(origPath).existsSync()) {
         source = origPath;
-      } else if (genPath != null &&
-          genPath.isNotEmpty &&
-          File(genPath).existsSync()) {
-        source = genPath;
       }
     }
     if (source != null) {
@@ -126,9 +164,12 @@ class _IconEditPageState extends State<IconEditPage> {
   }
 
   Future<void> _loadExistingIconBytes() async {
-    final bytes =
-        widget.row.original.bytes ??
-        widget.controller.generatedById(widget.row.generatedId)?.bytes;
+    // Prefer the user's original icon bytes; never fall back to the pack base
+    // unless the original icon is completely absent.
+    final origBytes = widget.row.original.bytes;
+    final bytes = (origBytes != null && origBytes.isNotEmpty)
+        ? origBytes
+        : widget.controller.generatedById(widget.row.generatedId)?.bytes;
     if (bytes == null || bytes.isEmpty || !AppPaths.ready) return;
     try {
       final dir = await AppPaths.I.workDir('edit');
@@ -162,6 +203,7 @@ class _IconEditPageState extends State<IconEditPage> {
 
   @override
   void dispose() {
+    _scaleDebounce?.cancel();
     _style.dispose();
     super.dispose();
   }
@@ -238,6 +280,7 @@ class _IconEditPageState extends State<IconEditPage> {
     );
     // the new settings apply to the icon right away
     _thumbs.clear();
+    _thumbHashes.clear();
     await _render();
   }
 
@@ -257,8 +300,52 @@ class _IconEditPageState extends State<IconEditPage> {
   /// Dashed safe-area guide over the "After" icon preview.
   bool _showSafeArea = true;
 
+  /// Per-icon symbol scale override (null = pack default, never touches other icons).
+  double? _glyphScale;
+  double _defaultScale = 0.72;
+  /// True while the user is actively dragging the Symbol scale slider.
+  bool _draggingScale = false;
+  /// Unplated clean glyph bytes (transparent background, no Lucent plate) so
+  /// continuous live drag scales ONLY the glyph on top of a fixed Lucent plate.
+  Uint8List? _liveGlyphBytes;
+  String? _liveGlyphSource;
+
+  /// Controls whether the unified extra tools section is expanded.
+  bool _moreOpen = false;
+
+  /// Selected calendar day preview when the app has dynamic calendar days.
+  PbIcon? _selectedCalendarDay;
+
   bool _effectiveDark(BuildContext context) =>
       _plateDark ?? Theme.of(context).brightness == Brightness.dark;
+
+  Future<void> _exportSinglePng() async {
+    Uint8List? bytes = result;
+    if (bytes == null) {
+      final g = widget.controller.generatedById(widget.row.generatedId);
+      if (g?.bytes != null && g!.bytes!.isNotEmpty) {
+        bytes = g.bytes;
+      } else if (g?.path != null && File(g!.path!).existsSync()) {
+        bytes = await File(g.path!).readAsBytes();
+      } else if (widget.row.original.bytes != null) {
+        bytes = widget.row.original.bytes;
+      } else if (widget.row.original.path != null &&
+          File(widget.row.original.path!).existsSync()) {
+        bytes = await File(widget.row.original.path!).readAsBytes();
+      }
+    }
+    if (bytes == null || !mounted) return;
+    final safeName = widget.controller
+        .nameOf(widget.row)
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+        .trim();
+    final res = await ExportService.saveSingle(
+      bytes,
+      '${safeName.isEmpty ? 'icon' : safeName}.png',
+    );
+    if (!mounted || res == null) return;
+    showMsg(context, S.editEsportataPng);
+  }
 
   /// Cut-out tolerance and feather of the last editor change (for "Copy style").
   double? _tolerance;
@@ -302,18 +389,117 @@ class _IconEditPageState extends State<IconEditPage> {
   Future<void> _pickImage() async {
     final path = await (widget.pickSource ?? _chooseFile)();
     if (path == null) return;
-    // the picked file may be a temporary copy: keep our own one
+    // Use a unique copy name so Flutter's image cache never serves a stale image.
     final dest = p.join(
       await AppPaths.I.workDir('edit'),
-      'source${p.extension(path).toLowerCase()}',
+      'source_${DateTime.now().millisecondsSinceEpoch}${p.extension(path).toLowerCase()}',
     );
     await File(path).copy(dest);
+    try {
+      FileImage(File(dest)).evict();
+    } catch (_) {}
+    if (!mounted) return;
     setState(() {
       source = dest;
+      _usingCustomSource = true;
+      _pickedPackIcon = null;
+      _tolerance = null;
+      _feather = 0;
       _sourceTransparent = false;
       _thumbs.clear();
+      _thumbHashes.clear();
     });
     await _inspectSourceTransparency(dest);
+    await _render();
+  }
+
+  Future<void> _pickFromPack() async {
+    if (widget.onChoosePackIcon == null) return;
+    final picked = await widget.onChoosePackIcon!();
+    if (picked == null || !mounted) return;
+    String? nextPath;
+    final baseDir = AppPaths.ready
+        ? await AppPaths.I.workDir('edit')
+        : Directory.systemTemp.path;
+    if (picked.path != null &&
+        picked.path!.isNotEmpty &&
+        File(picked.path!).existsSync()) {
+      final dest = p.join(
+        baseDir,
+        'packpick_${DateTime.now().millisecondsSinceEpoch}${p.extension(picked.path!).toLowerCase()}',
+      );
+      await File(picked.path!).copy(dest);
+      nextPath = dest;
+    } else if (picked.bytes != null && picked.bytes!.isNotEmpty) {
+      final dest = p.join(
+        baseDir,
+        'packpick_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await File(dest).writeAsBytes(picked.bytes!, flush: true);
+      nextPath = dest;
+    }
+    if (nextPath == null || !mounted) return;
+    try {
+      FileImage(File(nextPath)).evict();
+    } catch (_) {}
+    setState(() {
+      source = nextPath;
+      _usingCustomSource = true;
+      _pickedPackIcon = picked;
+      treatment = EditTreatment.auto;
+      _tolerance = null;
+      _feather = 0;
+      _sourceTransparent = false;
+      result = picked.bytes;
+      _thumbs.clear();
+      _thumbHashes.clear();
+    });
+    unawaited(_inspectSourceTransparency(nextPath));
+    await _render();
+  }
+
+  Future<void> _generateFromAppAndReload(bool dark) async {
+    if (widget.onGenerateFromApp == null) return;
+    await widget.onGenerateFromApp!(dark);
+    if (!mounted) return;
+    final gen = widget.controller.generatedById(widget.row.generatedId);
+    final orig = widget.row.original;
+    String? nextPath;
+    final baseDir = AppPaths.ready
+        ? await AppPaths.I.workDir('edit')
+        : Directory.systemTemp.path;
+    final srcPath = gen?.path ?? orig.path;
+    final srcBytes = gen?.bytes ?? orig.bytes;
+    if (srcPath != null && srcPath.isNotEmpty && File(srcPath).existsSync()) {
+      final dest = p.join(
+        baseDir,
+        'fromapp_${DateTime.now().millisecondsSinceEpoch}${p.extension(srcPath).toLowerCase()}',
+      );
+      await File(srcPath).copy(dest);
+      nextPath = dest;
+    } else if (srcBytes != null && srcBytes.isNotEmpty) {
+      final dest = p.join(
+        baseDir,
+        'fromapp_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
+      await File(dest).writeAsBytes(srcBytes, flush: true);
+      nextPath = dest;
+    }
+    if (nextPath == null || !mounted) return;
+    try {
+      FileImage(File(nextPath)).evict();
+    } catch (_) {}
+    setState(() {
+      source = nextPath;
+      _usingCustomSource = true;
+      _pickedPackIcon = null;
+      treatment = EditTreatment.auto;
+      _tolerance = null;
+      _feather = 0;
+      _thumbs.clear();
+      _thumbHashes.clear();
+    });
+    unawaited(_inspectSourceTransparency(nextPath));
     await _render();
   }
 
@@ -334,8 +520,25 @@ class _IconEditPageState extends State<IconEditPage> {
     );
   }
 
+  Future<void> _ensureLiveGlyph(String path) async {
+    if (_liveGlyphSource == path && _liveGlyphBytes != null) return;
+    try {
+      final raw = await File(path).readAsBytes();
+      final cleaned = await widget.controller.stripPreBakedLucentPlate(raw);
+      if (!mounted || source != path) return;
+      await precacheImage(MemoryImage(cleaned), context);
+      if (!mounted || source != path) return;
+      setState(() {
+        _liveGlyphSource = path;
+        _liveGlyphBytes = cleaned;
+      });
+    } catch (_) {}
+  }
+
   Future<void> _render() async {
     if (source == null) return;
+    final currentSource = source!;
+    unawaited(_ensureLiveGlyph(currentSource));
     final seq = ++_seq;
     setState(() {
       working = true;
@@ -345,15 +548,17 @@ class _IconEditPageState extends State<IconEditPage> {
     try {
       final png = widget.renderOverride != null
           ? await widget.renderOverride!(
-              source!,
+              currentSource,
               treatment,
               toleranceOverride: _tolerance,
+              glyphScaleOverride: _glyphScale,
               dark: dark,
             )
           : await widget.controller.renderEdit(
-              source!,
+              currentSource,
               treatment,
               toleranceOverride: _tolerance,
+              glyphScaleOverride: _glyphScale,
               dark: dark,
             );
       if (!mounted || seq != _seq) return;
@@ -367,60 +572,569 @@ class _IconEditPageState extends State<IconEditPage> {
 
   Future<Uint8List> _thumb(EditTreatment t) => _thumbs.putIfAbsent(
     t,
-    () {
+    () async {
       final dark = mounted ? _effectiveDark(context) : null;
-      if (widget.renderOverride != null) {
-        return widget.renderOverride!(
-          source!,
-          t,
-          toleranceOverride: _tolerance,
-          dark: dark,
-        );
+      final bytes = widget.renderOverride != null
+          ? await widget.renderOverride!(
+              source!,
+              t,
+              toleranceOverride: _tolerance,
+              glyphScaleOverride: _glyphScale,
+              dark: dark,
+            )
+          : await widget.controller.renderEditThumb(
+              source!,
+              t,
+              _kThumbPx,
+              glyphScaleOverride: _glyphScale,
+              dark: dark,
+            );
+      final h = Object.hashAll(bytes.take(256)) ^ bytes.length;
+      _cachedThumbs[t] = bytes;
+      if (mounted && _thumbHashes[t] != h) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() => _thumbHashes[t] = h);
+        });
       }
-      return widget.controller.renderEditThumb(
-        source!,
-        t,
-        _kThumbPx,
-        dark: dark,
-      );
+      return bytes;
     },
   );
 
   /// No image yet: a muted placeholder and the hint, no before/after split.
   Widget _emptyPreview() => Center(
-    // the box is 2.9:1, so the hint is a caption-size line and the padding is tight
     child: Padding(
-      padding: const EdgeInsets.all(AppSpace.sm),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: Palette.fg.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(AppRadius.md),
+      padding: const EdgeInsets.all(AppSpace.xs),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: Palette.fg.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(Icons.image_outlined, size: 18, color: Palette.text3),
             ),
-            child: Icon(Icons.image_outlined, size: 20, color: Palette.text3),
-          ),
-          const SizedBox(height: AppSpace.sm),
-          Text(
-            S.pbScegliImmagineHint,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: AppType.label, color: Palette.text2),
-          ),
-        ],
+            const SizedBox(height: 4),
+            Text(
+              S.pbScegliImmagineHint,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: AppType.caption, color: Palette.text2),
+            ),
+          ],
+        ),
       ),
     ),
   );
 
+  Widget _buildMoreSection(
+    BuildContext context, {
+    required PbRow row,
+    required dynamic autoSettings,
+    required bool cutEditable,
+    required bool hasCutoutMaster,
+    required bool customized,
+  }) {
+    final t = context.tokens;
+    final base = widget.controller.generatedById(row.baseGeneratedId);
+    final chosenVar = widget.controller.chosenVariant(row);
+    final extras = widget.controller.variantPaths(row);
+    final days = widget.controller.calendarDaysOf(row);
+    final hasSource = row.original.path != null || row.original.bytes != null;
+    final excluded = row.excluded;
+    final dark = _effectiveDark(context);
+
+    Widget groupCard(List<Widget> children, {Key? key}) => Container(
+      key: key,
+      decoration: BoxDecoration(
+        color: t.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                indent: AppSpace.lg,
+                endIndent: AppSpace.lg,
+                color: t.text3.withValues(alpha: 0.14),
+              ),
+            children[i],
+          ],
+        ],
+      ),
+    );
+
+    Widget actionTile({
+      Key? key,
+      required IconData icon,
+      required String title,
+      String? subtitle,
+      VoidCallback? onTap,
+    }) => Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.lg,
+            vertical: AppSpace.md,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: onTap == null ? t.text3 : t.text),
+              const SizedBox(width: AppSpace.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: AppType.body,
+                        fontWeight: FontWeight.w500,
+                        color: onTap == null ? t.text3 : t.text,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: AppType.caption,
+                          color: t.text2,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: t.text3),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: AppSpace.sm),
+        // Details moved out of the hero area into More: Matched via, package, status, Safe area.
+        Container(
+          key: const ValueKey('edit-details-card'),
+          padding: const EdgeInsets.all(AppSpace.md),
+          decoration: BoxDecoration(
+            color: t.card,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${S.editMatchedVia}: ${row.reason.trim().isNotEmpty ? row.reason.trim() : (customized ? S.pbIconaPersonalizzata : S.pbNessunaIcona)}',
+                softWrap: true,
+                style: TextStyle(
+                  fontSize: AppType.label,
+                  color: t.text,
+                  height: 1.3,
+                ),
+              ),
+              if (row.original.package.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  row.original.package,
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: AppType.caption,
+                    color: t.text2,
+                  ),
+                ),
+              ],
+              if (_sourceTransparent || source != null) ...[
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    if (source != null && _sourceTransparent)
+                      Container(
+                        key: const ValueKey('edit-transparent-chip'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.md,
+                          vertical: AppSpace.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.ok.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.check_circle_outline_rounded,
+                              size: 14,
+                              color: t.ok,
+                            ),
+                            const SizedBox(width: AppSpace.xs),
+                            Flexible(
+                              child: Text(
+                                S.editPngTrasparenteChip,
+                                softWrap: true,
+                                style: TextStyle(
+                                  fontSize: AppType.label,
+                                  fontWeight: FontWeight.w600,
+                                  color: t.text,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (source != null)
+                      _EditorToggleChip(
+                        key: const ValueKey('edit-safe-area-toggle'),
+                        icon: Icons.grid_goldenratio_rounded,
+                        label: S.editAreaSicura,
+                        active: _showSafeArea,
+                        onTap: () =>
+                            setState(() => _showSafeArea = !_showSafeArea),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        // Cutout & Refine
+        groupCard([
+          actionTile(
+            key: const ValueKey('edit-manual-cut'),
+            icon: Icons.cleaning_services_outlined,
+            title: S.cutManualBtn,
+            subtitle: cutEditable ? null : S.cutNoCache,
+            onTap: (!cutEditable || working)
+                ? null
+                : () => _openManualCut(autoSettings!),
+          ),
+          if (hasCutoutMaster && widget.onRefineCutout != null)
+            actionTile(
+              key: const ValueKey('edit-refine-cutout'),
+              icon: Icons.auto_fix_normal_rounded,
+              title: S.pbRaffinaCutout,
+              subtitle: S.pbRaffinaCutoutSub,
+              onTap: working ? null : () => widget.onRefineCutout!(),
+            ),
+        ]),
+        const SizedBox(height: AppSpace.sm),
+        // Replace, Reuse & Export PNG
+        groupCard(
+          [
+            if (widget.onChoosePackIcon != null)
+              actionTile(
+                key: const ValueKey('edit-choose-pack-icon'),
+                icon: Icons.grid_view_rounded,
+                title: S.btnScegliIcona,
+                subtitle: S.ux1bSubChoose,
+                onTap: working ? null : _pickFromPack,
+              ),
+            if (hasSource && widget.onGenerateFromApp != null)
+              actionTile(
+                key: const ValueKey('edit-generate-from-app'),
+                icon: Icons.auto_fix_high_rounded,
+                title: S.pbCreaDallApp,
+                subtitle: S.pbCreaDallAppSub,
+                onTap: working ? null : () => _generateFromAppAndReload(dark),
+              ),
+            if (widget.onReuseForOthers != null)
+              actionTile(
+                key: const ValueKey('edit-reuse-others'),
+                icon: Icons.layers_outlined,
+                title: S.pack2UsaPerAltre,
+                subtitle: S.ux1bSubReuse,
+                onTap: working ? null : () => widget.onReuseForOthers!(),
+              ),
+            actionTile(
+              key: const ValueKey('edit-save-png'),
+              icon: Icons.download_rounded,
+              title: S.editSalvaPngSingola,
+              onTap: (result == null &&
+                      widget.controller.generatedById(row.generatedId) == null &&
+                      !hasSource)
+                  ? null
+                  : _exportSinglePng,
+            ),
+          ],
+          key: const ValueKey('edit-replace-group'),
+        ),
+        // Variants & calendar days
+        if (base != null || extras.isNotEmpty || widget.onPickVariant != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Container(
+            key: const ValueKey('edit-variants-card'),
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: t.card,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  S.pack2Varianti,
+                  style: TextStyle(
+                    fontSize: AppType.label,
+                    fontWeight: FontWeight.w600,
+                    color: t.text2,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.sm,
+                  children: [
+                    if (base != null)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        onTap: () {
+                          widget.controller.chooseVariant(row, null);
+                          setState(() {});
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(AppSpace.xs),
+                          decoration: BoxDecoration(
+                            color: chosenVar == null
+                                ? t.control
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              base.image(size: 44),
+                              if (chosenVar == null)
+                                Positioned(
+                                  top: -3,
+                                  right: -3,
+                                  child: Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 16,
+                                    color: t.text,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    for (final vPath in extras)
+                      Tooltip(
+                        message: S.pack2VarianteTogli,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          onTap: () {
+                            widget.controller.chooseVariant(row, vPath);
+                            setState(() {});
+                          },
+                          onLongPress: () {
+                            widget.controller.removeVariant(row, vPath);
+                            setState(() {});
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(AppSpace.xs),
+                            decoration: BoxDecoration(
+                              color: chosenVar == vPath
+                                  ? t.control
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: IconImage(path: vPath),
+                                ),
+                                if (chosenVar == vPath)
+                                  Positioned(
+                                    top: -3,
+                                    right: -3,
+                                    child: Icon(
+                                      Icons.check_circle_rounded,
+                                      size: 16,
+                                      color: t.text,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (extras.length < 2 && widget.onPickVariant != null)
+                      Tooltip(
+                        message: S.pack2VarianteAggiungi,
+                        child: InkWell(
+                          key: const ValueKey('edit-add-variant'),
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          onTap: working ? null : () => widget.onPickVariant!(),
+                          child: Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: t.control,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: Icon(Icons.add_rounded, color: t.text2),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                if (days.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  SizedBox(
+                    height: 64,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: days.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(width: AppSpace.xs),
+                      itemBuilder: (_, i) {
+                        final d = days[i];
+                        final on = identical(_selectedCalendarDay, d);
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          onTap: () => setState(() => _selectedCalendarDay = d),
+                          child: Container(
+                            padding: const EdgeInsets.all(AppSpace.xs),
+                            decoration: BoxDecoration(
+                              color: on ? t.control : Colors.transparent,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: IconImage(path: d.path),
+                                ),
+                                Text(
+                                  '${d.calendarDay}',
+                                  style: TextStyle(
+                                    fontSize: AppType.caption,
+                                    color: t.text2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        // Auto counterparts: strictly on explicit click, explains counterparts & protection
+        if (widget.onAutoCounterparts != null) ...[
+          const SizedBox(height: AppSpace.sm),
+          Container(
+            key: const ValueKey('edit-auto-counterparts-card'),
+            padding: const EdgeInsets.all(AppSpace.md),
+            decoration: BoxDecoration(
+              color: t.card,
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  S.editAutoContropartiTitolo,
+                  style: TextStyle(
+                    fontSize: AppType.label,
+                    fontWeight: FontWeight.w600,
+                    color: t.text,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  S.editAutoContropartiHint,
+                  style: TextStyle(
+                    fontSize: AppType.caption,
+                    color: t.text2,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                NSecondaryButton(
+                  key: const ValueKey('edit-auto-counterparts-btn'),
+                  icon: Icons.auto_awesome_rounded,
+                  label: S.editAutoContropartiBtn,
+                  expand: true,
+                  onPressed:
+                      working ? null : () => widget.onAutoCounterparts!(dark),
+                ),
+              ],
+            ),
+          ),
+        ],
+        // Reset / Exclude / Rename
+        const SizedBox(height: AppSpace.sm),
+        groupCard(
+          [
+            if (customized && widget.onRestoreCustom != null)
+              actionTile(
+                key: const ValueKey('edit-restore-custom'),
+                icon: Icons.restore_rounded,
+                title: S.pbRipristinaPrecedente,
+                subtitle: S.pbRimuoviProtettaSub,
+                onTap: working ? null : () => widget.onRestoreCustom!(),
+              ),
+            if (widget.onToggleExclude != null)
+              actionTile(
+                key: const ValueKey('edit-toggle-exclude'),
+                icon: excluded ? Icons.add_circle_outline : Icons.block,
+                title: excluded ? S.pbIncludi : S.btnEscludi,
+                subtitle: excluded ? S.ux1bSubInclude : S.ux1bSubExclude,
+                onTap: () => widget.onToggleExclude!(),
+              ),
+            if (widget.onRename != null)
+              actionTile(
+                key: const ValueKey('edit-rename'),
+                icon: Icons.drive_file_rename_outline,
+                title: S.pack2Rinomina,
+                subtitle: S.ux1bSubRename,
+                onTap: () => widget.onRename!(),
+              ),
+          ],
+          key: const ValueKey('edit-reset-group'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final row = widget.row;
+    final t = context.tokens;
+    final hasOriginal =
+        row.original.path != null || row.original.bytes != null;
     final current = widget.controller.generatedById(row.generatedId);
-    final before = current ?? row.original;
+    final customized = widget.controller.isUserCustomized(row);
+    final effectiveScale = (_glyphScale ?? _defaultScale).clamp(0.42, 0.92);
     // the cut-out editor needs the cut-out cache: it is where edits are saved
     final autoSettings = (source == null || widget.renderOverride != null)
         ? null
@@ -428,10 +1142,24 @@ class _IconEditPageState extends State<IconEditPage> {
     final cutDir = autoSettings?.cutCacheDir;
     final cutEditable =
         source != null && treatment == EditTreatment.auto && cutDir != null;
+    final hasCutoutMaster =
+        AppPaths.ready &&
+        ForegroundStore.shared.has(widget.controller.masterKeyOf(row.original));
+    final isSheet = SecondaryDockScope.isInSheet(context);
+    final tLabel = switch (treatment) {
+      EditTreatment.auto => 'Automatic',
+      EditTreatment.plateColor => 'Plate color',
+      EditTreatment.fullBleed => 'Full-edge',
+      EditTreatment.asIs => 'Whole',
+      EditTreatment.placeOnly => 'Symbol only',
+      EditTreatment.raw => 'Raw',
+    };
+    final _ = hasOriginal || current != null;
     return Scaffold(
-      body: Backdrop(
-        child: SafeArea(
-          child: Column(
+      backgroundColor: isSheet ? Colors.transparent : null,
+      body: Stack(
+        children: [
+          Column(
             children: [
               Expanded(
                 child: ListView(
@@ -439,180 +1167,142 @@ class _IconEditPageState extends State<IconEditPage> {
                   physics: _drawing
                       ? const NeverScrollableScrollPhysics()
                       : null,
-                  // the end padding keeps the last card clear of the pinned bar
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     AppSpace.lg,
-                    AppSpace.xs,
+                    isSheet ? 4 : AppSpace.lg,
                     AppSpace.lg,
-                    NPrimaryButton.height + AppSpace.lg,
+                    secondaryDockScrollBottom(context),
                   ),
                   children: [
-                    LargeHeader(
-                      S.pbModificaIcona,
-                      subtitle:
-                          '${row.original.title}${row.original.package.isEmpty ? '' : ' · ${row.original.package}'}',
-                      onBack: () => Navigator.pop(context),
-                    ),
-                    const SizedBox(height: AppSpace.sm),
-                    Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 400),
-                        child: AspectRatio(
-                          aspectRatio: source == null ? 2.9 : 1.9,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
+                    // Editor 2 · Hero Split card (preview left, meta + actions right).
+                    Container(
+                      padding: const EdgeInsets.all(AppSpace.md),
+                      decoration: BoxDecoration(
+                        color: t.raised,
+                        borderRadius: BorderRadius.circular(AppRadius.xl),
+                        border: Border.all(
+                          color: t.text.withValues(alpha: 0.06),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            key: const ValueKey('edit-hero-preview'),
+                            width: 84,
+                            height: 84,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(AppRadius.xl),
+                              border: Border.all(
+                                color: t.text.withValues(alpha: 0.14),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: t.shadow.withValues(alpha: 0.45),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
                             child: Stack(
                               fit: StackFit.expand,
                               children: [
                                 if (source == null)
                                   _emptyPreview()
                                 else
-                                  BeforeAfter(
-                                    key: const ValueKey('edit-before-after'),
-                                    before: Padding(
-                                      padding: const EdgeInsets.all(
-                                        AppSpace.md,
+                                  Checkerboard(
+                                    cell: 7,
+                                    child: _draggingScale &&
+                                            _liveGlyphBytes != null
+                                        ? _LiveGlyphOnFixedPlate(
+                                            glyphBytes: _liveGlyphBytes!,
+                                            scale: effectiveScale,
+                                            dark: _effectiveDark(context),
+                                            plateOpacity: widget
+                                                .controller
+                                                .plate
+                                                ?.opacity,
+                                          )
+                                        : (result == null
+                                              ? IconImage(path: source!)
+                                              : IconImage(bytes: result)),
+                                  ),
+                                if (result != null && _showSafeArea)
+                                  IgnorePointer(
+                                    child: CustomPaint(
+                                      key: const ValueKey(
+                                        'edit-safe-area-overlay',
                                       ),
-                                      child: IconImage(
-                                        bytes: before.bytes,
-                                        path: before.path,
+                                      painter: _EditSafeAreaPainter(
+                                        color: t.text.withValues(alpha: 0.40),
                                       ),
-                                    ),
-                                    after: Padding(
-                                      padding: const EdgeInsets.all(
-                                        AppSpace.md,
-                                      ),
-                                      child: result == null
-                                          ? Center(
-                                              child: Text(
-                                                S.pbScegliImmagineHint,
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(
-                                                  color: Palette.text3,
-                                                ),
-                                              ),
-                                            )
-                                          : Stack(
-                                              fit: StackFit.expand,
-                                              children: [
-                                                IconImage(bytes: result),
-                                                if (_showSafeArea)
-                                                  IgnorePointer(
-                                                    child: CustomPaint(
-                                                      key: const ValueKey(
-                                                        'edit-safe-area-overlay',
-                                                      ),
-                                                      painter:
-                                                          _EditSafeAreaPainter(
-                                                            color: context
-                                                                .tokens
-                                                                .text
-                                                                .withValues(
-                                                                  alpha: 0.45,
-                                                                ),
-                                                          ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
                                     ),
                                   ),
-                                if (working)
+                                if (working && result == null)
                                   const Center(
                                     child: CircularProgressIndicator(),
                                   ),
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    if (source != null) ...[
-                      const SizedBox(height: AppSpace.sm),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: AppSpace.xs,
-                        runSpacing: AppSpace.xs,
-                        children: [
-                          if (_sourceTransparent)
-                            Container(
-                              key: const ValueKey('edit-transparent-chip'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpace.md,
-                                vertical: AppSpace.xs,
-                              ),
-                              decoration: BoxDecoration(
-                                color: context.tokens.ok.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    size: 14,
-                                    color: context.tokens.ok,
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  widget.controller.nameOf(row),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: 'InstrumentSerif',
+                                    fontSize: AppType.pageTitle,
+                                    fontWeight: FontWeight.w400,
+                                    height: 1.05,
+                                    color: t.text,
                                   ),
-                                  const SizedBox(width: AppSpace.xs),
-                                  Flexible(
-                                    child: Text(
-                                      S.editPngTrasparenteChip,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: AppType.label,
-                                        fontWeight: FontWeight.w600,
-                                        color: context.tokens.text,
-                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$tLabel · Fixed plate',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: t.text.withValues(alpha: 0.48),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    _HeroChip(
+                                      key: const ValueKey('edit-pick'),
+                                      label: S.stileOriginale,
+                                      onTap: working ? null : _pickImage,
                                     ),
-                                  ),
-                                ],
-                              ),
+                                    if (widget.onToggleExclude != null)
+                                      _HeroChip(
+                                        label: row.excluded
+                                            ? S.includi
+                                            : S.escludi,
+                                        onTap: working
+                                            ? null
+                                            : () async {
+                                                await widget.onToggleExclude!();
+                                                if (mounted) setState(() {});
+                                              },
+                                      ),
+                                  ],
+                                ),
+                              ],
                             ),
-                          _EditorToggleChip(
-                            key: const ValueKey('edit-plate-polarity'),
-                            icon: _effectiveDark(context)
-                                ? Icons.dark_mode_outlined
-                                : Icons.light_mode_outlined,
-                            label: _effectiveDark(context)
-                                ? S.editPiattoScuro
-                                : S.editPiattoChiaro,
-                            active: false,
-                            onTap: working
-                                ? null
-                                : () {
-                                    setState(() {
-                                      _plateDark = !_effectiveDark(context);
-                                      _thumbs.clear();
-                                    });
-                                    _render();
-                                  },
-                          ),
-                          _EditorToggleChip(
-                            key: const ValueKey('edit-safe-area-toggle'),
-                            icon: Icons.grid_goldenratio_rounded,
-                            label: S.editAreaSicura,
-                            active: _showSafeArea,
-                            onTap: () =>
-                                setState(() => _showSafeArea = !_showSafeArea),
                           ),
                         ],
                       ),
-                    ],
-                    if (source != null &&
-                        treatment == EditTreatment.auto &&
-                        cutDir == null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpace.xs),
-                        child: Text(
-                          S.cutNoCache,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: AppType.label,
-                            color: Palette.text2,
-                          ),
-                        ),
-                      ),
+                    ),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: AppSpace.sm),
@@ -623,9 +1313,7 @@ class _IconEditPageState extends State<IconEditPage> {
                             vertical: AppSpace.sm,
                           ),
                           decoration: BoxDecoration(
-                            color: context.tokens.danger.withValues(
-                              alpha: 0.12,
-                            ),
+                            color: t.danger.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
                           child: Row(
@@ -652,120 +1340,316 @@ class _IconEditPageState extends State<IconEditPage> {
                           ),
                         ),
                       ),
-                    const SizedBox(height: AppSpace.md),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: NSecondaryButton(
-                            key: const ValueKey('edit-pick'),
-                            icon: Icons.photo_library_outlined,
-                            label: source == null
-                                ? S.pbScegliImmagine
-                                : S.pbCambiaImmagine,
-                            expand: true,
-                            onPressed: working ? null : _pickImage,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpace.md),
-                        Expanded(
-                          child: NSecondaryButton(
-                            key: const ValueKey('edit-style'),
-                            icon: Icons.tune_rounded,
-                            label: S.editStileDelPack,
-                            expand: true,
-                            onPressed: working ? null : _openStyle,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpace.sm),
-                    NSecondaryButton(
-                      key: const ValueKey('edit-manual-cut'),
-                      icon: Icons.cleaning_services_outlined,
-                      label: S.cutManualBtn,
-                      expand: true,
-                      onPressed: (!cutEditable || working)
-                          ? null
-                          : () => _openManualCut(autoSettings!),
-                    ),
-                    const SizedBox(height: AppSpace.md),
-                    NSectionHeader(S.pbEditComeAppare),
-                    if (source == null) ...[
-                      const SizedBox(height: AppSpace.xxs),
-                      Text(
-                        S.ux1bPickFirst,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: AppType.label,
-                          color: Palette.text2,
-                        ),
-                      ),
-                    ] else ...[
-                      const SizedBox(height: AppSpace.xxs),
-                      Text(
-                        S.editInquadraturaNota,
-                        textAlign: TextAlign.center,
+                    const SizedBox(height: 14),
+                    Center(
+                      child: Text(
+                        'MODE',
                         style: TextStyle(
                           fontSize: AppType.caption,
-                          color: context.tokens.text2,
+                          letterSpacing: 1.4,
+                          color: t.text.withValues(alpha: 0.45),
                         ),
                       ),
-                    ],
-                    const SizedBox(height: AppSpace.sm),
+                    ),
+                    const SizedBox(height: 8),
                     TreatmentPicker(
                       enabled: source != null,
                       value: treatment,
                       promotePlaceOnly: _sourceTransparent,
                       thumbnail: source == null ? null : _thumb,
                       onChanged: (v) {
-                        setState(() => treatment = v);
+                        setState(() {
+                          treatment = v;
+                          final instant = _cachedThumbs[v];
+                          if (instant != null) result = instant;
+                        });
                         _render();
                       },
                     ),
-                  ],
-                ),
-              ),
-              // confirm and cancel stay in view while the options scroll
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpace.lg,
-                  AppSpace.sm,
-                  AppSpace.lg,
-                  AppSpace.lg,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: NPrimaryButton.height,
-                        child: NSecondaryButton(
-                          key: const ValueKey('edit-cancel'),
-                          label: S.annulla,
-                          expand: true,
-                          onPressed: () => Navigator.pop(context),
+                    if (source != null) ...[
+                      const SizedBox(height: 14),
+                      Center(
+                        child: Text(
+                          'SCALE',
+                          style: TextStyle(
+                            fontSize: AppType.caption,
+                            letterSpacing: 1.4,
+                            color: t.text.withValues(alpha: 0.45),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: AppSpace.md),
-                    Expanded(
-                      child: NPrimaryButton(
-                        key: const ValueKey('edit-confirm'),
-                        icon: Icons.check_rounded,
-                        label: S.pbConfermaSostituzione,
-                        onPressed: result == null || working
-                            ? null
-                            : () => Navigator.pop(context, result),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpace.lg,
+                          vertical: AppSpace.md,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.raised,
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: Border.all(
+                            color: t.text.withValues(alpha: 0.06),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  S.editScalaSingola,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: t.text,
+                                  ),
+                                ),
+                                Text(
+                                  '${(effectiveScale * 100).round()}%',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: t.text.withValues(alpha: 0.72),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                _StepCircle(
+                                  label: '−',
+                                  onTap: working
+                                      ? null
+                                      : () {
+                                          final next = (effectiveScale - 0.02)
+                                              .clamp(0.42, 0.92);
+                                          setState(() => _glyphScale = next);
+                                          _thumbs.clear();
+                                          _thumbHashes.clear();
+                                          _render();
+                                        },
+                                ),
+                                Expanded(
+                                  child: SliderTheme(
+                                    data: SliderTheme.of(context).copyWith(
+                                      trackHeight: 6,
+                                      activeTrackColor: t.accentRed,
+                                      inactiveTrackColor: t.text.withValues(
+                                        alpha: 0.12,
+                                      ),
+                                      thumbColor: t.text,
+                                      overlayColor: t.accentRed.withValues(
+                                        alpha: 0.16,
+                                      ),
+                                      thumbShape: const RoundSliderThumbShape(
+                                        enabledThumbRadius: 10,
+                                      ),
+                                    ),
+                                    child: Slider(
+                                      key: const ValueKey('edit-glyph-scale'),
+                                      value: effectiveScale,
+                                      min: 0.42,
+                                      max: 0.92,
+                                      onChanged: (v) {
+                                        setState(() {
+                                          _glyphScale = v;
+                                          _draggingScale = true;
+                                        });
+                                      },
+                                      onChangeEnd: (_) {
+                                        _scaleDebounce?.cancel();
+                                        setState(() => _draggingScale = false);
+                                        _thumbs.clear();
+                                        _thumbHashes.clear();
+                                        _render();
+                                      },
+                                    ),
+                                  ),
+                                ),
+                                _StepCircle(
+                                  label: '+',
+                                  onTap: working
+                                      ? null
+                                      : () {
+                                          final next = (effectiveScale + 0.02)
+                                              .clamp(0.42, 0.92);
+                                          setState(() => _glyphScale = next);
+                                          _thumbs.clear();
+                                          _thumbHashes.clear();
+                                          _render();
+                                        },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
+                    if (_moreOpen)
+                      _buildMoreSection(
+                        context,
+                        row: row,
+                        autoSettings: autoSettings,
+                        cutEditable: cutEditable,
+                        hasCutoutMaster: hasCutoutMaster,
+                        customized: customized,
+                      ),
                   ],
                 ),
               ),
             ],
           ),
-        ),
+          Positioned(
+            left: AppSpace.lg,
+            right: AppSpace.lg,
+            bottom: secondaryDockBottom(context),
+            child: SecondaryDock(
+              leadingKey: const ValueKey('edit-cancel'),
+              leadingIcon: Icons.restart_alt_rounded,
+              leadingTooltip: _glyphScale != null ? S.ripristina : S.annulla,
+              onLeadingTap: working
+                  ? null
+                  : () {
+                      if (_glyphScale != null) {
+                        setState(() {
+                          _glyphScale = null;
+                          _thumbs.clear();
+                          _thumbHashes.clear();
+                        });
+                        _render();
+                      } else {
+                        Navigator.pop(context);
+                      }
+                    },
+              centerKey: const ValueKey('edit-confirm'),
+              centerIcon: Icons.check_rounded,
+              centerLabel: S.pbConfermaSostituzione,
+              centerActive: result != null && !working,
+              onCenterTap: result == null || working
+                  ? null
+                  : () => Navigator.pop(
+                      context,
+                      IconEditResult(png: result!, glyphScale: _glyphScale),
+                    ),
+              moreKey: const ValueKey('edit-tools-more'),
+              moreTooltip: S.pbEditAltre,
+              onMoreTap: () => showMenuSheet<void>(
+                context,
+                title: S.pbEditAltre,
+                rows: (sheet) => [
+                  MenuRow(
+                    key: const ValueKey('edit-style'),
+                    icon: Icons.tune_rounded,
+                    title: S.editStileDelPack,
+                    onTap: working
+                        ? null
+                        : () {
+                            Navigator.of(sheet).pop();
+                            _openStyle();
+                          },
+                  ),
+                  if (source != null)
+                    MenuRow(
+                      key: const ValueKey('edit-plate-polarity'),
+                      icon: _effectiveDark(context)
+                          ? Icons.light_mode_outlined
+                          : Icons.dark_mode_outlined,
+                      title: _effectiveDark(context)
+                          ? S.editPiattoChiaro
+                          : S.editPiattoScuro,
+                      onTap: working
+                          ? null
+                          : () {
+                              Navigator.of(sheet).pop();
+                              setState(() {
+                                _plateDark = !_effectiveDark(context);
+                                _thumbs.clear();
+                                _thumbHashes.clear();
+                              });
+                              _render();
+                            },
+                    ),
+                  MenuRow(
+                    icon: Icons.more_horiz_rounded,
+                    title: _moreOpen ? S.chiudi : S.pbEditAltre,
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      setState(() => _moreOpen = !_moreOpen);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
+
+class _HeroChip extends StatelessWidget {
+  const _HeroChip({super.key, required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.tokens.control,
+    borderRadius: BorderRadius.circular(999),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            color: context.tokens.text.withValues(alpha: 0.8),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StepCircle extends StatelessWidget {
+  const _StepCircle({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.tokens.control,
+    shape: const CircleBorder(),
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: onTap,
+      child: SizedBox(
+        width: 32,
+        height: 32,
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: AppType.bodyLarge,
+              fontWeight: FontWeight.w600,
+              color: onTap != null
+                  ? context.tokens.text
+                  : context.tokens.text.withValues(alpha: 0.3),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Fast, pure-Dart check to surface the "Transparent PNG · cut-out skipped" chip
@@ -876,18 +1760,15 @@ class _EditorToggleChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.md,
-            vertical: AppSpace.xs,
-          ),
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: active ? Border.all(color: t.on) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 14, color: active ? t.onOn : t.text2),
+              Icon(icon, size: 15, color: active ? t.onOn : t.text2),
               const SizedBox(width: AppSpace.xs),
               Text(
                 label,
@@ -898,6 +1779,58 @@ class _EditorToggleChip extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditorPillButton extends StatelessWidget {
+  const _EditorPillButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final fg = onTap == null ? t.text3 : t.text;
+    return Material(
+      color: t.control,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: SizedBox(
+          height: 40,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: AppSpace.xs),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: AppType.label,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -946,4 +1879,49 @@ class _EditSafeAreaPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _EditSafeAreaPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// Zero-latency GPU preview used during continuous Symbol scale slider drags:
+/// keeps the Lucent plate fixed at full squircle bounds (alpha 0 = no plate,
+/// default 22%) and scales ONLY the unplated glyph at 120 Hz.
+class _LiveGlyphOnFixedPlate extends StatelessWidget {
+  const _LiveGlyphOnFixedPlate({
+    required this.glyphBytes,
+    required this.scale,
+    required this.dark,
+    required this.plateOpacity,
+  });
+
+  final Uint8List glyphBytes;
+  final double scale;
+  final bool dark;
+  final double? plateOpacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final op = plateOpacity;
+    final alpha = op == null
+        ? 0x38
+        : (op <= 0.001 ? 0 : (op.clamp(0.12, 0.35) * 255.0).round());
+    final plateColor = dark
+        ? Color.fromARGB(alpha, 0, 0, 0)
+        : Color.fromARGB(alpha, 0xF2, 0xF4, 0xF8);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (alpha > 0) ColoredBox(color: plateColor),
+        Center(
+          child: Transform.scale(
+            scale: scale.clamp(0.42, 0.92),
+            child: Image.memory(
+              glyphBytes,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

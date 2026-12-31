@@ -225,8 +225,8 @@ void main() {
         ),
       ),
     );
-    // the pill, then the jump-button column that floats over the list, then air
-    final clear = kBarGap + kNavPillH + NavMetrics.current.jumpColumn + 20;
+    // 1.2.0 design: pill height + gap + 8 dp (76 dp at scale 1.0)
+    final clear = kBarGap + kNavPillH + 8.0;
     expect(nav.bottom, greaterThanOrEqualTo(clear));
     // a selection bar takes the pill's slot, so no extra room is added
     expect(nav.bottom, lessThan(clear + kActionBarH));

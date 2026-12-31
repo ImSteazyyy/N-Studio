@@ -88,11 +88,11 @@ Future<Finder> _reveal(WidgetTester tester, String key) async {
 
 Finder _apply() => find.descendant(
   of: find.byKey(const ValueKey('shape-apply')),
-  matching: find.byType(FilledButton),
+  matching: find.byType(InkWell),
 );
 
 bool _applyEnabled(WidgetTester tester) =>
-    tester.widget<FilledButton>(_apply()).onPressed != null;
+    tester.widget<InkWell>(_apply()).onTap != null;
 
 Future<void> _tapTile(WidgetTester tester, String id) async {
   await tester.tap(await _reveal(tester, 'shape-tile-$id'));

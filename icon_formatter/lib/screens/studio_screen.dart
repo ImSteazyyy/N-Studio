@@ -5,7 +5,10 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import '../app/design_tokens.dart';
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 
 import 'package:flutter/services.dart' show Clipboard;
 
@@ -766,16 +769,6 @@ class _StudioScreenState extends State<StudioScreen>
         },
       ),
     ];
-    List<Widget> buildActions() => <Widget>[
-      _primaryAction(compact: false),
-      // one Export entry (folder, ZIP or share), like the phone's menu
-      NSecondaryButton(
-        key: const ValueKey('studio-export'),
-        onPressed: c.items.isEmpty ? null : _chooseExport,
-        icon: Icons.file_download_outlined,
-        label: S.ux1aEsporta,
-      ),
-    ];
     // empty Studio: one obvious primary action, the steps underneath
     final empty = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),
@@ -802,19 +795,128 @@ class _StudioScreenState extends State<StudioScreen>
     );
     final Widget view = ListenableBuilder(
       listenable: c,
-      builder: (context, _) => WorkspaceView(
-        c: c,
-        title: S.studio,
-        // nothing to act on yet: only the empty-state action is shown
-        toolbar: c.items.isEmpty ? const [] : [...toolbar, ..._studioTools()],
-        bottomActions: c.items.isEmpty ? const [] : buildActions(),
-        // phones: "+" next to Personalizza, one start button, the rest in "Altro"
-        onAdd: _importMenu,
-        primaryAction: c.items.isEmpty ? null : _primaryAction(compact: false),
-        // grouped by purpose, see _moreActions
-        moreActions: _moreActions(),
-        emptyHint: empty,
-        onOpenBases: widget.onOpenBases,
+      builder: (context, _) => Stack(
+        children: [
+          WorkspaceView(
+            c: c,
+            title: S.studio,
+            // nothing to act on yet: only the empty-state action is shown
+            toolbar: c.items.isEmpty ? const [] : [...toolbar, ..._studioTools()],
+            // actions live in the shared 3-pill SecondaryDock below
+            bottomActions: const [],
+            onAdd: _importMenu,
+            primaryAction: null,
+            // grouped by purpose, see _moreActions
+            moreActions: _moreActions(),
+            emptyHint: empty,
+            onOpenBases: widget.onOpenBases,
+          ),
+          if (c.items.isNotEmpty)
+            Positioned(
+              left: AppSpace.lg,
+              right: AppSpace.lg,
+              bottom: secondaryDockBottom(context),
+              child: ListenableBuilder(
+                listenable: c.batch,
+                builder: (context, _) {
+                  final b = c.batch;
+                  final needsClean = c.active.any((i) => i.result == null);
+                  final sendable = !_sendingToPack &&
+                      c.items.any((i) => !i.excluded && i.outputPath != null);
+                  final Key centerKey;
+                  final IconData? centerIcon;
+                  final String centerLabel;
+                  final VoidCallback? onCenterTap;
+                  final bool centerActive;
+                  final bool centerBusy;
+                  if (b.running) {
+                    centerKey = const ValueKey('studio-cleaning');
+                    centerIcon = Icons.auto_fix_high_rounded;
+                    centerLabel = S.studioPuliziaProgresso(b.done, b.total);
+                    onCenterTap = () => showMsg(context, S.studioAspettaPulizia);
+                    centerActive = true;
+                    centerBusy = true;
+                  } else if (needsClean) {
+                    centerKey = const ValueKey('studio-start');
+                    centerIcon = Icons.auto_fix_high_rounded;
+                    centerLabel = S.studioPulisciTutte;
+                    onCenterTap = _process;
+                    centerActive = true;
+                    centerBusy = false;
+                  } else {
+                    centerKey = const ValueKey('send-to-pack');
+                    centerIcon = Icons.dashboard_customize_outlined;
+                    centerLabel = S.mandaAlPack;
+                    onCenterTap = sendable ? _sendToPack : null;
+                    centerActive = sendable;
+                    centerBusy = _sendingToPack;
+                  }
+                  return Builder(
+                    builder: (dctx) => SecondaryDock(
+                      leadingIcon: Icons.add_rounded,
+                      leadingTooltip: S.aggiungi,
+                      onLeadingTap: () => _importMenu(anchorOf(dctx)),
+                      centerKey: centerKey,
+                      centerIcon: centerIcon,
+                      centerLabel: centerLabel,
+                      centerActive: centerActive,
+                      centerBusy: centerBusy,
+                      onCenterTap: onCenterTap,
+                      moreTooltip: S.altreAzioni,
+                      onMoreTap: () => showMenuSheet<void>(
+                        context,
+                        title: S.studio,
+                        rows: (sheet) => [
+                          MenuRow(
+                            key: const ValueKey('studio-export'),
+                            icon: Icons.file_download_outlined,
+                            title: S.ux1aEsporta,
+                            onTap: c.items.isEmpty
+                                ? null
+                                : () {
+                                    Navigator.of(sheet).pop();
+                                    _chooseExport();
+                                  },
+                          ),
+                          MenuRow(
+                            icon: Icons.clear_all_rounded,
+                            title: S.svuota,
+                            destructive: true,
+                            onTap: () async {
+                              Navigator.of(sheet).pop();
+                              if (c.items.isNotEmpty &&
+                                  await confirm(
+                                    context,
+                                    S.svuotareLista,
+                                    S.fileOriginaliNonVengonoToccati,
+                                    ok: S.svuota,
+                                    destructive: true,
+                                  )) {
+                                c.clear();
+                              }
+                            },
+                          ),
+                          for (final act in _moreActions())
+                            if (!act.isSection)
+                              MenuRow(
+                                icon: act.icon ?? Icons.more_horiz_rounded,
+                                title: act.label,
+                                destructive: act.destructive,
+                                onTap: act.onTap == null
+                                    ? null
+                                    : () {
+                                        Navigator.of(sheet).pop();
+                                        act.onTap!();
+                                      },
+                              ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
       ),
     );
     return view;

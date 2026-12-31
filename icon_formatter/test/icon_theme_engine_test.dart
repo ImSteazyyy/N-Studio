@@ -1315,10 +1315,10 @@ void main() {
           ),
         ),
       );
-      for (var step = 0; step < 30; step++) {
-        await tester.pump(const Duration(milliseconds: 20));
+      for (var step = 0; step < 120; step++) {
+        await tester.pump(const Duration(milliseconds: 25));
         await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
         if (find.byKey(const ValueKey('glyph-reconciled-summary')).evaluate().isNotEmpty) {
           break;

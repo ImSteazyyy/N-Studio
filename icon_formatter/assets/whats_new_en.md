@@ -1,22 +1,6 @@
-# What is new in 1.1.0
-- Menus and style: clearer menu headers and rows, and the Before/After preview shows each image only on its own side.
-- Pack: switch the icon tiles between a dark and a light preview. Send to Pack now sends the original source, plated once.
-- Import: with an icon pack you can import only the icons of the apps installed on this phone.
-- Style: a new design system with true black (AMOLED) in dark mode and more consistent colours across the app.
-- Welcome: a first-run guide explains the Studio, the Pack and the main settings.
-- Optional dot-matrix font (Doto) for titles, and a glyph glow for those who want it. Both are in Settings.
-- Developer mode: turn it on in Settings to see the advanced options.
-- Extras: Smart dock, the pack inspector, icon suggestions, QR sharing, a wallpaper generator and the Widget Studio.
-- Extras is now a tab at the bottom, no longer in Settings. Two buttons take you to the top and the bottom of a list.
-- AI generator: create icons with your own Gemini key, which stays on your device.
-- .nip projects: save your work in one file and open it again whenever you like.
-- Icon Studio editor: more control over each icon, with an immediate preview.
-- Colour decontamination: the edges of an icon lose the tint of the old background.
-- Notifications and haptics: quiet updates on the work in progress, each one can be turned off.
-- Home-screen widgets that show the state of your pack at a glance.
-- Widget tab: make your own home-screen widgets with text, shapes, images, pack icons and battery.
-- Wallpaper generator: six looks (gradient, glow, glass, dot grid), colours by HEX code and your own saved styles.
-- Pack: the pack's own screen has the new look too, with true black in dark mode, a clean light theme, and a new search bar and filters.
-- Studio: one clear button at the top (Clean all, then Send to Pack), the style shown in a row, and the More menu in groups.
-- Appearance: the bottom navigation bar can be made smaller or larger, with a live preview.
-- Menus: one menu sheet across the app with clear groups; the Studio style is now a button.
+# What is new in 1.2.0-early.1 (Early GitHub)
+- Adapted light icons (early release): new region-based engine for generating light icon variants, improving key grids (`Gboard`), maps (`Maps`), brand plates (`CieID`, `Instagram`), and exposed wordmarks (`ATM`).
+- Pack project export (`.nip`): now visible directly in the top card of the Icons tab to save the full pack with originals and customizations.
+- Cleaner interface and menus: Icons menu trimmed from 22 to 11 items with duplicates removed, duplicate bottom pack card removed, unified `.nip` sheet across Icons/Studio/Settings, pack checks consolidated in one sheet, and interactive Before/After preview.
+- Layout fixes and translations: fixed truncated text at 360dp and in Appearance/Cutout/Onboarding, fixed bottom bar clearance, and translated 35 previously hardcoded strings across all 6 languages (it, en, es, fr, de, pt).
+- Honest known residuals: `1.2.0-early.1` is a prerelease built to install over `1.1.1` keeping your data intact; the final release will follow with a higher `versionCode`. Some visual residuals remain in progress in the light engine (`M.I.C RAMEN` slightly dark face, warmer `Instagram` gradient vs original, source crop/border preserved on `Contatti` and `Gboard`).

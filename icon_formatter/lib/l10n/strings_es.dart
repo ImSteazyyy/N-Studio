@@ -3828,4 +3828,32 @@ class StringsEs extends Strings {
   String get creaWidgetSub => 'Crea o gestiona los widgets de inicio';
   @override
   String get creaStrumentiSez => 'Herramientas';
+  @override
+  String get editScalaSingola => 'Escala del símbolo';
+  @override
+  String get editScalaSingolaHint => 'Solo este icono, independiente de los demás';
+  @override
+  String get editMatchedVia => 'Emparejado por';
+  @override
+  String get editProtettaBadge => 'Manual protegido';
+  @override
+  String get editAutoContropartiTitolo => 'Contrapartes auto';
+  @override
+  String get editAutoContropartiHint => 'Solo al pulsar: actualiza el par claro/oscuro. Los manuales siguen protegidos.';
+  @override
+  String get editAutoContropartiBtn => 'Aplicar Auto contrapartes';
+  @override
+  String get editSalvaPngSingola => 'Guardar PNG individual';
+  @override
+  String get editEsportataPng => 'PNG guardado';
+  @override
+  String get editEsclusaMsg => 'Icono excluido del paquete';
+  @override
+  String get editInclusaMsg => 'Icono incluido en el paquete';
+  @override
+  String get editRinominataMsg => 'Nombre actualizado';
+  @override
+  String get editVarianteMsg => 'Variante actualizada';
+  @override
+  String get editAssegnataMsg => 'Icono reemplazado';
 }

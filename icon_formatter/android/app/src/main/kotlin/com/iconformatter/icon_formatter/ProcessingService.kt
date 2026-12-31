@@ -32,7 +32,9 @@ class ProcessingService : Service() {
             return START_NOT_STICKY
         }
         running = true
-        val n = notification(this, 0, intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0)
+        val src = intent?.getStringExtra(EXTRA_SOURCE) ?: "studio"
+        currentSource = src
+        val n = notification(this, 0, intent?.getIntExtra(EXTRA_TOTAL, 0) ?: 0, src)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
@@ -58,15 +60,22 @@ class ProcessingService : Service() {
         private const val ACTION_STOP = "com.iconformatter.icon_formatter.PROCESSING_STOP"
         private const val ACTION_CANCEL = "com.iconformatter.icon_formatter.PROCESSING_CANCEL"
         private const val EXTRA_TOTAL = "total"
+        private const val EXTRA_SOURCE = "source"
         @Volatile private var running = false
         @Volatile private var cancelRequested = false
+        @Volatile private var currentSource = "studio"
 
         /** False when Android refuses the foreground start (for example the app is in the background). */
-        fun start(c: Context, total: Int): Boolean {
+        fun start(c: Context, total: Int, source: String = "studio"): Boolean {
             return try {
                 running = true
                 cancelRequested = false
-                c.startForegroundService(Intent(c, ProcessingService::class.java).putExtra(EXTRA_TOTAL, total))
+                currentSource = source
+                c.startForegroundService(
+                    Intent(c, ProcessingService::class.java)
+                        .putExtra(EXTRA_TOTAL, total)
+                        .putExtra(EXTRA_SOURCE, source),
+                )
                 true
             } catch (_: Exception) {
                 running = false
@@ -75,9 +84,10 @@ class ProcessingService : Service() {
         }
 
         /** Refreshes the ongoing notification; nothing happens when the service is not running. */
-        fun update(c: Context, done: Int, total: Int) {
+        fun update(c: Context, done: Int, total: Int, source: String = currentSource) {
             if (!running) return
-            c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(c, done, total))
+            currentSource = source
+            c.getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(c, done, total, source))
         }
 
         /** True once when the user tapped Cancel on the notification since the last call. */
@@ -98,7 +108,7 @@ class ProcessingService : Service() {
         }
 
         @Suppress("DEPRECATION")
-        private fun notification(c: Context, done: Int, total: Int): Notification {
+        private fun notification(c: Context, done: Int, total: Int, source: String): Notification {
             val b = if (Build.VERSION.SDK_INT >= 26) {
                 c.getSystemService(NotificationManager::class.java).createNotificationChannel(
                     NotificationChannel(CHANNEL, AppText.get(c, R.string.processing_channel), NotificationManager.IMPORTANCE_LOW),
@@ -107,16 +117,36 @@ class ProcessingService : Service() {
             } else {
                 Notification.Builder(c)
             }
+            val isBuilder = source == "builder"
+            val open = PendingIntent.getActivity(
+                c,
+                NOTIF_ID,
+                Intent(c, MainActivity::class.java)
+                    .putExtra("openBuilder", isBuilder)
+                    .putExtra("launchAction", if (isBuilder) "builder" else "studio")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
             val cancel = PendingIntent.getService(
                 c,
                 1,
                 Intent(c, ProcessingService::class.java).setAction(ACTION_CANCEL),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
+            val sub = AppText.get(
+                c,
+                if (isBuilder) R.string.processing_source_pack else R.string.processing_source_studio,
+            )
             return b.setSmallIcon(R.drawable.ic_stat_n)
+                .setLargeIcon(NothingNotificationArt.largeIcon(NothingNotificationArt.Kind.PROCESSING))
+                .setColor(NothingNotificationArt.ACCENT_RED)
+                .setSubText(AppText.get(c, R.string.notif_sub_processing))
                 .setContentTitle(AppText.get(c, R.string.processing_title, done, total))
+                .setContentText(sub)
+                .setContentIntent(open)
                 .setProgress(total, done, total <= 0)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .addAction(Notification.Action.Builder(0, AppText.get(c, R.string.notif_action_cancel), cancel).build())
                 .build()
         }

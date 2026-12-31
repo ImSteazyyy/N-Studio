@@ -27,9 +27,7 @@ const CHROMA_MIN: f32 = 0.05;
 const MIN_RED_SHARE: f32 = 0.01;
 const HUE_BINS: usize = 12;
 
-fn srgb_to_linear(c: f32) -> f32 {
-    if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-}
+use crate::color::srgb_to_linear;
 
 fn linear_to_srgb(c: f32) -> f32 {
     if c <= 0.0031308 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }

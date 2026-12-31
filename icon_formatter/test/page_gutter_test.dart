@@ -27,6 +27,7 @@ import 'package:icon_formatter/src/rust/api/engine.dart';
 const _fullWidthBlocks = <String>{
   'StepCard',
   'SettingsCard',
+  'NGroupedCard',
   'LargeHeader',
   'AppSearchField',
   'LauncherApplyCard',

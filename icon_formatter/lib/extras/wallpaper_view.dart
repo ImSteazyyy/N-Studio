@@ -14,7 +14,9 @@ import '../widgets/color_picker.dart';
 import '../widgets/hex_color.dart' show hexOfColor;
 import '../widgets/common.dart' show ChoicePill, SliderRow, kTouchMin, showMsg;
 import '../widgets/liquid_glass.dart' show GlassInsets, showAppSheet;
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 import 'wallpaper_painters.dart';
 import 'wallpaper_store.dart';
 
@@ -317,75 +319,86 @@ class _WallpaperPageState extends State<WallpaperPage> {
               AppSpace.lg,
             ),
             children: [
-              Stack(
-                alignment: Alignment.topCenter,
-                children: [
-                  SizedBox(
-                    height: 220,
-                    child: AspectRatio(
-                      aspectRatio: aspect,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(AppRadius.xl),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CustomPaint(
-                              key: const ValueKey('wall-preview'),
-                              painter: WallpaperPainter(spec),
-                              size: Size.infinite,
-                            ),
-                            if (_showIcons)
-                              _PreviewIconsOverlay(icons: _previewIcons),
-                          ],
+              SheetCard(
+                radius: 22,
+                padding: const EdgeInsets.symmetric(
+                  vertical: 14,
+                  horizontal: 12,
+                ),
+                child: Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    SizedBox(
+                      height: 186,
+                      child: AspectRatio(
+                        aspectRatio: aspect,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CustomPaint(
+                                key: const ValueKey('wall-preview'),
+                                painter: WallpaperPainter(spec),
+                                size: Size.infinite,
+                              ),
+                              if (_showIcons)
+                                _PreviewIconsOverlay(icons: _previewIcons),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  Align(
-                    alignment: AlignmentDirectional.topEnd,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: const ValueKey('wall-show-icons'),
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size(kTouchMin, kTouchMin),
-                            visualDensity: VisualDensity.standard,
-                          ),
-                          tooltip: S.wallShowIcons,
-                          isSelected: _showIcons,
-                          onPressed: () => _toggleIcons(!_showIcons),
-                          icon: const Icon(Icons.apps_rounded),
-                        ),
-                        if (look != WallStyle.solid &&
-                            look != WallStyle.linear &&
-                            look != WallStyle.radial &&
-                            look != WallStyle.dots)
+                    Align(
+                      alignment: AlignmentDirectional.topEnd,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           IconButton(
-                            key: const ValueKey('wall-seed'),
+                            key: const ValueKey('wall-show-icons'),
                             style: IconButton.styleFrom(
                               minimumSize: const Size(kTouchMin, kTouchMin),
                               visualDensity: VisualDensity.standard,
                             ),
-                            tooltip: S.wallShuffle,
-                            onPressed: () =>
-                                _set(spec.copyWith(seed: spec.seed + 1)),
-                            icon: const Icon(Icons.shuffle_rounded),
+                            tooltip: S.wallShowIcons,
+                            isSelected: _showIcons,
+                            onPressed: () => _toggleIcons(!_showIcons),
+                            icon: const Icon(Icons.apps_rounded),
                           ),
-                      ],
+                          if (look != WallStyle.solid &&
+                              look != WallStyle.linear &&
+                              look != WallStyle.radial &&
+                              look != WallStyle.dots)
+                            IconButton(
+                              key: const ValueKey('wall-seed'),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(kTouchMin, kTouchMin),
+                                visualDensity: VisualDensity.standard,
+                              ),
+                              tooltip: S.wallShuffle,
+                              onPressed: () =>
+                                  _set(spec.copyWith(seed: spec.seed + 1)),
+                              icon: const Icon(Icons.shuffle_rounded),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      right: 4,
+                      bottom: 0,
+                      child: Text(
+                        '$width × $height',
+                        style: TextStyle(
+                          color: t.text3,
+                          fontSize: AppType.caption,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: AppSpace.xs),
-              Text(
-                '$width × $height',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: t.text3, fontSize: AppType.caption),
-              ),
-              const SizedBox(height: AppSpace.xs),
-              const SizedBox(height: AppSpace.sm),
-              _Label(S.wallStyle),
+              SheetSectionLabel(S.wallStyle),
               Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.xs,
@@ -399,8 +412,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
                     ),
                 ],
               ),
-              const SizedBox(height: AppSpace.md),
-              _Label(S.wallPaletteHex),
+              SheetSectionLabel(S.wallPaletteHex),
               _FourColorHexBar(spec: spec, onPickColor: _pick, onChanged: _set),
               const SizedBox(height: AppSpace.md),
               SizedBox(
@@ -682,41 +694,69 @@ class _WallpaperPageState extends State<WallpaperPage> {
             ],
           ),
         ),
-        // the two actions, side-by-side above the floating dock
+        // shared 3-pill secondary dock above the floating primary dock
         Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpace.lg,
-            AppSpace.sm,
+            AppSpace.xs,
             AppSpace.lg,
             GlassInsets.of(context) + AppSpace.sm,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: NPrimaryButton.height,
-                  child: NSecondaryButton(
-                    key: const ValueKey('wall-save'),
-                    label: S.wallSave4K,
-                    icon: Icons.save_alt_rounded,
-                    expand: true,
-                    onPressed: _busy
-                        ? null
-                        : () => _outputWallpaper(save: true),
+          child: SecondaryDock(
+            leadingKey: const ValueKey('wall-save'),
+            leadingIcon: Icons.save_alt_rounded,
+            leadingTooltip: S.wallSave4K,
+            onLeadingTap: _busy ? null : () => _outputWallpaper(save: true),
+            centerKey: const ValueKey('wall-set'),
+            centerIcon: Icons.wallpaper_rounded,
+            centerLabel: S.wallSetWallpaper,
+            centerActive: true,
+            centerBusy: _busy,
+            onCenterTap: _busy ? null : () => _outputWallpaper(save: false),
+            moreKey: const ValueKey('wall-more'),
+            moreTooltip: S.altreAzioni,
+            onMoreTap: () => showMenuSheet<void>(
+              context,
+              title: S.xtWallTitle,
+              rows: (sheet) => [
+                MenuRow(
+                  icon: Icons.apps_rounded,
+                  title: S.wallShowIcons,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    _toggleIcons(!_showIcons);
+                  },
+                ),
+                if (look != WallStyle.solid &&
+                    look != WallStyle.linear &&
+                    look != WallStyle.radial &&
+                    look != WallStyle.dots)
+                  MenuRow(
+                    icon: Icons.shuffle_rounded,
+                    title: S.wallShuffle,
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _set(spec.copyWith(seed: spec.seed + 1));
+                    },
                   ),
+                MenuRow(
+                  icon: Icons.bookmark_add_outlined,
+                  title: S.wallSaveStyle,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    _saveStyle();
+                  },
                 ),
-              ),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: NPrimaryButton(
-                  key: const ValueKey('wall-set'),
-                  label: S.wallSetWallpaper,
-                  icon: Icons.wallpaper_rounded,
-                  busy: _busy,
-                  onPressed: _busy ? null : () => _outputWallpaper(save: false),
+                MenuRow(
+                  icon: Icons.save_alt_rounded,
+                  title: S.wallSave4K,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    if (!_busy) _outputWallpaper(save: true);
+                  },
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

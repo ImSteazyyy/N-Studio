@@ -8,9 +8,9 @@ import 'package:icon_formatter/app/state.dart';
 import 'package:icon_formatter/screens/pack/pb_model.dart';
 import 'package:icon_formatter/screens/pack/pb_treatment_picker.dart';
 
-// The treatment picker of the icon edit page: tiles keep their selected state
-// and the rare options open behind "Altre opzioni", at 1.0 and 1.3 text scale
-// in every style. Runs on the host (thumbnails stay pending, no engine call).
+// The treatment picker of the icon edit page: compact 2x2 grid with the four
+// core modes (Automatic, Symbol only, Icona intera su piatto, Full icon su
+// piatto), no separate Advanced fold, at 1.0 and 1.3 text scale in every style.
 void main() {
   for (final scale in const [1.0, 1.3]) {
     for (final style in UiStyle.values) {
@@ -27,7 +27,7 @@ void main() {
           data: MediaQueryData(textScaler: TextScaler.linear(scale)),
           child: Scaffold(
             body: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(16),
               children: [child],
             ),
           ),
@@ -50,16 +50,15 @@ void main() {
         expect(find.byKey(const ValueKey('treatment-auto')), findsOneWidget);
         expect(find.byKey(const ValueKey('treatment-asIs')), findsOneWidget);
         expect(
-          find.byKey(const ValueKey('treatment-plateColor')),
+          find.byKey(const ValueKey('treatment-placeOnly')),
           findsOneWidget,
         );
         expect(
           find.byKey(const ValueKey('treatment-fullBleed')),
           findsOneWidget,
         );
-        // the rare options stay closed by default
-        expect(find.byKey(const ValueKey('treatment-raw')), findsNothing);
-        expect(find.byKey(const ValueKey('treatment-placeOnly')), findsNothing);
+        // No separate Advanced fold inside the picker.
+        expect(find.byKey(const ValueKey('edit-more')), findsNothing);
       });
 
       testWidgets(
@@ -67,7 +66,7 @@ void main() {
         (tester) async {
           setUpView(tester);
           final semantics = tester.ensureSemantics();
-          
+
           var picked = EditTreatment.auto;
           await tester.pumpWidget(
             app(TreatmentPicker(value: picked, onChanged: (v) => picked = v)),
@@ -95,38 +94,7 @@ void main() {
           await tester.tap(find.byKey(const ValueKey('treatment-asIs')));
           await tester.pump();
           expect(picked, EditTreatment.asIs);
-        semantics.dispose();
-        },
-      );
-
-      testWidgets(
-        'Altre opzioni opens the two rare treatments at $scale in $style',
-        (tester) async {
-          setUpView(tester);
-          await tester.pumpWidget(
-            app(TreatmentPicker(value: EditTreatment.auto, onChanged: (_) {})),
-          );
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.byKey(const ValueKey('edit-more')));
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(tester.takeException(), isNull);
-          expect(
-            find.byKey(const ValueKey('treatment-placeOnly')),
-            findsOneWidget,
-          );
-          expect(find.byKey(const ValueKey('treatment-raw')), findsOneWidget);
-        },
-      );
-
-      testWidgets(
-        'A rare treatment in use opens the list at $scale in $style',
-        (tester) async {
-          setUpView(tester);
-          await tester.pumpWidget(
-            app(TreatmentPicker(value: EditTreatment.raw, onChanged: (_) {})),
-          );
-          await tester.pump(const Duration(milliseconds: 300));
-          expect(find.byKey(const ValueKey('treatment-raw')), findsOneWidget);
+          semantics.dispose();
         },
       );
     }

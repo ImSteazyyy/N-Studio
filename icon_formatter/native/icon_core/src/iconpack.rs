@@ -383,7 +383,8 @@ mod tests {
     #[test]
     #[ignore]
     fn bench_pack_sizes() {
-        let inputs = Path::new("D:/Claude/cleanroom-lucent/shared/inputs");
+        let Ok(inputs_str) = std::env::var("NSTUDIO_SHARED_INPUTS_DIR") else { return };
+        let inputs = Path::new(&inputs_str);
         let Ok(rd) = fs::read_dir(inputs) else { return };
         let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
         files.sort();

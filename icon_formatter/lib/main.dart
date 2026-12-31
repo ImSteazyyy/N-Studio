@@ -32,9 +32,6 @@ Future<void> main() async {
       'Inter',
       'Instrument Serif',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
-    yield LicenseEntryWithLineBreaks(const [
-      'Doto',
-    ], await rootBundle.loadString('assets/fonts/Doto-OFL.txt'));
   });
   // bundled local AI model: Apache-2.0 (U-2-Net) and MIT (rembg export)
   LicenseRegistry.addLicense(() async* {

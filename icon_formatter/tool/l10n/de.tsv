@@ -1547,6 +1547,20 @@ wallGrid	"Raster"
 wallDotWave	"Punktwelle"
 wallPaletteHex	"HEX-Palette · bis zu 4 Farben"
 wallDensity	"Dichte"
+editScalaSingola	'Symbolskala'
+editScalaSingolaHint	'Nur dieses Symbol, unabhängig von anderen'
+editMatchedVia	'Zugeordnet über'
+editProtettaBadge	'Manuell geschützt'
+editAutoContropartiTitolo	'Auto-Gegenstücke'
+editAutoContropartiHint	'Startet nur per Klick: aktualisiert Hell/Dunkel. Manuelle bleiben geschützt.'
+editAutoContropartiBtn	'Auto-Gegenstücke anwenden'
+editSalvaPngSingola	'Einzelnes PNG speichern'
+editEsportataPng	'PNG gespeichert'
+editEsclusaMsg	'Symbol vom Paket ausgeschlossen'
+editInclusaMsg	'Symbol ins Paket aufgenommen'
+editRinominataMsg	'Name aktualisiert'
+editVarianteMsg	'Variante aktualisiert'
+editAssegnataMsg	'Symbol ersetzt'
 wallGlow	"Leuchten"
 wallRedAccent	"Nothing-Rot"
 wallWhiteAccent	"Reines Weiß"

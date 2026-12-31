@@ -30,6 +30,10 @@ use std::collections::VecDeque;
 /// Note prefix of a busy (non-flat) border; Automatic cut-out uses it to pick the AI model.
 pub const NOTE_BUSY_BACKGROUND: &str = "busy background";
 
+/// Note tagging an icon whose source already had a real transparent background
+/// (not a pre-plated container), so downstream passes skip destructive clean-ups.
+pub const NOTE_TRANSPARENT_PRESERVED: &str = "transparent_source:preserved";
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SegmentMode {
     /// Detect transparency / plates / opaque backgrounds automatically.
@@ -144,18 +148,18 @@ fn clusters(lab: &[Lab], alpha: &[u8], idx: &[usize], k: usize) -> Vec<(Model, f
             .max_by(|a, b| {
                 let da = cents.iter().map(|c| d2(a, c)).fold(f32::MAX, f32::min);
                 let db = cents.iter().map(|c| d2(b, c)).fold(f32::MAX, f32::min);
-                da.partial_cmp(&db).unwrap()
+                da.total_cmp(&db)
             })
             .copied()
-            .unwrap();
+            .unwrap_or(pts[0]);
         cents.push(far);
     }
     let mut assign = vec![0usize; pts.len()];
     for _ in 0..10 {
         for (pi, p) in pts.iter().enumerate() {
             assign[pi] = (0..cents.len())
-                .min_by(|&a, &b| d2(p, &cents[a]).partial_cmp(&d2(p, &cents[b])).unwrap())
-                .unwrap();
+                .min_by(|&a, &b| d2(p, &cents[a]).total_cmp(&d2(p, &cents[b])))
+                .unwrap_or(0);
         }
         let mut sums = vec![[0f32; 5]; cents.len()];
         for (pi, p) in pts.iter().enumerate() {
@@ -190,7 +194,7 @@ fn clusters(lab: &[Lab], alpha: &[u8], idx: &[usize], k: usize) -> Vec<(Model, f
 /// Median model of the given pixels (robust to a few glyph pixels).
 fn median_model(lab: &[Lab], alpha: &[u8], idx: &[usize]) -> Model {
     let med = |mut v: Vec<f32>| {
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v.sort_by(f32::total_cmp);
         v[v.len() / 2]
     };
     Model {
@@ -432,16 +436,228 @@ fn is_rounded_tile(img: &RgbaImage) -> bool {
     filled * 2 > (w * h) as usize
 }
 
-/// A glyph already cut out (more than 60% of the border transparent) that is not a
-/// tile: nothing to strip, so its pixels pass through as they are.
-pub fn is_clean_cut_out(img: &RgbaImage) -> bool {
-    let (w, h) = img.dimensions();
-    if w < 16 || h < 16 {
+/// True when `img` contains a closed, uniform pre-plated container (circle,
+/// squircle or rounded tile) with a distinct inner symbol, even if its outer
+/// corners are transparent. Free transparent subjects (characters, logos,
+/// wordmarks, busts touching 1-2 borders) return false.
+pub fn is_preplated_container(img: &RgbaImage) -> bool {
+    let Some(pbox) = crate::ratio_lock::detect_existing_plate(img, false) else {
+        return false;
+    };
+    let (w32, h32) = img.dimensions();
+    let (w, h) = (w32 as usize, h32 as usize);
+    let (x0, y0, x1, y1) = pbox;
+    let bw = (x1 - x0).max(1);
+    let bh = (y1 - y0).max(1);
+    let min_side = bw.min(bh) as f32;
+
+    // A closed plate must cover all 4 cardinal midpoints inside its bbox.
+    let cx = (x0 + x1) / 2;
+    let cy = (y0 + y1) / 2;
+    let inset = (bw.min(bh) / 16).max(2);
+    let cardinals = [
+        (cx, (y0 + inset).min(y1 - 1)),
+        (cx, y1.saturating_sub(1 + inset).max(y0)),
+        ((x0 + inset).min(x1 - 1), cy),
+        (x1.saturating_sub(1 + inset).max(x0), cy),
+    ];
+    if cardinals.iter().any(|&(px, py)| img.get_pixel(px, py)[3] <= 48) {
         return false;
     }
-    let ring: Vec<(u32, u32)> = (0..w).flat_map(|x| [(x, 0), (x, h - 1)]).chain((0..h).flat_map(|y| [(0, y), (w - 1, y)])).collect();
-    let transparent = ring.iter().filter(|&&(x, y)| img.get_pixel(x, y)[3] < 16).count() as f32 / ring.len() as f32;
-    transparent > 0.6 && !crate::compose::is_tile_loose(&crate::compose::crop_to_content(img))
+
+    // Balance across the 4 quadrants of pbox: circles/squircles/tiles are
+    // symmetric (~0.95..1.0), whereas busts/characters are top-bottom skewed.
+    let mut quad_hits = [0usize; 4];
+    let mut quad_tot = [0usize; 4];
+    let step = (bw.min(bh) / 32).max(1);
+    let mut yy = y0;
+    while yy < y1 {
+        let mut xx = x0;
+        while xx < x1 {
+            let qi = usize::from(xx >= cx) + 2 * usize::from(yy >= cy);
+            quad_tot[qi] += 1;
+            if img.get_pixel(xx, yy)[3] > 48 {
+                quad_hits[qi] += 1;
+            }
+            xx += step;
+        }
+        yy += step;
+    }
+    let mut q_min = 1.0f32;
+    let mut q_max = 0.0f32;
+    for qi in 0..4 {
+        let f = quad_hits[qi] as f32 / quad_tot[qi].max(1) as f32;
+        q_min = q_min.min(f);
+        q_max = q_max.max(f);
+    }
+    if q_max <= 0.0 || (q_min / q_max) < 0.72 {
+        return false;
+    }
+
+    // Sample the outer edge rim (0..2.5%) and inner perimeter ring (2%..7.5%)
+    // of the silhouette to distinguish genuine closed plates/rimmed tiles from
+    // square-ish transparent artwork (e.g. a square emblem with distinct corners).
+    let buf = img.as_raw();
+    let lut = linear_lut();
+    let lab = rgba_to_oklab(buf, &lut);
+    let alpha: Vec<u8> = buf.chunks_exact(4).map(|p| p[3]).collect();
+    let bg_mask: Vec<bool> = alpha.iter().map(|&a| a <= 48).collect();
+    let dist_bg = distance_from(&bg_mask, w, h);
+
+    let outer_hi = (min_side * 0.025).max(2.0);
+    let r_lo = (min_side * 0.02).max(1.5);
+    let r_hi = (min_side * 0.075).max(r_lo + 2.0);
+    let inner_min = (min_side * 0.095).max(r_hi + 1.0);
+    let mut outer_rim = Vec::new();
+    let mut ring = Vec::new();
+    let mut inner = Vec::new();
+    for y in y0 as usize..y1 as usize {
+        for x in x0 as usize..x1 as usize {
+            let i = y * w + x;
+            if alpha[i] <= 48 {
+                continue;
+            }
+            let d_box = (x - x0 as usize + 1)
+                .min(y - y0 as usize + 1)
+                .min(x1 as usize - x)
+                .min(y1 as usize - y) as f32;
+            let d_eff = dist_bg[i].min(d_box);
+            if d_eff <= outer_hi {
+                outer_rim.push(i);
+            }
+            if d_eff >= r_lo && d_eff <= r_hi {
+                ring.push(i);
+            } else if d_eff >= inner_min {
+                inner.push(i);
+            }
+        }
+    }
+    if ring.len() < 16 || inner.len() < 16 {
+        return false;
+    }
+
+    // A full four-sided tile (e.g. launcher tile or rimmed rounded tile) occupying
+    // >= 80% of the canvas with a uniform outer rim is a finished tile, not a free glyph.
+    let is_tile = crate::compose::is_tile_loose(&crate::compose::crop_to_content(img));
+    let span_frac = (bw as f32 / w32 as f32).min(bh as f32 / h32 as f32);
+    if is_tile && (q_min / q_max) >= 0.85 && span_frac >= 0.80 && outer_rim.len() >= 16 {
+        let rim_model = median_model(&lab, &alpha, &outer_rim);
+        let rim_uniform = outer_rim
+            .iter()
+            .filter(|&&i| dist(&lab, &alpha, i, &rim_model) <= 0.11)
+            .count() as f32
+            / outer_rim.len() as f32;
+        if rim_uniform >= 0.70 {
+            return true;
+        }
+    }
+
+    let model = median_model(&lab, &alpha, &ring);
+    let ring_uniform = ring.iter().filter(|&&i| dist(&lab, &alpha, i, &model) <= 0.11).count() as f32
+        / ring.len() as f32;
+    if ring_uniform < 0.65 {
+        return false;
+    }
+
+    // Require an actual inner symbol distinct from the uniform plate body.
+    let plate_translucent = model.alpha < 0.85;
+    let distinct = inner
+        .iter()
+        .filter(|&&i| {
+            dist(&lab, &alpha, i, &model) > 0.08
+                || (plate_translucent && alpha[i] >= 220)
+        })
+        .count() as f32
+        / inner.len() as f32;
+    distinct >= 0.015
+}
+
+/// True when `img` already has a real transparent background (not an opaque
+/// RGBA image with alpha==255 and not a pre-plated container with transparent
+/// corners). Handles floating subjects, subjects touching 1 or 2 borders, and
+/// semi-transparent edges/halos.
+pub fn has_real_transparent_background(img: &RgbaImage) -> bool {
+    let (w32, h32) = img.dimensions();
+    if w32 < 8 || h32 < 8 {
+        return false;
+    }
+    let (w, h) = (w32 as usize, h32 as usize);
+    let n = w * h;
+    let buf = img.as_raw();
+    let mut fg_count = 0usize;
+    for px in buf.chunks_exact(4) {
+        if px[3] >= 16 {
+            fg_count += 1;
+        }
+    }
+    if fg_count < 4 {
+        return false;
+    }
+
+    // Count transparent pixels on the perimeter (alpha < 16) and flood-fill
+    // the transparent background connected to the outer border.
+    let mut vis = vec![false; n];
+    let mut queue = VecDeque::new();
+    let mut border_total = 0usize;
+    let mut border_clear = 0usize;
+    let mut visit_border = |x: usize, y: usize, vis: &mut [bool], q: &mut VecDeque<usize>| {
+        let i = y * w + x;
+        if vis[i] {
+            return;
+        }
+        border_total += 1;
+        if buf[i * 4 + 3] < 16 {
+            border_clear += 1;
+            vis[i] = true;
+            q.push_back(i);
+        }
+    };
+    for x in 0..w {
+        visit_border(x, 0, &mut vis, &mut queue);
+        if h > 1 {
+            visit_border(x, h - 1, &mut vis, &mut queue);
+        }
+    }
+    for y in 1..h.saturating_sub(1) {
+        visit_border(0, y, &mut vis, &mut queue);
+        if w > 1 {
+            visit_border(w - 1, y, &mut vis, &mut queue);
+        }
+    }
+    let border_clear_frac = border_clear as f32 / border_total.max(1) as f32;
+    if border_clear_frac < 0.20 {
+        return false;
+    }
+
+    let mut connected_clear = 0usize;
+    while let Some(i) = queue.pop_front() {
+        connected_clear += 1;
+        let (x, y) = (i % w, i / w);
+        let neighbors = [
+            (x > 0).then(|| i - 1),
+            (x + 1 < w).then(|| i + 1),
+            (y > 0).then(|| i - w),
+            (y + 1 < h).then(|| i + w),
+        ];
+        for j in neighbors.into_iter().flatten() {
+            if !vis[j] && buf[j * 4 + 3] < 16 {
+                vis[j] = true;
+                queue.push_back(j);
+            }
+        }
+    }
+    let connected_clear_frac = connected_clear as f32 / n as f32;
+    if connected_clear_frac < 0.08 {
+        return false;
+    }
+
+    !is_preplated_container(img)
+}
+
+/// A glyph already cut out (real transparent background, not a pre-plated
+/// container): nothing to strip, so its pixels pass through as they are.
+pub fn is_clean_cut_out(img: &RgbaImage) -> bool {
+    has_real_transparent_background(img)
 }
 
 /// Ready-made: a finished rounded tile that the renderer already keeps whole (its
@@ -464,8 +680,8 @@ pub fn isolate(img: &RgbaImage, opt: &SegmentOptions) -> SegmentResult {
     // a clean cut-out may become "ready" once the plate step has found nothing to strip
     let cut_out_src = is_clean_cut_out(img);
 
-    let passthrough = |method: &str, notes: Vec<String>| -> SegmentResult {
-        let bbox = alpha_bbox(img, 8).unwrap_or((0, 0, w32, h32));
+    let passthrough = |method: &str, min_alpha: u8, notes: Vec<String>| -> SegmentResult {
+        let bbox = alpha_bbox(img, min_alpha).unwrap_or((0, 0, w32, h32));
         SegmentResult {
             glyph: crop(img, bbox.0, bbox.1, bbox.2, bbox.3),
             bbox,
@@ -479,12 +695,31 @@ pub fn isolate(img: &RgbaImage, opt: &SegmentOptions) -> SegmentResult {
     };
 
     if w < 3 || h < 3 {
-        return passthrough("none", vec!["image too small to segment".into()]);
+        return passthrough("none", 8, vec!["image too small to segment".into()]);
     }
     match opt.mode {
-        SegmentMode::None => return passthrough("none", notes),
-        SegmentMode::KeepAlpha => return passthrough("alpha", notes),
+        SegmentMode::None => return passthrough("none", 8, notes),
+        SegmentMode::KeepAlpha => {
+            if cut_out_src {
+                notes.push(NOTE_TRANSPARENT_PRESERVED.into());
+                return passthrough("alpha", 1, notes);
+            }
+            return passthrough("alpha", 8, notes);
+        }
         _ => {}
+    }
+
+    // Real transparent background (not opaque alpha==255, not a pre-plated
+    // container): skip outer-band alpha clearing, flood-fill, plate-stripping,
+    // hole/speck removal and edge un-mixing completely, preserving soft edges
+    // and semi-transparencies bit-for-bit.
+    if cut_out_src {
+        notes.push(NOTE_READY.into());
+        notes.push(NOTE_TRANSPARENT_PRESERVED.into());
+        if opt.mode == SegmentMode::RemoveBackground {
+            notes.push("sfondo già trasparente: rimozione saltata".into());
+        }
+        return passthrough("ready", 1, notes);
     }
 
     let buf = img.as_raw();
@@ -630,7 +865,7 @@ pub fn isolate(img: &RgbaImage, opt: &SegmentOptions) -> SegmentResult {
             ptol,
             &mut bg,
         );
-        // On already-cut-out translucent plates (e.g. iPrism), strip semi-transparent
+        // On already-cut-out translucent plates (e.g. third-party dark packs), strip semi-transparent
         // dark neutral drop-shadows baked onto the plate so they don't leave a black staircase.
         if cut_out_src && plate_is_translucent {
             let mut sh_stack: Vec<usize> = (0..n).filter(|&i| bg[i] && !before[i]).collect();
@@ -658,7 +893,7 @@ pub fn isolate(img: &RgbaImage, opt: &SegmentOptions) -> SegmentResult {
             }
         }
         // the plate rim (highlights, borders) is never part of the glyph;
-        // on translucent plates (e.g. iPrism), never erase coloured or opaque artwork wings.
+        // on translucent plates (e.g. third-party dark packs), never erase coloured or opaque artwork wings.
         let is_neutral_rim = |i: usize| -> bool {
             if !plate_is_translucent {
                 return true;
@@ -791,7 +1026,7 @@ pub fn isolate(img: &RgbaImage, opt: &SegmentOptions) -> SegmentResult {
     glyph_area = new_glyph_area;
 
     if glyph_area == 0 {
-        let mut r = passthrough(&format!("{method}->fallback"), notes);
+        let mut r = passthrough(&format!("{method}->fallback"), 8, notes);
         r.ambiguous = true;
         r.confidence = 0.1;
         r.notes.push("no glyph found after background removal; using the whole image".into());
@@ -1462,11 +1697,11 @@ pub(crate) mod pixel_art_tests {
     #[test]
     #[ignore]
     fn chilly_real_file_keeps_its_outline() {
-        let p = "D:/Claude/perf-test/chilly/chilly.png";
-        if !std::path::Path::new(p).exists() {
+        let Ok(p) = std::env::var("NSTUDIO_CHILLY_ICON_PATH") else { return };
+        if !std::path::Path::new(&p).exists() {
             return;
         }
-        let img = image::open(p).unwrap().to_rgba8();
+        let img = image::open(&p).unwrap().to_rgba8();
         let dark = |q: &image::Rgba<u8>| q[3] > 200 && q[0].max(q[1]).max(q[2]) < 30;
         let input = img.pixels().filter(|q| dark(q)).count();
         let r = isolate(&img, &SegmentOptions::default());
@@ -1477,16 +1712,20 @@ pub(crate) mod pixel_art_tests {
     }
 
     #[test]
-    fn iprism_kfc_maps_reddit_diag() {
-        for (name, path) in [
-            ("kfc", "D:/Claude/perf-test/iprism/all_icons/main/kfc.png"),
-            ("maps", "D:/Claude/perf-test/iprism/all_icons/main/maps_google.png"),
-            ("reddit", "D:/Claude/perf-test/iprism/all_icons/main/reddit_alt_01.png"),
+    fn dark_pack_kfc_maps_reddit_diag() {
+        let Ok(base) = std::env::var("NSTUDIO_TEST_PACK_DIR") else {
+            return;
+        };
+        for (name, rel) in [
+            ("kfc", "kfc.png"),
+            ("maps", "maps_google.png"),
+            ("reddit", "reddit_alt_01.png"),
         ] {
-            if !std::path::Path::new(path).exists() {
+            let path = std::path::Path::new(&base).join(rel);
+            if !path.exists() {
                 continue;
             }
-            let img = image::open(path).unwrap().to_rgba8();
+            let img = image::open(&path).unwrap().to_rgba8();
             let r = isolate(&img, &SegmentOptions::default());
             let (gw, gh) = r.glyph.dimensions();
             let cx = r.glyph.get_pixel(gw / 2, gh / 2).0;

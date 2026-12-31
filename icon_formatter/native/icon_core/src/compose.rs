@@ -40,6 +40,154 @@ pub const MAX_GLYPH_UPSCALE: f32 = 3.0;
 /// (the plate). Calibration range 0.60..0.85; chosen with the contact sheets.
 pub const DEFAULT_GLYPH_FILL: f32 = 0.75;
 
+/// Uniform inner margin (fraction of the plate span per side) reserved when
+/// containing a whole subject inside the real silhouette of the plate.
+pub const SAFE_PLATE_MARGIN_FRAC: f32 = 0.06;
+
+/// Distance (in pixels) of every pixel inside `plate_mask` (`>= 0.90`) from the
+/// nearest non-plate pixel or canvas edge.
+pub fn plate_inner_distance(plate_mask: &[f32], size: u32) -> Vec<f32> {
+    let s = size as usize;
+    if s == 0 || plate_mask.len() < s * s {
+        return Vec::new();
+    }
+    let outside: Vec<bool> = plate_mask[..s * s].iter().map(|&m| m < 0.90).collect();
+    let mut dist = crate::imageops::distance_from(&outside, s, s);
+    for y in 0..s {
+        for x in 0..s {
+            let edge = (x + 1).min(y + 1).min(s - x).min(s - y) as f32;
+            let idx = y * s + x;
+            dist[idx] = dist[idx].min(edge);
+        }
+    }
+    dist
+}
+
+/// Extracts the outer silhouette contour points of `layer` (any pixel with
+/// `alpha >= min_alpha`), expressed as offsets relative to `(gw/2, gh/2)`.
+/// Scanning first/last pixel per row and column captures every extremity
+/// (hair, horns, tail, corners, soft halos) in O(w * h) with <= 2*(w + h) points.
+pub fn silhouette_contour(layer: &RgbaImage, min_alpha: u8) -> Vec<(f32, f32)> {
+    let (gw, gh) = layer.dimensions();
+    if gw == 0 || gh == 0 {
+        return Vec::new();
+    }
+    let hw = gw as f32 * 0.5;
+    let hh = gh as f32 * 0.5;
+    let mut pts = Vec::with_capacity((gw + gh) as usize * 2);
+    let push_px = |x: u32, y: u32, out: &mut Vec<(f32, f32)>| {
+        let rx = if (x as f32 + 0.5) < hw { x as f32 - hw } else { x as f32 + 1.0 - hw };
+        let ry = if (y as f32 + 0.5) < hh { y as f32 - hh } else { y as f32 + 1.0 - hh };
+        out.push((rx, ry));
+    };
+    for y in 0..gh {
+        let mut first = None;
+        let mut last = None;
+        for x in 0..gw {
+            if layer.get_pixel(x, y)[3] >= min_alpha {
+                if first.is_none() {
+                    first = Some(x);
+                }
+                last = Some(x);
+            }
+        }
+        if let Some(x0) = first {
+            push_px(x0, y, &mut pts);
+            if let Some(x1) = last {
+                if x1 != x0 {
+                    push_px(x1, y, &mut pts);
+                }
+            }
+        }
+    }
+    for x in 0..gw {
+        let mut first = None;
+        let mut last = None;
+        for y in 0..gh {
+            if layer.get_pixel(x, y)[3] >= min_alpha {
+                if first.is_none() {
+                    first = Some(y);
+                }
+                last = Some(y);
+            }
+        }
+        if let Some(y0) = first {
+            push_px(x, y0, &mut pts);
+            if let Some(y1) = last {
+                if y1 != y0 {
+                    push_px(x, y1, &mut pts);
+                }
+            }
+        }
+    }
+    pts
+}
+
+/// True when every contour point placed at `(cx, cy)` with `scale` lies inside
+/// `dist_in_plate` with at least `margin_px` clearance from the plate edge.
+pub fn contour_fits_plate(
+    dist_in_plate: &[f32],
+    size: u32,
+    contour: &[(f32, f32)],
+    cx: f32,
+    cy: f32,
+    scale: f32,
+    margin_px: f32,
+) -> bool {
+    if size == 0 || dist_in_plate.len() < (size * size) as usize || scale <= 0.0 {
+        return false;
+    }
+    let s = size as usize;
+    let max_coord = (size - 1) as f32;
+    for &(rx, ry) in contour {
+        let px = cx + rx * scale;
+        let py = cy + ry * scale;
+        if px < 0.0 || py < 0.0 || px > max_coord || py > max_coord {
+            return false;
+        }
+        let ix = px.round().clamp(0.0, max_coord) as usize;
+        let iy = py.round().clamp(0.0, max_coord) as usize;
+        if dist_in_plate[iy * s + ix] < margin_px {
+            return false;
+        }
+    }
+    true
+}
+
+/// Largest uniform scale for `layer` centred at `(cx, cy)` so every visible
+/// pixel (`alpha >= min_alpha`) stays inside the inscribed safe area of
+/// `plate_mask` with at least `margin_px` clearance.
+pub fn safe_contain_scale(
+    plate_mask: &[f32],
+    size: u32,
+    layer: &RgbaImage,
+    cx: f32,
+    cy: f32,
+    margin_px: f32,
+    min_alpha: u8,
+) -> f32 {
+    let (gw, gh) = layer.dimensions();
+    if gw == 0 || gh == 0 || size == 0 {
+        return 1.0;
+    }
+    let dist = plate_inner_distance(plate_mask, size);
+    let contour = silhouette_contour(layer, min_alpha);
+    if dist.is_empty() || contour.is_empty() {
+        return 1.0;
+    }
+    let mut lo = 0.0f32;
+    let mut hi = size as f32 / gw.max(gh) as f32;
+    for _ in 0..16 {
+        let mid = 0.5 * (lo + hi);
+        if contour_fits_plate(&dist, size, &contour, cx, cy, mid, margin_px) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
 impl Default for Placement {
     fn default() -> Self {
         // glyph long side = DEFAULT_GLYPH_FILL of the plate, centred at (0.5, 0.497)
@@ -1021,13 +1169,22 @@ pub fn place_on_plate(canvas: &mut RgbaImage, src: &RgbaImage, res: &SegmentResu
         }
     }
     let mut layer = RgbaImage::new(size, canvas.height());
-    let tile = is_tile(&res.glyph);
+    let preserve_transparent = res
+        .notes
+        .iter()
+        .any(|n| n == crate::segment::NOTE_TRANSPARENT_PRESERVED)
+        || crate::segment::has_real_transparent_background(src);
+    let tile = !preserve_transparent && is_tile(&res.glyph);
     // a full-tile source (launcher icon) is unwrapped as a whole
     let src_c = crop_to_content(src);
-    let src_tile = covered > 0.2 && is_tile(&src_c);
-    let recolored = if covered > 0.2 && !src_tile { recolor_on_colored_plate(src, false) } else { None };
+    let src_tile = !preserve_transparent && covered > 0.2 && is_tile(&src_c);
+    let recolored = if !preserve_transparent && covered > 0.2 && !src_tile {
+        recolor_on_colored_plate(src, false)
+    } else {
+        None
+    };
     let recolored_dims = recolored.as_ref().map(|r| (r.2 .2 - r.2 .0, r.2 .3 - r.2 .1));
-    let unwrapped = if !(covered > 0.2) {
+    let unwrapped = if preserve_transparent || !(covered > 0.2) {
         None
     } else if let Some((g, gb, _)) = recolored {
         Some((g, gb))
@@ -1037,7 +1194,41 @@ pub fn place_on_plate(canvas: &mut RgbaImage, src: &RgbaImage, res: &SegmentResu
         unwrap_tile(&res.glyph)
     };
     let tile_img = if src_tile && unwrapped.is_some() { &src_c } else { &res.glyph };
-    if let Some((inner, ib)) = &unwrapped {
+    if preserve_transparent && covered > 0.2 && size == canvas.height() {
+        // Already-transparent subject on a non-Lucent plate: respect placement
+        // target while guaranteeing full containment inside the plate's inscribed
+        // safe area, then apply explicit user scale_mul and offset_x/offset_y.
+        let (px0, py0, px1, py1) =
+            crate::imageops::alpha_bbox(canvas, (level * 0.6) as u8).unwrap_or((0, 0, size, canvas.height()));
+        let pcx = (px0 + px1) as f32 * 0.5;
+        let pcy = (py0 + py1) as f32 * 0.5;
+        let plate_span = (px1 - px0).min(py1 - py0) as f32;
+        let margin_px = (plate_span * SAFE_PLATE_MARGIN_FRAC).max(2.0);
+        let mask_f32: Vec<f32> = plate.iter().map(|&a| a as f32 / 255.0).collect();
+        let (gw, gh) = (res.glyph.width().max(1) as f32, res.glyph.height().max(1) as f32);
+        let max_side = pl.glyph_ratio.clamp(0.05, 1.0) * size as f32;
+        let desired = match pl.fit {
+            FitMode::MaxSide => max_side / gw.max(gh),
+            FitMode::Area => (pl.area_ratio.clamp(0.05, 1.0) * size as f32 / (gw * gh).sqrt())
+                .min(max_side * 1.15 / gw.max(gh)),
+        }
+        .min(MAX_GLYPH_UPSCALE);
+        let s_safe = safe_contain_scale(&mask_f32, size, &res.glyph, pcx, pcy, margin_px, 1)
+            .min(MAX_GLYPH_UPSCALE)
+            .max(0.01);
+        let scale = desired.min(s_safe) * pl.scale_mul.clamp(0.1, 4.0);
+        let (tw, th) = ((gw * scale).round().max(1.0) as u32, (gh * scale).round().max(1.0) as u32);
+        let scaled = resize(&res.glyph, tw, th);
+        let cx = pcx + pl.offset_x * size as f32;
+        let cy = pcy + pl.offset_y * size as f32;
+        draw_over(
+            &mut layer,
+            &scaled,
+            (cx - tw as f32 * 0.5).round() as i32,
+            (cy - th as f32 * 0.5).round() as i32,
+            1.0,
+        );
+    } else if let Some((inner, ib)) = &unwrapped {
         // tile box -> plate box (cover); inner content keeps its position in the tile
         let (px0, py0, px1, py1) = crate::imageops::alpha_bbox(canvas, (level * 0.6) as u8).unwrap_or((0, 0, size, canvas.height()));
         let (tw0, th0) = match recolored_dims {
@@ -1055,7 +1246,7 @@ pub fn place_on_plate(canvas: &mut RgbaImage, src: &RgbaImage, res: &SegmentResu
         let cx = (px0 + px1) as f32 / 2.0 + icx * k + pl.offset_x * size as f32;
         let cy = (py0 + py1) as f32 / 2.0 + icy * k + pl.offset_y * size as f32;
         draw_over(&mut layer, &scaled, (cx - tw as f32 / 2.0).round() as i32, (cy - th as f32 / 2.0).round() as i32, 1.0);
-    } else if (tile || reaches_edges(src, res.bbox)) && covered > 0.2 {
+    } else if !preserve_transparent && (tile || reaches_edges(src, res.bbox)) && covered > 0.2 {
         // map the source's opaque box onto the plate's box
         let (sx0, sy0, sx1, sy1) = crate::imageops::alpha_bbox(src, 24).unwrap_or((0, 0, src.width(), src.height()));
         let (px0, py0, px1, py1) = crate::imageops::alpha_bbox(canvas, (level * 0.6) as u8).unwrap_or((0, 0, size, canvas.height()));
@@ -1260,7 +1451,8 @@ mod tests {
     #[test]
     #[ignore]
     fn fill_contact_sheet() {
-        let dir = std::path::Path::new("D:/Claude/cleanroom-lucent/shared/inputs");
+        let Ok(dir_str) = std::env::var("NSTUDIO_SHARED_INPUTS_DIR") else { return };
+        let dir = std::path::Path::new(&dir_str);
         let Ok(rd) = std::fs::read_dir(dir) else { return };
         let mut files: Vec<std::path::PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
         files.sort();
@@ -1285,7 +1477,7 @@ mod tests {
                 }
             }
         }
-        let out = std::path::Path::new("C:/Users/andre/AppData/Local/Temp/claude/8cfea8783c31bf23/1585c0c6-42c9-4fec-8f31-f92cbb1477b2/scratchpad/fill_sheet.png");
+        let out = std::env::temp_dir().join("fill_sheet.png");
         sheet.save(out).unwrap();
     }
 

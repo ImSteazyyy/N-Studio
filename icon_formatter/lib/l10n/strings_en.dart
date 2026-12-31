@@ -3828,4 +3828,32 @@ class StringsEn extends Strings {
   String get creaWidgetSub => 'Create or manage your home screen widgets';
   @override
   String get creaStrumentiSez => 'Tools';
+  @override
+  String get editScalaSingola => 'Symbol scale';
+  @override
+  String get editScalaSingolaHint => 'This icon only, independent from the others';
+  @override
+  String get editMatchedVia => 'Matched via';
+  @override
+  String get editProtettaBadge => 'Manual protected';
+  @override
+  String get editAutoContropartiTitolo => 'Auto counterparts';
+  @override
+  String get editAutoContropartiHint => 'Runs only on click: updates the light/dark pair. Manual icons stay protected.';
+  @override
+  String get editAutoContropartiBtn => 'Apply Auto counterparts';
+  @override
+  String get editSalvaPngSingola => 'Save single PNG';
+  @override
+  String get editEsportataPng => 'PNG saved';
+  @override
+  String get editEsclusaMsg => 'Icon excluded from pack';
+  @override
+  String get editInclusaMsg => 'Icon included in pack';
+  @override
+  String get editRinominataMsg => 'Name updated';
+  @override
+  String get editVarianteMsg => 'Variant updated';
+  @override
+  String get editAssegnataMsg => 'Icon replaced';
 }

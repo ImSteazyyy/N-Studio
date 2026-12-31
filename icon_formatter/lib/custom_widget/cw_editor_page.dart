@@ -326,7 +326,7 @@ class _CwEditorPageState extends State<CwEditorPage> {
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) => ListView(
-        padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.lg, kPageGutter, dockPadding(context).bottom),
+        padding: dockPadding(context),
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
@@ -526,7 +526,7 @@ class _IconPickSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return ListView.builder(
-      padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.sm, kPageGutter, dockPadding(context).bottom),
+      padding: dockPadding(context),
       itemCount: rows.length,
       itemBuilder: (context, i) {
         final r = rows[i];
@@ -597,10 +597,9 @@ class _LayerSheet extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.md),
           NSegmented<CwFont>(
-            selected: l.font,
+            selected: l.font == CwFont.doto ? CwFont.sans : l.font,
             onChanged: (v) => onChanged(l.copyWith(font: v)),
             segments: [
-              NSegment(CwFont.doto, 'Doto'),
               NSegment(CwFont.sans, S.cwFontSans),
               NSegment(CwFont.serif, S.cwFontSerif),
               NSegment(CwFont.mono, S.cwFontMono),
@@ -664,7 +663,7 @@ class _LayerSheet extends StatelessWidget {
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
-        padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.sm, kPageGutter, dockPadding(context).bottom),
+        padding: dockPadding(context),
         children: children,
       ),
     );
@@ -770,7 +769,7 @@ class _WidgetSheet extends StatelessWidget {
     return SafeArea(
       child: ListView(
         shrinkWrap: true,
-        padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.sm, kPageGutter, dockPadding(context).bottom),
+        padding: dockPadding(context),
         children: [
           NSectionHeader(S.cwSizeLabel),
           const SizedBox(height: AppSpace.sm),

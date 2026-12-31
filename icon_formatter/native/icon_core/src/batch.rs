@@ -128,7 +128,7 @@ fn border_colour(lab: &[Lab], w: usize, h: usize) -> Lab {
     idx.extend((1..h - 1).flat_map(|y| [y * w, y * w + w - 1]));
     let med = |f: fn(&Lab) -> f32| {
         let mut v: Vec<f32> = idx.iter().map(|&i| f(&lab[i])).collect();
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v.sort_by(f32::total_cmp);
         v[v.len() / 2]
     };
     Lab { l: med(|c| c.l), a: med(|c| c.a), b: med(|c| c.b) }
@@ -360,11 +360,18 @@ pub fn isolate_base(
     ai: Option<&AiUse>,
     keep_alpha: bool,
 ) -> std::result::Result<(SegmentResult, String), String> {
-    // Never skip background removal based on outer alpha margins or border opaqueness:
-    // packs like iPrismos Dark have alpha==0 corners with an opaque inner plate.
-    let pre_plate_bbox = crate::ratio_lock::detect_existing_plate(img, false);
+    let already_transparent =
+        seg.mode != SegmentMode::None && crate::segment::has_real_transparent_background(img);
 
-    let eff_keep_alpha = keep_alpha;
+    // Pre-plated containers (transparent corners + closed uniform inner plate)
+    // still run plate detection & extraction; genuinely transparent subjects skip it.
+    let pre_plate_bbox = if already_transparent {
+        None
+    } else {
+        crate::ratio_lock::detect_existing_plate(img, false)
+    };
+
+    let eff_keep_alpha = keep_alpha || already_transparent;
     let eff = if eff_keep_alpha { SegmentOptions { mode: SegmentMode::KeepAlpha, ..seg.clone() } } else { seg.clone() };
     let ai = ai.filter(|_| !eff_keep_alpha);
     let key = cut_cache.map(|_| cut_key(img, seg, ai, eff_keep_alpha));
@@ -377,7 +384,32 @@ pub fn isolate_base(
 
     // Passaggio 2 & 3: Layer 1 transparent symbol extraction (NO forced full-bleed zoom bypass!)
     let mut handled_special = false;
-    let mut res = if !keep_alpha && seg.mode == SegmentMode::Auto {
+    let mut res = if already_transparent {
+        handled_special = true;
+        let (w32, h32) = img.dimensions();
+        let bbox = crate::imageops::alpha_bbox(img, 1).unwrap_or((0, 0, w32, h32));
+        let mut notes = vec![
+            crate::segment::NOTE_READY.to_string(),
+            crate::segment::NOTE_TRANSPARENT_PRESERVED.to_string(),
+        ];
+        if seg.mode == SegmentMode::RemoveBackground {
+            notes.push("sfondo già trasparente: rimozione saltata".to_string());
+        }
+        SegmentResult {
+            glyph: crate::imageops::crop(img, bbox.0, bbox.1, bbox.2, bbox.3),
+            bbox,
+            source_size: (w32, h32),
+            confidence: 1.0,
+            ambiguous: false,
+            method: if keep_alpha || seg.mode == SegmentMode::KeepAlpha {
+                "alpha".into()
+            } else {
+                "ready".into()
+            },
+            notes,
+            ratio_lock: None,
+        }
+    } else if !keep_alpha && seg.mode == SegmentMode::Auto {
         let preplated_res = pre_plate_bbox.and_then(|pbox| {
             crate::ratio_lock::extract_preplated_1_to_1(img, pbox).map(|(glyph_1to1, gbox, lock)| {
                 handled_special = true;
@@ -596,7 +628,12 @@ pub fn compose_canvas(
     backdrop: Option<[u8; 4]>,
 ) -> (RgbaImage, Vec<String>) {
     let fx = &cfg.effects;
-    if res.ratio_lock.is_none() {
+    let preserve_transparent = res
+        .notes
+        .iter()
+        .any(|n| n == crate::segment::NOTE_TRANSPARENT_PRESERVED)
+        || crate::segment::has_real_transparent_background(img);
+    if res.ratio_lock.is_none() && !preserve_transparent {
         let _ = crate::core_v2::strip_sticker_outline(&mut res.glyph);
         let _ = crate::enhancer::strip_corner_badge(&mut res.glyph);
         let _ = crate::enhancer::strip_drop_shadow(&mut res.glyph);
@@ -612,7 +649,8 @@ pub fn compose_canvas(
     // where ratio_lock keeps exact 1:1 target dimensions). Avoid double-resampling medium icons
     // unless the user enabled the enhancer or the cut-out glyph is very low-res (< 96px).
     let is_full_bleed = res.ratio_lock.as_ref().is_some_and(|l| l.is_full_bleed);
-    let was_cut_out = res.method != "alpha" && !is_full_bleed;
+    let was_cut_out =
+        res.method != "alpha" && res.method != "ready" && !preserve_transparent && !is_full_bleed;
     let user_mode = crate::enhancer::EnhanceMode::from_sharpen(fx.sharpen);
     let enhance_mode = if user_mode != crate::enhancer::EnhanceMode::Off {
         user_mode

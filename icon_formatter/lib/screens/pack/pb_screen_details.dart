@@ -829,8 +829,8 @@ extension _PbScreenDetails on _PackBuilderScreenState {
   };
 
   /// Picks one of the generated icons: assigned to the app, or, with
-  /// [variant], kept as one of its extra icons.
-  Future<void> _pick(PbRow r, {bool variant = false}) async {
+  /// [variant], kept as one of its extra icons. Returns the picked icon.
+  Future<PbIcon?> _pick(PbRow r, {bool variant = false}) async {
     final picked = await showAppDialog<PbIcon>(
       context: context,
       builder: (ctx) {
@@ -917,12 +917,13 @@ extension _PbScreenDetails on _PackBuilderScreenState {
         );
       },
     );
-    if (picked == null) return;
+    if (picked == null) return null;
     if (!variant) {
       c.assign(r, picked);
     } else if (picked.path == null || !c.addVariant(r, picked.path!)) {
       if (mounted) showMsg(context, S.pack2VariantiMax);
     }
+    return picked;
   }
 
   /// "Use for other apps": the icon also goes to the apps picked here.

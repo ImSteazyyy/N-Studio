@@ -91,8 +91,8 @@ void main() {
       ),
     );
     final m = NavMetrics.current;
-    // pill + gap + jump column (two buttons, gap, margin) + air
-    expect(dock.bottom, greaterThanOrEqualTo(m.pillH + m.barGap + m.jumpColumn));
+    // 1.2.0 design: pill + gap + 8 dp (76 dp at scale 1.0)
+    expect(dock.bottom, greaterThanOrEqualTo(m.pillH + m.barGap + 8.0));
   });
 
   testWidgets('cleaning card is one 56 dp row: line and bar share a centre line', (

@@ -440,7 +440,7 @@ class _PackConsistencySheetState extends State<PackConsistencySheet> {
         showMsg(
           context,
           S.consApplicataMsg(n),
-          actionLabel: S.annulla,
+          actionLabel: S.btnAnnulla,
           onAction: () => unawaited(c.undoLastConsistencyFix()),
         );
       }

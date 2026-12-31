@@ -222,9 +222,12 @@ pub struct AiResult {
     pub uncertain: bool,
 }
 
-/// True when the source already is a cut-out glyph (transparent border and
-/// the deterministic isolation keeps alpha as is).
+/// True when the source needs background/plate removal (false when it already
+/// has a real transparent background and is not a pre-plated container).
 pub fn removal_needed(src: &RgbaImage) -> bool {
+    if crate::segment::has_real_transparent_background(src) {
+        return false;
+    }
     let (w, h) = src.dimensions();
     let mut border = 0u32;
     let mut clear = 0u32;

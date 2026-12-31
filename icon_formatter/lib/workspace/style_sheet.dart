@@ -25,6 +25,7 @@ Future<void> showStyleSheet(
   required WorkspaceController c,
   bool showModes = true,
   VoidCallback? onOpenBases,
+  VoidCallback? onChangeBackground,
   Widget Function(StateSetter setSheet)? modeChooser,
 }) {
   final opened = _plateSignature(c);
@@ -84,6 +85,25 @@ Future<void> showStyleSheet(
                         ),
                         child: ShapeRiskDisclaimerBanner(),
                       ),
+                      if (onChangeBackground != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpace.lg,
+                            0,
+                            AppSpace.lg,
+                            AppSpace.sm,
+                          ),
+                          child: NSecondaryButton(
+                            key: const ValueKey('style-change-bg'),
+                            icon: Icons.format_paint_outlined,
+                            label: S.ux1bChangeBg,
+                            expand: true,
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              onChangeBackground();
+                            },
+                          ),
+                        ),
                       // icons waiting to be processed: the four looks are one tap away
                       if (c.active.isNotEmpty && c.processed.isEmpty)
                         ImportStyleCard(c: c),

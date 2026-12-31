@@ -90,17 +90,26 @@ class NavPill extends StatelessWidget {
     final n = icons.length;
     final tab = m.tabWidthFor(n, screenW);
     final radius = BorderRadius.circular(m.pillH / 2);
-    // real frosted glass (Nothing Gallery style): translucent blur showing colorful icons softly beneath
-    final glass = t.navPill.withValues(alpha: 0.42);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    // Nothing Gallery frosted glass pill (matched to Andrea's reference screenshot):
+    // stronger milky frosted blur, strictly borderless, and a dark translucent
+    // disc behind the active icon.
+    final glass = isDark
+        ? t.card.withValues(alpha: 0.44)
+        : t.navPill.withValues(alpha: 0.56);
+    final activeDiscColor = isDark
+        ? t.page.withValues(alpha: 0.62)
+        : t.shadow.withValues(alpha: 0.14);
+    final activeIconColor = isDark ? t.text : t.fg;
+    final idleIconColor = isDark ? t.text.withValues(alpha: 0.72) : t.text2;
     return Container(
-      // the shadow sits outside the clip, so the frosted edge stays crisp
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: t.shadow.withValues(alpha: 0.14),
+            color: t.shadow.withValues(alpha: isDark ? 0.24 : 0.12),
             blurRadius: 24,
-            offset: const Offset(0, 6),
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -110,16 +119,15 @@ class NavPill extends StatelessWidget {
         child: ClipRRect(
           borderRadius: radius,
           child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            filter: ui.ImageFilter.blur(sigmaX: 34, sigmaY: 34),
             child: DecoratedBox(
-              // frosted fill only: no border, no rim
+              // Borderless frosted fill matching Nothing Gallery.
               decoration: BoxDecoration(color: glass, borderRadius: radius),
               child: Stack(
                 children: [
                   AnimatedPositioned(
                     key: const ValueKey('nav-highlight'),
                     duration: animate ? AppMotion.medium : Duration.zero,
-                    // a short spring: a small overshoot, settles in 250 ms
                     curve: Curves.easeOutBack,
                     left: m.pad + index * tab + (tab - m.disc) / 2,
                     top: (m.pillH - m.disc) / 2,
@@ -127,8 +135,7 @@ class NavPill extends StatelessWidget {
                     height: m.disc,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        // solid high-contrast pill for the active tab (Nothing gallery frosted dock)
-                        color: t.fg,
+                        color: activeDiscColor,
                         borderRadius: BorderRadius.circular(m.disc / 2),
                       ),
                     ),
@@ -157,8 +164,9 @@ class NavPill extends StatelessWidget {
                                         ? (selectedIcons?[i] ?? icons[i])
                                         : icons[i],
                                     size: m.icon,
-                                    // selected: filled and inverted against the solid active pill
-                                    color: i == index ? t.page : t.text2,
+                                    color: i == index
+                                        ? activeIconColor
+                                        : idleIconColor,
                                   ),
                                 ),
                               ),

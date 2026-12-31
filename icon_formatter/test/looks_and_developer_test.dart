@@ -91,12 +91,12 @@ void main() {
       expect(a.glyphGlow, isFalse);
     });
 
-    test('the looks survive a save and a load', () {
+    test('legacy dotMatrix stays false on load while glyphGlow persists', () {
       final a = Appearance()
         ..dotMatrix = true
         ..glyphGlow = true;
       final b = Appearance()..load(a.toJson());
-      expect(b.dotMatrix, isTrue);
+      expect(b.dotMatrix, isFalse);
       expect(b.glyphGlow, isTrue);
     });
 
@@ -189,7 +189,7 @@ void main() {
       );
     });
 
-    testWidgets('dot-matrix titles use Doto only while the option is on', (
+    testWidgets('large titles always use Inter even with legacy dotMatrix flag', (
       tester,
     ) async {
       _phone(tester);
@@ -197,24 +197,24 @@ void main() {
         MaterialApp(home: Scaffold(body: LargeHeader('Icons'))),
       );
       TextStyle? style() => tester.widget<Text>(find.text('Icons')).style;
-      expect(style()?.fontFamily, isNot(UiText.dotFamily));
+      expect(style()?.fontFamily, isNot('Doto'));
       AppState.I.update(() => AppState.I.appearance.dotMatrix = true);
       await tester.pump();
-      expect(style()?.fontFamily, 'Doto');
-      expect(style()?.fontFamilyFallback, ['Inter']);
+      expect(style()?.fontFamily, 'InstrumentSerif');
       expect(tester.takeException(), isNull);
-      AppState.I.update(() => AppState.I.appearance.dotMatrix = false);
-      await tester.pump();
-      expect(style()?.fontFamily, isNot('Doto'));
     });
-    test('the large title token picks Doto, serif or the heavy title', () {
+    test('the large title token uses InstrumentSerif and never Doto', () {
       const c = Color(0xFF000000);
       expect(
         UiText.largeTitle(nothing: true, dotMatrix: true, color: c).fontFamily,
-        'Doto',
+        'InstrumentSerif',
       );
       expect(
         UiText.largeTitle(nothing: true, dotMatrix: false, color: c).fontFamily,
+        'InstrumentSerif',
+      );
+      expect(
+        UiText.dotNumber(fontSize: 16, color: c).fontFamily,
         'Inter',
       );
       expect(
@@ -246,11 +246,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(AppState.I.appearance.dotMatrix, isFalse);
         expect(AppState.I.appearance.glyphGlow, isFalse);
+        expect(find.text(S.dotMatrixTitle), findsNothing);
 
-        await _scrollTo(tester, find.text(S.dotMatrixTitle));
-        await tester.tap(find.text(S.dotMatrixTitle));
+        await _scrollTo(tester, find.text(S.glyphGlowTitle));
+        await tester.tap(find.text(S.glyphGlowTitle));
         await tester.pumpAndSettle();
-        expect(AppState.I.appearance.dotMatrix, isTrue);
+        expect(AppState.I.appearance.glyphGlow, isTrue);
         expect(tester.takeException(), isNull);
       });
 

@@ -39,11 +39,13 @@ void main() {
         await tester.pumpWidget(app(const PackBuilderScreen()));
         await tester.pump(const Duration(milliseconds: 300));
         // the cards are built lazily: scroll down until the button exists
-        final altro = find.byKey(const ValueKey('pb-header-more'));
-        final list = find.byType(CustomScrollView).first;
-        for (var i = 0; i < 30 && altro.evaluate().isEmpty; i++) {
-          await tester.drag(list, const Offset(0, -300));
-          await tester.pump();
+        final altro = find.byKey(const ValueKey('pb-dock-more-pill'));
+        if (altro.evaluate().isEmpty) {
+          final list = find.byType(CustomScrollView).first;
+          for (var i = 0; i < 30 && altro.evaluate().isEmpty; i++) {
+            await tester.drag(list, const Offset(0, -300));
+            await tester.pump();
+          }
         }
         expect(altro, findsOneWidget);
         await tester.ensureVisible(altro);
@@ -51,7 +53,7 @@ void main() {
         await tester.tap(altro);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        expect(find.text(S.altro), findsWidgets);
+        expect(find.byKey(const ValueKey('pb-altro-verify')), findsOneWidget);
       });
 
       testWidgets('Settings fits at $scale in $style', (tester) async {

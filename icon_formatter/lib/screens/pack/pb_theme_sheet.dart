@@ -8,6 +8,7 @@ import '../../l10n/strings.dart';
 import '../../services/icon_theme_engine.dart';
 import '../../widgets/common.dart' show showMsg;
 import '../../widgets/liquid_glass.dart';
+import '../../widgets/menu_sheet.dart';
 import '../../widgets/n_components.dart';
 import 'pb_controller.dart';
 import 'pb_model.dart';
@@ -173,7 +174,7 @@ class ShapeRiskDisclaimerBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(top: 1),
+            padding: const EdgeInsets.only(top: AppSpace.xxs),
             child: Icon(
               Icons.info_outline_rounded,
               size: 18,
@@ -500,193 +501,254 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
               ],
             ),
             const SizedBox(height: AppSpace.sm),
-            const ShapeRiskDisclaimerBanner(),
-            const SizedBox(height: AppSpace.sm),
-            // Plain-language toggle for manually chosen icons
-            Container(
-              decoration: BoxDecoration(
-                color: t.card,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: NToggleTile(
-                key: const ValueKey('theme-include-protected'),
-                title: S.temaIconeIncludiProtette,
-                subtitle: S.temaIconeIncludiProtetteSub,
-                value: _includeProtected,
-                wrap: true,
-                onChanged: _loading || _applying
-                    ? null
-                    : (v) {
-                        setState(() => _includeProtected = v);
-                        _generatePreview();
-                      },
-              ),
-            ),
-            const SizedBox(height: AppSpace.sm),
-            if (_loading) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpace.sm),
-                decoration: BoxDecoration(
-                  color: t.card,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      S.temaIconeProgresso(_done, _total),
-                      style: TextStyle(
-                        fontSize: AppType.caption,
-                        fontWeight: FontWeight.w600,
-                        color: t.text,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.xs),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: _total == 0 ? null : _done / _total,
-                        minHeight: 4,
-                        backgroundColor: t.control,
-                        color: t.accentRed,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (hasAnyContent) const SizedBox(height: AppSpace.sm),
-            ],
-            if (!_loading && (rep == null || rep.totalPackRows == 0)) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpace.xl),
-                child: Text(
-                  S.temaIconeNessunaDaGenerare,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: AppType.body, color: t.text2),
-                ),
-              ),
-            ] else if (rep != null && (hasAnyContent || !_loading)) ...[
-              // Row 1: Wrapping filter chips so Full-image & counts are NEVER truncated
-              Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                children: [
-                  _FilterTabChip(
-                    key: const ValueKey('theme-tab-ready'),
-                    label: S.temaIconeTabPronte(ready.length),
-                    selected: _tab == _ThemeTab.ready,
-                    accentWhenSelected: false,
-                    onTap: () => setState(() => _tab = _ThemeTab.ready),
-                  ),
-                  _FilterTabChip(
-                    key: const ValueKey('theme-tab-review'),
-                    label: S.temaIconeTabControllare(review.length),
-                    selected: _tab == _ThemeTab.review,
-                    accentWhenSelected: review.isNotEmpty,
-                    onTap: () => setState(() => _tab = _ThemeTab.review),
-                  ),
-                  _FilterTabChip(
-                    key: const ValueKey('theme-tab-fullimage'),
-                    label: S.temaIconeTabFullImage(fullImg.length),
-                    selected: _tab == _ThemeTab.fullImage,
-                    accentWhenSelected: false,
-                    onTap: () => setState(() => _tab = _ThemeTab.fullImage),
-                  ),
-                  if (excludedTotal > 0)
-                    _FilterTabChip(
-                      key: const ValueKey('theme-tab-excluded'),
-                      label: S.temaIconeTabEscluse(excludedTotal),
-                      selected: _tab == _ThemeTab.excluded,
-                      accentWhenSelected: false,
-                      onTap: () => setState(() => _tab = _ThemeTab.excluded),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpace.sm),
-              // Row 2: Neutral backdrop segmented + compact selection menu in one row
-              Row(
-                children: [
-                  Expanded(
-                    child: _BackdropSegmented(
-                      active: _backdrop,
-                      onChanged: (m) => setState(() => _backdrop = m),
-                    ),
-                  ),
-                  if (hasSelectionActions) ...[
-                    const SizedBox(width: AppSpace.sm),
-                    PopupMenuButton<String>(
-                      key: const ValueKey('theme-selection-menu'),
-                      tooltip: S.temaIconeSelezioneMenu,
-                      onSelected: (v) => _handleSelectionAction(v, rep),
-                      itemBuilder: (_) => [
-                        if (hasReadable)
-                          PopupMenuItem(
-                            key: const ValueKey('theme-quick-readable'),
-                            value: 'readable',
-                            child: Text(S.temaIconeSelLeggibili),
+            Flexible(
+              child: CustomScrollView(
+                shrinkWrap: true,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const ShapeRiskDisclaimerBanner(),
+                        const SizedBox(height: AppSpace.sm),
+                        // Plain-language toggle for manually chosen icons
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.lg,
+                            vertical: AppSpace.xs,
                           ),
-                        if (hasPlateOnly)
-                          PopupMenuItem(
-                            key: const ValueKey('theme-quick-plateonly'),
-                            value: 'plateOnly',
-                            child: Text(S.temaIconeSelSoloPiatto),
+                          decoration: BoxDecoration(
+                            color: t.card,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
                           ),
-                        if (hasUncertainSelected)
-                          PopupMenuItem(
-                            key: const ValueKey('theme-quick-clear-uncertain'),
-                            value: 'clearUncertain',
-                            child: Text(S.temaIconeDeselIncerte),
-                          ),
-                      ],
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.md,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.control,
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(
-                            color: t.text3.withValues(alpha: 0.18),
+                          child: NToggleTile(
+                            key: const ValueKey('theme-include-protected'),
+                            title: S.temaIconeIncludiProtette,
+                            subtitle: S.temaIconeIncludiProtetteSub,
+                            value: _includeProtected,
+                            wrap: true,
+                            onChanged: _loading || _applying
+                                ? null
+                                : (v) {
+                                    setState(() => _includeProtected = v);
+                                    _generatePreview();
+                                  },
                           ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              S.temaIconeSelezioneMenu,
+                        const SizedBox(height: AppSpace.sm),
+                        if (_loading) ...[
+                          Container(
+                            padding: const EdgeInsets.all(AppSpace.sm),
+                            decoration: BoxDecoration(
+                              color: t.card,
+                              borderRadius: BorderRadius.circular(AppRadius.md),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  S.temaIconeProgresso(_done, _total),
+                                  style: TextStyle(
+                                    fontSize: AppType.caption,
+                                    fontWeight: FontWeight.w600,
+                                    color: t.text,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpace.xs),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: LinearProgressIndicator(
+                                    value: _total == 0 ? null : _done / _total,
+                                    minHeight: 4,
+                                    backgroundColor: t.control,
+                                    color: t.accentRed,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (hasAnyContent)
+                            const SizedBox(height: AppSpace.sm),
+                        ],
+                        if (!_loading &&
+                            (rep == null || rep.totalPackRows == 0)) ...[
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpace.xl,
+                            ),
+                            child: Text(
+                              S.temaIconeNessunaDaGenerare,
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: AppType.label,
-                                fontWeight: FontWeight.w600,
-                                color: t.text,
+                                fontSize: AppType.body,
+                                color: t.text2,
                               ),
                             ),
-                            const SizedBox(width: AppSpace.xs),
-                            Icon(
-                              Icons.expand_more_rounded,
-                              size: 16,
-                              color: t.text2,
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        ] else if (rep != null &&
+                            (hasAnyContent || !_loading)) ...[
+                          // Row 1: Wrapping filter chips so Full-image & counts are NEVER truncated
+                          Wrap(
+                            spacing: AppSpace.sm,
+                            runSpacing: AppSpace.xs,
+                            children: [
+                              _FilterTabChip(
+                                key: const ValueKey('theme-tab-ready'),
+                                label: S.temaIconeTabPronte(ready.length),
+                                selected: _tab == _ThemeTab.ready,
+                                accentWhenSelected: false,
+                                onTap: () =>
+                                    setState(() => _tab = _ThemeTab.ready),
+                              ),
+                              _FilterTabChip(
+                                key: const ValueKey('theme-tab-review'),
+                                label: S.temaIconeTabControllare(review.length),
+                                selected: _tab == _ThemeTab.review,
+                                accentWhenSelected: review.isNotEmpty,
+                                onTap: () =>
+                                    setState(() => _tab = _ThemeTab.review),
+                              ),
+                              _FilterTabChip(
+                                key: const ValueKey('theme-tab-fullimage'),
+                                label: S.temaIconeTabFullImage(fullImg.length),
+                                selected: _tab == _ThemeTab.fullImage,
+                                accentWhenSelected: false,
+                                onTap: () =>
+                                    setState(() => _tab = _ThemeTab.fullImage),
+                              ),
+                              if (excludedTotal > 0)
+                                _FilterTabChip(
+                                  key: const ValueKey('theme-tab-excluded'),
+                                  label: S.temaIconeTabEscluse(excludedTotal),
+                                  selected: _tab == _ThemeTab.excluded,
+                                  accentWhenSelected: false,
+                                  onTap: () =>
+                                      setState(() => _tab = _ThemeTab.excluded),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                          // Row 2: Neutral backdrop segmented + compact selection menu in one row
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _BackdropSegmented(
+                                  active: _backdrop,
+                                  onChanged: (m) =>
+                                      setState(() => _backdrop = m),
+                                ),
+                              ),
+                              if (hasSelectionActions) ...[
+                                const SizedBox(width: AppSpace.sm),
+                                Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    key: const ValueKey('theme-selection-menu'),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.sm,
+                                    ),
+                                    onTap: () async {
+                                      final v = await showMenuSheet<String>(
+                                        context,
+                                        title: S.temaIconeSelezioneMenu,
+                                        rows: (sheet) => [
+                                          if (hasReadable)
+                                            MenuRow(
+                                              key: const ValueKey(
+                                                'theme-quick-readable',
+                                              ),
+                                              icon: Icons.auto_awesome_outlined,
+                                              title: S.temaIconeSelLeggibili,
+                                              onTap: () => Navigator.of(
+                                                sheet,
+                                              ).pop('readable'),
+                                            ),
+                                          if (hasPlateOnly)
+                                            MenuRow(
+                                              key: const ValueKey(
+                                                'theme-quick-plateonly',
+                                              ),
+                                              icon: Icons.layers_outlined,
+                                              title: S.temaIconeSelSoloPiatto,
+                                              onTap: () => Navigator.of(
+                                                sheet,
+                                              ).pop('plateOnly'),
+                                            ),
+                                          if (hasUncertainSelected)
+                                            MenuRow(
+                                              key: const ValueKey(
+                                                'theme-quick-clear-uncertain',
+                                              ),
+                                              icon: Icons.filter_alt_off_outlined,
+                                              title: S.temaIconeDeselIncerte,
+                                              onTap: () => Navigator.of(
+                                                sheet,
+                                              ).pop('clearUncertain'),
+                                            ),
+                                        ],
+                                      );
+                                      if (v != null && mounted) {
+                                        _handleSelectionAction(v, rep);
+                                      }
+                                    },
+                                    child: Container(
+                                      height: 36,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpace.md,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: t.control,
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.sm,
+                                        ),
+                                        border: Border.all(
+                                          color: t.text3.withValues(alpha: 0.18),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            S.temaIconeSelezioneMenu,
+                                            style: TextStyle(
+                                              fontSize: AppType.label,
+                                              fontWeight: FontWeight.w600,
+                                              color: t.text,
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpace.xs),
+                                          Icon(
+                                            Icons.expand_more_rounded,
+                                            size: 16,
+                                            color: t.text2,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: AppSpace.sm),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
+                  if (rep != null && (hasAnyContent || !_loading))
+                    _buildActiveListSliver(
+                      context,
+                      rep: rep,
+                      ready: ready,
+                      review: review,
+                      fullImg: fullImg,
+                      exclDrafts: exclDrafts,
+                      exclEntries: exclEntries,
+                    ),
                 ],
               ),
-              const SizedBox(height: AppSpace.sm),
-              Flexible(
-                child: _buildActiveList(
-                  context,
-                  rep: rep,
-                  ready: ready,
-                  review: review,
-                  fullImg: fullImg,
-                  exclDrafts: exclDrafts,
-                  exclEntries: exclEntries,
-                ),
-              ),
-            ],
+            ),
             const SizedBox(height: AppSpace.md),
             Row(
               children: [
@@ -731,7 +793,7 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
     );
   }
 
-  Widget _buildActiveList(
+  Widget _buildActiveListSliver(
     BuildContext context, {
     required ThemeCounterpartPreviewReport rep,
     required List<ThemeCounterpartDraft> ready,
@@ -744,17 +806,18 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
     if (_tab == _ThemeTab.excluded) {
       final total = exclDrafts.length + exclEntries.length;
       if (total == 0) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
-          child: Text(
-            S.temaIconeNessunaDaGenerare,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.body, color: t.text2),
+        return SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+            child: Text(
+              S.temaIconeNessunaDaGenerare,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: AppType.body, color: t.text2),
+            ),
           ),
         );
       }
-      return ListView.separated(
-        shrinkWrap: true,
+      return SliverList.separated(
         itemCount: total,
         separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
         itemBuilder: (_, i) {
@@ -775,18 +838,19 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
     };
 
     if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
-        child: Text(
-          S.temaIconeNessunaDaGenerare,
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: AppType.body, color: t.text2),
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.lg),
+          child: Text(
+            S.temaIconeNessunaDaGenerare,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: AppType.body, color: t.text2),
+          ),
         ),
       );
     }
 
-    return ListView.separated(
-      shrinkWrap: true,
+    return SliverList.separated(
       itemCount: list.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpace.sm),
       itemBuilder: (_, i) => _draftCard(context, list[i], rep.duplicateNames),
@@ -909,36 +973,41 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
-              PopupMenuButton<IconThemeTransformMode>(
-                key: ValueKey('theme-mode-menu-${d.row.original.key}'),
-                enabled: !recomputing && !_applying,
-                tooltip: S.temaIconeModoTitolo,
-                onSelected: (m) => _changeMode(d, m),
-                itemBuilder: (_) => [
-                  for (final m in const [
-                    IconThemeTransformMode.plateOnly,
-                    IconThemeTransformMode.invertNeutralGlyph,
-                    IconThemeTransformMode.keepOriginal,
-                    IconThemeTransformMode.exclude,
-                  ])
-                    PopupMenuItem(
-                      key: ValueKey(
-                        'theme-mode-${d.row.original.key}-${m.name}',
-                      ),
-                      value: m,
-                      child: Row(
-                        children: [
-                          if (d.qa.appliedMode == m || d.modeOverride == m)
-                            Icon(Icons.check_rounded, size: 16, color: t.text)
-                          else
-                            const SizedBox(width: 16),
-                          const SizedBox(width: AppSpace.sm),
-                          Text(_modeLabel(m)),
-                        ],
-                      ),
-                    ),
-                ],
-                child: Container(
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: ValueKey('theme-mode-menu-${d.row.original.key}'),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  onTap: recomputing || _applying
+                      ? null
+                      : () async {
+                          final m = await showMenuSheet<IconThemeTransformMode>(
+                            context,
+                            title: S.temaIconeModoTitolo,
+                            rows: (sheet) => [
+                              for (final mode in const [
+                                IconThemeTransformMode.plateOnly,
+                                IconThemeTransformMode.invertNeutralGlyph,
+                                IconThemeTransformMode.keepOriginal,
+                                IconThemeTransformMode.exclude,
+                              ])
+                                MenuRow(
+                                  key: ValueKey(
+                                    'theme-mode-${d.row.original.key}-${mode.name}',
+                                  ),
+                                  icon:
+                                      (d.qa.appliedMode == mode ||
+                                          d.modeOverride == mode)
+                                      ? Icons.check_rounded
+                                      : Icons.circle_outlined,
+                                  title: _modeLabel(mode),
+                                  onTap: () => Navigator.of(sheet).pop(mode),
+                                ),
+                            ],
+                          );
+                          if (m != null && mounted) _changeMode(d, m);
+                        },
+                  child: Container(
                   height: 32,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
                   decoration: BoxDecoration(
@@ -967,6 +1036,7 @@ class _PackThemeCounterpartSheetState extends State<PackThemeCounterpartSheet> {
                     ],
                   ),
                 ),
+              ),
               ),
             ],
           ),

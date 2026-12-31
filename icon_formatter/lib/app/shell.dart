@@ -20,6 +20,7 @@ import '../widgets/liquid_glass.dart';
 import 'nav_pill.dart';
 import 'nav_scroll_top.dart';
 import '../widgets/tour2_visibility.dart';
+import '../widgets/secondary_dock.dart';
 import '../widgets/toasts.dart';
 import 'state.dart';
 import '../l10n/strings.dart';
@@ -190,7 +191,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (upVisible)
+                    if (upVisible && dests[index].id != 'builder')
                       NavScrollTop(
                         visible: upVisible,
                         idle: idle,
@@ -260,12 +261,14 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    SecondaryDockSlot.hosted = true;
     _fiveTabs = AppState.I.appearance.navLayout5Tabs;
     dests = _destsFor(fiveTabs: _fiveTabs);
     // Home is always Icons in the center (index 1 in 3-tab, index 2 in 5-tab).
     final iconsIdx = dests.indexWhere((d) => d.id == 'builder');
     index = iconsIdx >= 0 ? iconsIdx : 0;
     _pager = PageController(initialPage: index);
+    _pager.addListener(_syncDockPresence);
     studioShown.value = dests[index].id == 'studio';
     AppState.I.addListener(_onNavLayoutChanged);
     // after the first frame: "What is new" after an update, one message if the automatic backup fails
@@ -311,8 +314,26 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _go(id);
   }
 
+  void _syncDockPresence() {
+    final builderIdx = dests.indexWhere((d) => d.id == 'builder');
+    if (builderIdx < 0) {
+      Toasts.secondaryDockPresence.value = 0.0;
+      return;
+    }
+    final page = _pager.hasClients && _pager.position.haveDimensions
+        ? (_pager.page ?? index.toDouble())
+        : index.toDouble();
+    final next = (1.0 - (page - builderIdx).abs()).clamp(0.0, 1.0);
+    if ((Toasts.secondaryDockPresence.value - next).abs() > 0.001) {
+      Toasts.secondaryDockPresence.value = next;
+    }
+  }
+
   @override
   void dispose() {
+    SecondaryDockSlot.hosted = false;
+    SecondaryDockSlot.content.value = null;
+    _pager.removeListener(_syncDockPresence);
     AppState.I.removeListener(_onNavLayoutChanged);
     if (Platform.isAndroid) PlatformService.listenLaunchAction(null);
     requestedTab.removeListener(_onRequestedTab);
@@ -380,6 +401,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       );
     } else {
       _pager.jumpToPage(i);
+      _syncDockPresence();
     }
   }
 
@@ -473,6 +495,47 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                   ),
                 ),
               ),
+              // Secondary dock physically anchored to the primary dock *behind* it.
+              // When switching sections it shrinks and slides down behind NavPill
+              // without sliding sideways with the PageView page.
+              if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                Positioned(
+                  left: kPageGutter,
+                  right: kPageGutter,
+                  bottom: inset + NavMetrics.current.stackH + AppSpace.sm,
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      tourOpen,
+                      navSwapped,
+                      Toasts.secondaryDockPresence,
+                      SecondaryDockSlot.content,
+                    ]),
+                    builder: (context, _) {
+                      if (tourOpen.value || navSwapped.value) {
+                        return const SizedBox.shrink();
+                      }
+                      final dockWidget = SecondaryDockSlot.content.value;
+                      if (dockWidget == null) return const SizedBox.shrink();
+                      final p = Toasts.secondaryDockPresence.value.clamp(
+                        0.0,
+                        1.0,
+                      );
+                      if (p <= 0.02) return const SizedBox.shrink();
+                      final dy = (1.0 - p) * 76.0;
+                      final sc = 0.72 + 0.28 * p;
+                      return Transform.translate(
+                        offset: Offset(0, dy),
+                        child: Transform.scale(
+                          scale: sc,
+                          child: IgnorePointer(
+                            ignoring: p < 0.15,
+                            child: dockWidget,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
               // typing (search): the keyboard owns the bottom, the bar steps aside
               if (MediaQuery.viewInsetsOf(context).bottom == 0)
                 Positioned(

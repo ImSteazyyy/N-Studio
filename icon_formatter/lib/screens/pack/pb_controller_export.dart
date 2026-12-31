@@ -444,6 +444,7 @@ extension PbControllerExport on PackBuilderController {
   Future<ExportResult?> export({
     bool onlyChanged = false,
     bool projectArchive = false,
+    bool asZip = true,
     List<PbRow>? onlyRows,
   }) async {
     final sourceRows =
@@ -476,7 +477,7 @@ extension PbControllerExport on PackBuilderController {
     final saved = await ExportService.exportDir(
       m.dir,
       name: name,
-      zip: true,
+      zip: asZip,
       zipExt: projectArchive ? '.npack.zip' : '.zip',
     );
     if (saved != null) {

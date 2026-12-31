@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../app/design_tokens.dart';
 import '../l10n/strings.dart';
 import '../screens/pack/pb_model.dart';
-import '../widgets/common.dart' show dockPadding, kTouchMin;
+import '../widgets/common.dart' show kTouchMin;
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 import 'extras_logic.dart';
 
 /// Smart Dock Customizer: pick up to [dockMaxSlots] apps, order them, see them
@@ -61,16 +63,18 @@ class _DockCustomizerViewState extends State<DockCustomizerView> {
     final t = context.tokens;
     final choices = _choices;
     final full = _picks.length >= _slots;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        dockPadding(context).bottom,
-      ),
+    final hasPicks = _picks.isNotEmpty;
+    return Stack(
       children: [
-        Text(S.xtDockSlots, style: UiText.sectionTitle(context)),
-        const SizedBox(height: AppSpace.sm),
+        ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg,
+            secondaryDockScrollBottom(context),
+          ),
+          children: [
+        SheetSectionLabel(S.xtDockSlots),
         NSegmented<int>(
           segments: [
             for (var n = dockMinSlots; n <= dockMaxSlots; n++)
@@ -79,15 +83,12 @@ class _DockCustomizerViewState extends State<DockCustomizerView> {
           selected: _slots,
           onChanged: _setSlots,
         ),
-        const SizedBox(height: AppSpace.lg),
+        const SizedBox(height: AppSpace.md),
         // mock dock: the plate of the pack, one slot per chosen app
-        Container(
+        SheetCard(
           key: const ValueKey('dock-preview'),
           padding: const EdgeInsets.all(AppSpace.md),
-          decoration: BoxDecoration(
-            color: t.card,
-            borderRadius: BorderRadius.circular(AppRadius.xl),
-          ),
+          radius: 20,
           child: Row(
             children: [
               for (var i = 0; i < _slots; i++)
@@ -113,11 +114,15 @@ class _DockCustomizerViewState extends State<DockCustomizerView> {
           ),
         ),
         const SizedBox(height: AppSpace.lg),
-        Text(S.xtDockOrder, style: UiText.sectionTitle(context)),
+        SheetSectionLabel(S.xtDockOrder),
         if (_picks.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-            child: Text(S.xtDockNone, style: TextStyle(color: t.text2)),
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xs),
+            child: Text(
+              S.xtDockNone,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: t.text2, fontSize: AppType.label),
+            ),
           )
         else
           ReorderableListView(
@@ -152,42 +157,86 @@ class _DockCustomizerViewState extends State<DockCustomizerView> {
             ],
           ),
         const SizedBox(height: AppSpace.lg),
-        Text(S.xtDockPick, style: UiText.sectionTitle(context)),
+        SheetSectionLabel(S.xtDockPick),
         if (choices.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
-            child: Text(S.xtNoApps, style: TextStyle(color: t.text2)),
-          ),
-        for (final r in choices)
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: kTouchMin),
-            child: CheckboxListTile(
-              key: ValueKey('dock-choice-${r.original.key}'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.trailing,
-              secondary: _icon(r, 36),
-              title: Text(
-                r.original.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              value: _picks.contains(r),
-              // a full dock takes no more apps: only the ones on it can be unticked
-              onChanged: (!full || _picks.contains(r)) && !widget.busy
-                  ? (_) => _toggle(r)
-                  : null,
+            child: Text(
+              S.xtNoApps,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: t.text2),
             ),
+          )
+        else
+          SheetGroupedList(
+            children: [
+              for (final r in choices)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 50),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: CheckboxListTile(
+                      key: ValueKey('dock-choice-${r.original.key}'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.lg,
+                      ),
+                      controlAffinity: ListTileControlAffinity.trailing,
+                      secondary: _icon(r, 34),
+                      title: Text(
+                        r.original.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      value: _picks.contains(r),
+                      // a full dock takes no more apps: only the ones on it can be unticked
+                      onChanged: (!full || _picks.contains(r)) && !widget.busy
+                          ? (_) => _toggle(r)
+                          : null,
+                    ),
+                  ),
+                ),
+            ],
           ),
-        const SizedBox(height: AppSpace.lg),
-        SizedBox(
-          height: kTouchMin,
-          child: NPrimaryButton(
-            key: const ValueKey('dock-apply'),
-            onPressed: widget.busy || _picks.isEmpty
+        ],
+      ),
+        Positioned(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: secondaryDockBottom(context),
+          child: SecondaryDock(
+            leadingIcon: Icons.clear_all_rounded,
+            leadingTooltip: S.svuota,
+            onLeadingTap: !hasPicks || widget.busy
+                ? null
+                : () => setState(() => _picks = []),
+            centerKey: const ValueKey('dock-apply'),
+            centerIcon: Icons.auto_awesome_outlined,
+            centerLabel: hasPicks
+                ? '${S.pbApplicaBreve} · ${_picks.length}'
+                : S.pbApplicaBreve,
+            centerActive: hasPicks,
+            centerBusy: widget.busy,
+            onCenterTap: widget.busy || !hasPicks
                 ? null
                 : () => widget.onApply(_picks),
-            icon: Icons.auto_awesome_outlined,
-            label: S.xtDockApply,
+            moreTooltip: S.xtDockSlots,
+            onMoreTap: () => showMenuSheet<void>(
+              context,
+              title: S.xtDockSlots,
+              rows: (sheet) => [
+                for (var n = dockMinSlots; n <= dockMaxSlots; n++)
+                  MenuRow(
+                    icon: n == _slots
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    title: '$n',
+                    onTap: () {
+                      Navigator.of(sheet).pop();
+                      _setSlots(n);
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ],

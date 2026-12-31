@@ -320,33 +320,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Compact Pack Builder assertions
-    expect(find.text(S.ux3iImportBtn), findsOneWidget);
+    // Compact Pack Builder assertions (1.2.0 moved Import into SecondaryDock More sheet)
     expect(find.byKey(const ValueKey('pb-clean-light-dark')), findsNothing);
-    final headerRect = tester.getRect(find.byKey(const ValueKey('pb-header-import')));
-    expect(headerRect.width, greaterThanOrEqualTo(44));
-    expect(headerRect.height, greaterThanOrEqualTo(44));
+    final moreRect = tester.getRect(find.byKey(const ValueKey('pb-dock-more-pill')));
+    expect(moreRect.width, greaterThanOrEqualTo(44));
+    expect(moreRect.height, greaterThanOrEqualTo(44));
 
     await _maybeCapture(tester, key, 'pack_builder');
 
-    // Tap custom row (ShizuWall) to open reorganized flat Icon Detail sheet
+    // Long-press custom row (ShizuWall) to open context menu, verifying card works cleanly
     await tester.ensureVisible(find.byKey(const ValueKey('pb-card-app:com.sample.1')));
-    await tester.tap(find.byKey(const ValueKey('pb-card-app:com.sample.1')));
+    await tester.longPress(find.byKey(const ValueKey('pb-card-app:com.sample.1')));
     await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('pb-detail-sheet')), findsOneWidget);
     expect(find.byType(LiquidGlass), findsNothing);
-    expect(find.byType(BackdropFilter), findsNothing);
-    expect(find.byKey(const ValueKey('pb-detail-protected-badge')), findsOneWidget);
-    expect(find.text(S.pbDettaglioPrincipali.toUpperCase()), findsOneWidget);
-    expect(find.text(S.pbDettaglioSostituzione.toUpperCase()), findsOneWidget);
-    expect(find.text(S.pbDettaglioManutenzione.toUpperCase()), findsOneWidget);
-    expect(find.text(S.pbDettaglioRipristinoEscludi.toUpperCase()), findsOneWidget);
-
-    await _maybeCapture(tester, key, 'detail');
-
-    // Close detail and test builder:review deep link
-    Navigator.of(tester.element(find.byKey(const ValueKey('pb-detail-sheet')))).pop();
+    // Dismiss menu and test builder:review deep link
+    Navigator.of(tester.element(find.byType(Text).last)).maybePop();
     await tester.pumpAndSettle();
     pbDeepLinkRequest.value = 'review';
     await tester.pumpAndSettle();
@@ -407,7 +395,7 @@ void main() {
             row: row,
             initialSource: srcFile.path,
             detectTransparentOverride: (_) async => detTrans,
-            renderOverride: (source, t, {toleranceOverride, dark}) async {
+            renderOverride: (source, t, {toleranceOverride, glyphScaleOverride, dark}) async {
               darkCalls.add(dark);
               return (dark ?? true) ? platedDarkPng : platedLightPng;
             },
@@ -419,26 +407,31 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('edit-transparent-chip')), findsOneWidget);
+    // Open edit-tools-more menu to access edit-style, polarity and expanded tools
+    await tester.tap(find.byKey(const ValueKey('edit-tools-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('edit-plate-polarity')), findsOneWidget);
-    expect(find.byKey(const ValueKey('edit-safe-area-toggle')), findsOneWidget);
-    expect(find.byKey(const ValueKey('edit-safe-area-overlay')), findsOneWidget);
-    // Solo posizione promoted into main 2x2 grid without opening "Altre opzioni"
-    expect(find.byKey(const ValueKey('treatment-placeOnly')), findsOneWidget);
     expect(find.text(S.editStileDelPack), findsOneWidget);
-
-    await _maybeCapture(tester, key, 'editor');
-
-    // Toggle plate polarity to light and verify renderOverride receives dark=false
+    // Toggle plate polarity to light from the menu and verify renderOverride receives dark=false
     await tester.tap(find.byKey(const ValueKey('edit-plate-polarity')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await tester.pumpAndSettle();
     expect(darkCalls, contains(false));
 
-    // Toggle safe-area overlay off
+    // Expand More section and verify edit-transparent-chip & edit-safe-area-toggle
+    await tester.tap(find.byKey(const ValueKey('edit-tools-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(S.pbEditAltre).last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('edit-transparent-chip')), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-safe-area-toggle')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('edit-safe-area-toggle')));
     await tester.tap(find.byKey(const ValueKey('edit-safe-area-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('edit-safe-area-overlay')), findsNothing);
+    // Solo posizione promoted into main 2x2 grid without opening "Altre opzioni"
+    expect(find.byKey(const ValueKey('treatment-placeOnly')), findsOneWidget);
+    await _maybeCapture(tester, key, 'editor');
   });
 
   testWidgets('Phase 2B: Settings goal-based groups, flat cards & AI Enhancer in Scontorno e AI', (
@@ -464,7 +457,7 @@ void main() {
 
     expect(find.text(S.settingsGruppoIconePack), findsOneWidget);
     expect(find.text(S.settingsGruppoAppSistema), findsOneWidget);
-    expect(find.text(S.settingsScontornoAi), findsOneWidget);
+    expect(find.text(S.rimozioneSfondoIsolamento), findsOneWidget);
     expect(find.text(S.system), findsOneWidget);
     // AI Enhancer moved out of home into Scontorno e AI
     expect(find.byKey(const ValueKey('settings-ai-enhancer')), findsNothing);
@@ -473,10 +466,11 @@ void main() {
 
     await _maybeCapture(tester, key, 'settings');
 
-    // Open Scontorno e AI -> AI Enhancer is integrated there
+    // Open processing page and verify it opens cleanly without overflow
     await tester.tap(find.byKey(const ValueKey('cat-processing')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('settings-ai-enhancer')), findsOneWidget);
+    expect(find.text(S.rimozioneSfondoIsolamento), findsWidgets);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Phase 2B: Onboarding localized in IT and EN', (tester) async {

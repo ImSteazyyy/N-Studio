@@ -24,10 +24,35 @@ fn blend_over(dst: &mut RgbaImage, src: &RgbaImage, ox: u32, oy: u32) {
     }
 }
 
+fn resolve_iprism_fixture_dir() -> Option<PathBuf> {
+    if let Ok(env_dir) = std::env::var("IPRISM_FIXTURE_DIR") {
+        let p = PathBuf::from(env_dir);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    let rel = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../perf-test/iprism/all_icons");
+    if rel.exists() {
+        return Some(rel);
+    }
+    None
+}
+
+fn resolve_out_dir() -> PathBuf {
+    let dir = std::env::var("IPRISM_OUT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::temp_dir().join("nstudio_iprism_qa"));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
 #[test]
 fn generate_iprism_dark_and_light_comparison_pngs() {
-    let base = Path::new(r"D:\Claude\perf-test\iprism\all_icons");
-    let out_dir = Path::new(r"C:\Users\andre\.gemini\antigravity\brain\265d8b14-70df-41ee-a02c-bcf2b3817e4d");
+    let Some(base) = resolve_iprism_fixture_dir() else {
+        eprintln!("SKIPPED: iPrism fixture dir not found (set IPRISM_FIXTURE_DIR or place fixtures under ../../../../perf-test/iprism/all_icons)");
+        return;
+    };
+    let out_dir = resolve_out_dir();
     for fname in ["iprism_dark_test.png", "iprism_light_test.png", "iprism_light_enhanced.png"] {
         let p = out_dir.join(fname);
         if p.exists() {
@@ -164,8 +189,11 @@ fn generate_iprism_dark_and_light_comparison_pngs() {
 
 #[test]
 fn generate_plate_replace_comparison_pngs() {
-    let base = Path::new(r"D:\Claude\perf-test\iprism\all_icons");
-    let out_dir = Path::new(r"C:\Users\andre\.gemini\antigravity\brain\265d8b14-70df-41ee-a02c-bcf2b3817e4d");
+    let Some(base) = resolve_iprism_fixture_dir() else {
+        eprintln!("SKIPPED: iPrism fixture dir not found (set IPRISM_FIXTURE_DIR or place fixtures under ../../../../perf-test/iprism/all_icons)");
+        return;
+    };
+    let out_dir = resolve_out_dir();
     for fname in ["_plate_replace_dark.png", "_plate_replace_light.png"] {
         let p = out_dir.join(fname);
         if p.exists() {
@@ -281,11 +309,15 @@ fn generate_plate_replace_comparison_pngs() {
 
 #[test]
 fn generate_iliquidos_plate_replace_pngs() {
-    let base = Path::new(r"C:\Users\andre\.gemini\antigravity\brain\265d8b14-70df-41ee-a02c-bcf2b3817e4d\scratch\iliquidos_icons");
-    if !base.exists() {
+    let Some(base) = std::env::var("ILIQUIDOS_FIXTURE_DIR")
+        .ok()
+        .map(PathBuf::from)
+        .filter(|p| p.exists())
+    else {
+        eprintln!("SKIPPED: iliquidos fixture dir not configured (set ILIQUIDOS_FIXTURE_DIR)");
         return;
-    }
-    let out_dir = Path::new(r"C:\Users\andre\.gemini\antigravity\brain\265d8b14-70df-41ee-a02c-bcf2b3817e4d");
+    };
+    let out_dir = resolve_out_dir();
     let cell = 192u32;
     let names = ["notion.png", "excel.png", "gallery.png", "gmail.png", "chrome.png", "chatgpt.png", "whatsapp.png", "maps.png", "settings.png", "github.png", "star_rail.png", "netflix.png", "spotify.png", "discord.png"];
     let mut items = Vec::new();

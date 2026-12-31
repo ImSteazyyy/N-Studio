@@ -1963,4 +1963,18 @@ class S {
   static String get creaStudioSub => current.creaStudioSub;
   static String get creaWidgetSub => current.creaWidgetSub;
   static String get creaStrumentiSez => current.creaStrumentiSez;
+  static String get editScalaSingola => current.editScalaSingola;
+  static String get editScalaSingolaHint => current.editScalaSingolaHint;
+  static String get editMatchedVia => current.editMatchedVia;
+  static String get editProtettaBadge => current.editProtettaBadge;
+  static String get editAutoContropartiTitolo => current.editAutoContropartiTitolo;
+  static String get editAutoContropartiHint => current.editAutoContropartiHint;
+  static String get editAutoContropartiBtn => current.editAutoContropartiBtn;
+  static String get editSalvaPngSingola => current.editSalvaPngSingola;
+  static String get editEsportataPng => current.editEsportataPng;
+  static String get editEsclusaMsg => current.editEsclusaMsg;
+  static String get editInclusaMsg => current.editInclusaMsg;
+  static String get editRinominataMsg => current.editRinominataMsg;
+  static String get editVarianteMsg => current.editVarianteMsg;
+  static String get editAssegnataMsg => current.editAssegnataMsg;
 }

@@ -32,8 +32,7 @@ class PackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final body = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.sm,
+        vertical: AppSpace.md,
       ),
       child: Row(
         children: [

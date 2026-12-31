@@ -3828,4 +3828,32 @@ class StringsFr extends Strings {
   String get creaWidgetSub => 'Créer ou gérer vos widgets d’accueil';
   @override
   String get creaStrumentiSez => 'Outils';
+  @override
+  String get editScalaSingola => 'Échelle du symbole';
+  @override
+  String get editScalaSingolaHint => 'Cette icône uniquement, indépendante des autres';
+  @override
+  String get editMatchedVia => 'Associée via';
+  @override
+  String get editProtettaBadge => 'Manuelle protégée';
+  @override
+  String get editAutoContropartiTitolo => 'Contreparties auto';
+  @override
+  String get editAutoContropartiHint => 'Uniquement au clic : met à jour la paire clair/sombre. Les manuelles restent protégées.';
+  @override
+  String get editAutoContropartiBtn => 'Appliquer Auto contreparties';
+  @override
+  String get editSalvaPngSingola => 'Enregistrer PNG seul';
+  @override
+  String get editEsportataPng => 'PNG enregistré';
+  @override
+  String get editEsclusaMsg => 'Icône exclue du pack';
+  @override
+  String get editInclusaMsg => 'Icône incluse dans le pack';
+  @override
+  String get editRinominataMsg => 'Nom mis à jour';
+  @override
+  String get editVarianteMsg => 'Variante mise à jour';
+  @override
+  String get editAssegnataMsg => 'Icône remplacée';
 }

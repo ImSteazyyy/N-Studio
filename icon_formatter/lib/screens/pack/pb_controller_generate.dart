@@ -646,14 +646,10 @@ extension PbControllerGenerate on PackBuilderController {
       _genById.remove(id);
       if (deleteFiles) {
         if (c['path'] != null) {
-          try {
-            File(c['path']!).deleteSync();
-          } catch (_) {}
+          unawaited(File(c['path']!).delete().then<void>((_) {}, onError: (_) {}));
         }
         if (c['src'] != null) {
-          try {
-            File(c['src']!).deleteSync();
-          } catch (_) {}
+          unawaited(File(c['src']!).delete().then<void>((_) {}, onError: (_) {}));
         }
       }
     }
@@ -712,6 +708,20 @@ extension PbControllerGenerate on PackBuilderController {
   }
 
   void assign(PbRow row, PbIcon g) {
+    final key = row.original.key;
+    // Replacing an icon via pack picker must drop any stale custom file entry
+    // so customSource() and the editor always reflect the newly selected icon.
+    final stale = custom.remove(key);
+    if (stale != null) {
+      _handEdit.remove(key);
+      _evictImage(stale['path']);
+      _evictImage(stale['src']);
+    }
+    final customId = 'custom:$key';
+    if (g.id != customId) {
+      generated.removeWhere((item) => item.id == customId);
+      _genById.remove(customId);
+    }
     _genById[g.id] = g;
     row.generatedId = g.id;
     row.baseGeneratedId = g.id;
@@ -723,8 +733,86 @@ extension PbControllerGenerate on PackBuilderController {
     if (row.original.path != null) unawaited(_rememberFingerprint(row.original));
     _recount();
     notifyListeners();
-    unawaited(flushPersist());
+    if (AppPaths.ready) unawaited(flushPersist());
     unawaited(syncCustomPackages());
+  }
+
+  /// Captures the current icon state (including custom file bytes if present)
+  /// so an Undo snackbar can revert even when replacing an existing custom icon.
+  PbEditUndoSnapshot captureEditUndo(PbRow row) {
+    final key = row.original.key;
+    final entry = custom[key];
+    Uint8List? pathBytes;
+    Uint8List? srcBytes;
+    final cp = entry?['path'];
+    if (cp != null && cp.isNotEmpty) {
+      try {
+        final f = File(cp);
+        if (f.existsSync()) pathBytes = f.readAsBytesSync();
+      } catch (_) {}
+    }
+    final cs = entry?['src'];
+    if (cs != null && cs.isNotEmpty) {
+      try {
+        final f = File(cs);
+        if (f.existsSync()) srcBytes = f.readAsBytesSync();
+      } catch (_) {}
+    }
+    return PbEditUndoSnapshot(
+      generatedId: row.generatedId,
+      baseGeneratedId: row.baseGeneratedId,
+      manual: row.manual,
+      customLocked: row.customLocked,
+      reason: row.reason,
+      customEntry: entry == null ? null : Map<String, String?>.from(entry),
+      customBytes: pathBytes,
+      customSrcBytes: srcBytes,
+    );
+  }
+
+  /// Restores [row] to a previously captured [PbEditUndoSnapshot].
+  Future<void> undoEditSnapshot(PbRow row, PbEditUndoSnapshot snap) async {
+    final key = row.original.key;
+    final currentEntry = custom.remove(key);
+    _handEdit.remove(key);
+    _evictImage(currentEntry?['path']);
+    _evictImage(currentEntry?['src']);
+    final customId = 'custom:$key';
+    generated.removeWhere((g) => g.id == customId);
+    _genById.remove(customId);
+
+    if (snap.customEntry != null) {
+      if (AppPaths.ready) await Directory(_customDir).create(recursive: true);
+      final restored = Map<String, String?>.from(snap.customEntry!);
+      final rp = restored['path'];
+      if (rp != null && rp.isNotEmpty && snap.customBytes != null) {
+        await File(rp).writeAsBytes(snap.customBytes!, flush: true);
+        _evictImage(rp);
+        ImageStamps.bump(rp);
+      }
+      final rs = restored['src'];
+      if (rs != null && rs.isNotEmpty && snap.customSrcBytes != null) {
+        await File(rs).writeAsBytes(snap.customSrcBytes!, flush: true);
+        _evictImage(rs);
+        ImageStamps.bump(rs);
+      }
+      custom[key] = restored;
+      _applyCustom(row);
+    } else {
+      row.generatedId = snap.generatedId;
+      row.baseGeneratedId = snap.baseGeneratedId;
+      row.manual = snap.manual;
+      row.customLocked = snap.customLocked;
+      row.reason = snap.reason;
+      if (!snap.customLocked) {
+        _clearCustomLock(row, deleteFiles: false);
+      }
+      _save(row);
+    }
+    _recount();
+    notifyListeners();
+    if (AppPaths.ready) await flushPersist();
+    await syncCustomPackages();
   }
 
   /// Per app: keep the white areas closed inside the symbol (Calendar's
@@ -807,13 +895,22 @@ extension PbControllerGenerate on PackBuilderController {
       _ => LucentStrategy.auto,
     };
     final overrideScale = glyphScaleOverride?.clamp(0.42, 0.92).toDouble();
+    int resolvePlateAlpha(int fallbackAlpha) {
+      final op = plate?.opacity;
+      if (op == null) return fallbackAlpha;
+      if (op <= 0.001) return 0;
+      return (op.clamp(0.12, 0.35) * 255.0).round().clamp(1, 255);
+    }
+
     var bg = s.background;
     if (dark != null && _packLook != null) {
       final l = lookInMode(_packLook!, dark: dark).toSettings();
+      final bd = l.backdrop;
+      final plateA = resolvePlateAlpha((bd >> 24) & 0xFF);
       bg = BackgroundSettings.lucent(
         params: LucentSettings(
           ink: l.ink,
-          backdrop: l.backdrop,
+          backdrop: (bd & 0x00FFFFFF) | (plateA << 24),
           shape: l.shape,
           customShape: l.customShape,
           nothingTone: l.nothingTone,
@@ -828,10 +925,12 @@ extension PbControllerGenerate on PackBuilderController {
       );
     } else if (bg is BackgroundSettings_Lucent) {
       final l = bg.params;
+      final bd = l.backdrop;
+      final plateA = resolvePlateAlpha((bd >> 24) & 0xFF);
       bg = BackgroundSettings.lucent(
         params: LucentSettings(
           ink: l.ink,
-          backdrop: l.backdrop,
+          backdrop: (bd & 0x00FFFFFF) | (plateA << 24),
           shape: l.shape,
           customShape: l.customShape,
           nothingTone: l.nothingTone,
@@ -880,11 +979,18 @@ extension PbControllerGenerate on PackBuilderController {
     String source,
     EditTreatment t,
     int size, {
+    double? glyphScaleOverride,
     bool? dark,
   }) {
     // "Originale" is the source itself: no engine call needed
     if (t == EditTreatment.raw) return File(source).readAsBytes();
-    return _renderEditAt(source, t, size, dark: dark);
+    return _renderEditAt(
+      source,
+      t,
+      size,
+      glyphScaleOverride: glyphScaleOverride,
+      dark: dark,
+    );
   }
 
   Future<Uint8List> _renderEditAt(
@@ -900,15 +1006,18 @@ extension PbControllerGenerate on PackBuilderController {
       await importAsPng(src: source, dest: dest);
       return File(dest).readAsBytes();
     }
+    final editDir = await AppPaths.I.workDir('edit');
     if (t == EditTreatment.placeOnly) {
-      // own file per size: a thumbnail and the big preview may run at once
-      final dest = p.join(
-        await AppPaths.I.workDir('edit'),
-        'place${size ?? ''}.png',
-      );
+      // Whole icon resized on the fixed Lucent plate; strip any pre-baked
+      // translucent plate from the source so lowering Symbol scale only
+      // scales the glyph/content and never produces a double plate.
+      final dest = p.join(editDir, 'place${size ?? ''}.png');
       await importAsPng(src: source, dest: dest);
+      final cleaned = await stripPreBakedLucentPlate(
+        await File(dest).readAsBytes(),
+      );
       return composeGlyphPng(
-        glyphPng: await File(dest).readAsBytes(),
+        glyphPng: cleaned,
         settings: editSettings(
           t,
           size: size,
@@ -918,8 +1027,42 @@ extension PbControllerGenerate on PackBuilderController {
         ),
       );
     }
+    if (t == EditTreatment.fullBleed) {
+      // Full icon on the fixed Lucent plate: strips any pre-baked translucent
+      // plate from the source so the outer squircle plate stays fixed and
+      // Symbol scale only scales the content inside it.
+      final dest = p.join(editDir, 'full${size ?? ''}.png');
+      await importAsPng(src: source, dest: dest);
+      final cleaned = await stripPreBakedLucentPlate(
+        await File(dest).readAsBytes(),
+      );
+      final s = editSettings(
+        EditTreatment.placeOnly,
+        size: size,
+        toleranceOverride: toleranceOverride,
+        glyphScaleOverride: glyphScaleOverride,
+        dark: dark,
+      );
+      return _renderFullBleedOnPlate(
+        cleaned,
+        s,
+        glyphScale: glyphScaleOverride,
+      );
+    }
+    // Strip any pre-baked translucent plate from custom/saved sources before
+    // running Automatic / Symbol only so we never composite a double plate.
+    var effectiveSource = source;
+    try {
+      final srcBytes = await File(source).readAsBytes();
+      final cleaned = await stripPreBakedLucentPlate(srcBytes);
+      if (!identical(cleaned, srcBytes)) {
+        final cleanPath = p.join(editDir, 'clean_${p.basename(source)}');
+        await File(cleanPath).writeAsBytes(cleaned, flush: true);
+        effectiveSource = cleanPath;
+      }
+    } catch (_) {}
     final r = await previewFile(
-      path: source,
+      path: effectiveSource,
       settings: editSettings(
         t,
         size: size,
@@ -931,10 +1074,112 @@ extension PbControllerGenerate on PackBuilderController {
     return r.png;
   }
 
+  Future<Uint8List> _renderFullBleedOnPlate(
+    Uint8List srcBytes,
+    ProcessSettings settings, {
+    double? glyphScale,
+  }) async {
+    final targetSize = settings.size.clamp(64, 1024);
+    final srcCodec = await ui.instantiateImageCodec(srcBytes);
+    final srcFrame = await srcCodec.getNextFrame();
+    final srcImg = srcFrame.image;
+    try {
+      final wf = targetSize.toDouble();
+      final hf = targetSize.toDouble();
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec, Rect.fromLTWH(0, 0, wf, hf));
+
+      // Exact squircle matching Rust lucent.rs (exponent 4.25, full-bleed plate).
+      final bg = settings.background;
+      final shape = bg is BackgroundSettings_Lucent
+          ? bg.params.shape
+          : LucentShape.squircle;
+      final plateRect = Rect.fromLTWH(0, 0, wf, hf);
+      final clipPath = Path();
+      if (shape == LucentShape.circle) {
+        clipPath.addOval(plateRect);
+      } else {
+        final half = wf * 0.5;
+        final cx = half;
+        final cy = half;
+        const exp = 4.25;
+        const steps = 128;
+        for (var i = 0; i <= steps; i++) {
+          final theta = (i / steps) * 6.283185307179586;
+          final ct = math.cos(theta);
+          final st = math.sin(theta);
+          final sx = ct < 0 ? -1.0 : 1.0;
+          final sy = st < 0 ? -1.0 : 1.0;
+          final px = cx + sx * math.pow(ct.abs(), 2.0 / exp) * half;
+          final py = cy + sy * math.pow(st.abs(), 2.0 / exp) * half;
+          if (i == 0) {
+            clipPath.moveTo(px, py);
+          } else {
+            clipPath.lineTo(px, py);
+          }
+        }
+        clipPath.close();
+      }
+      canvas.clipPath(clipPath);
+
+      // Fixed full-squircle Lucent plate painted first so lowering Symbol scale
+      // only scales the content, never the outer plate (alpha 0 = no plate).
+      if (bg is BackgroundSettings_Lucent) {
+        final bd = bg.params.backdrop;
+        if (((bd >> 24) & 0xFF) > 0) {
+          canvas.drawPath(
+            clipPath,
+            Paint()
+              ..color = Color(bd)
+              ..style = PaintingStyle.fill,
+          );
+        }
+      }
+
+      // Cover-fit original image filling edges, scaled by the glyph slider.
+      final defaultScale = defaultEditGlyphScale();
+      final zoom = glyphScale == null
+          ? 1.0
+          : (glyphScale / defaultScale).clamp(0.75, 1.45);
+      final srcW = srcImg.width.toDouble();
+      final srcH = srcImg.height.toDouble();
+      final baseFactor = (plateRect.width / srcW) > (plateRect.height / srcH)
+          ? (plateRect.width / srcW)
+          : (plateRect.height / srcH);
+      final drawW = srcW * baseFactor * zoom;
+      final drawH = srcH * baseFactor * zoom;
+      final dst = Rect.fromCenter(
+        center: plateRect.center,
+        width: drawW,
+        height: drawH,
+      );
+      canvas.drawImageRect(
+        srcImg,
+        Rect.fromLTWH(0, 0, srcW, srcH),
+        dst,
+        Paint()..filterQuality = FilterQuality.high,
+      );
+
+      final outImg = await rec.endRecording().toImage(targetSize, targetSize);
+      try {
+        final bd = await outImg.toByteData(format: ui.ImageByteFormat.png);
+        return bd?.buffer.asUint8List() ?? srcBytes;
+      } finally {
+        outImg.dispose();
+      }
+    } finally {
+      srcImg.dispose();
+    }
+  }
+
   /// Confirms a hand-made icon for [row]: stored in the app folder, linked
   /// to the app's package/activity and used by every export and by the pack
   /// applied on the phone. The previous choice is kept for "Ripristina".
-  Future<void> applyEdit(PbRow row, Uint8List png) async {
+  Future<void> applyEdit(
+    PbRow row,
+    Uint8List png, {
+    double? glyphScale,
+  }) async {
     _handEdit.remove(row.original.key);
     await Directory(_customDir).create(recursive: true);
     final name =
@@ -968,11 +1213,13 @@ extension PbControllerGenerate on PackBuilderController {
         await File(old!['src']!).delete();
       } catch (_) {}
     }
+    final clampedScale = glyphScale?.clamp(0.42, 0.92).toDouble();
     custom[row.original.key] = {
       'path': path,
       'prev': prev,
       'src': ?src,
       if (le != null) 'treatment': le.$2.name,
+      if (clampedScale != null) 'glyphScale': clampedScale.toStringAsFixed(3),
     };
     final id = 'custom:${row.original.key}';
     generated.removeWhere((g) => g.id == id);
@@ -991,25 +1238,211 @@ extension PbControllerGenerate on PackBuilderController {
     await syncCustomPackages();
   }
 
-  /// Source and treatment of [row]'s hand-made icon, when its source file is there.
+  /// Per-icon symbol scale persisted in [custom] (null = pack default).
+  double? customGlyphScale(PbRow row) {
+    final raw = custom[row.original.key]?['glyphScale'];
+    if (raw == null || raw.isEmpty) return null;
+    final parsed = double.tryParse(raw);
+    if (parsed == null) return null;
+    return parsed.clamp(0.42, 0.92).toDouble();
+  }
+
+  /// Current pack default symbol scale, used as the baseline for the slider.
+  double defaultEditGlyphScale() {
+    try {
+      final bg = editSettings(EditTreatment.auto).background;
+      if (bg is BackgroundSettings_Lucent) {
+        return bg.params.glyphScale.clamp(0.42, 0.92).toDouble();
+      }
+    } catch (_) {
+      // Uninitialized AppState (e.g. standalone widget tests) falls back cleanly.
+    }
+    return 0.72;
+  }
+
+  static final Map<String, Uint8List> _stripPlateCache = {};
+
+/// Detects and removes a pre-baked translucent Lucent squircle/circle plate
+/// from an already-plated custom source PNG while keeping the foreground glyph
+/// untouched. Returns the exact original [srcBytes] instance when no uniform
+/// translucent plate is detected (opaque icons and clean transparent glyphs
+/// pass through unchanged).
+Future<Uint8List> stripPreBakedLucentPlate(Uint8List srcBytes) async {
+  final cacheKey =
+      '${srcBytes.length}:${Object.hashAll(srcBytes.take(128))}:${Object.hashAll(srcBytes.skip(srcBytes.length > 128 ? srcBytes.length - 128 : 0))}';
+  final cached = _stripPlateCache[cacheKey];
+  if (cached != null) return cached;
+  try {
+    final codec = await ui.instantiateImageCodec(srcBytes);
+    final frame = await codec.getNextFrame();
+    final img = frame.image;
+    try {
+      final w = img.width;
+      final h = img.height;
+      if (w < 32 || h < 32) {
+        _stripPlateCache[cacheKey] = srcBytes;
+        return srcBytes;
+      }
+      final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (bd == null) return srcBytes;
+      final px = bd.buffer.asUint8List();
+
+      int alphaAt(int x, int y) => px[(y * w + x) * 4 + 3];
+
+      // 1. All four outer corners must be transparent (squircle/circle plate).
+      final cx = (w * 0.02).round().clamp(1, w - 2);
+      final cy = (h * 0.02).round().clamp(1, h - 2);
+      if (alphaAt(cx, cy) > 16 ||
+          alphaAt(w - 1 - cx, cy) > 16 ||
+          alphaAt(cx, h - 1 - cy) > 16 ||
+          alphaAt(w - 1 - cx, h - 1 - cy) > 16) {
+        _stripPlateCache[cacheKey] = srcBytes;
+        return srcBytes;
+      }
+
+      // 2. Sample the interior ring (inside the plate rim, outside the glyph).
+      final samples = <List<int>>[];
+      final x0 = (w * 0.09).round();
+      final x1 = (w * 0.91).round();
+      final y0 = (h * 0.09).round();
+      final y1 = (h * 0.91).round();
+      final stepX = ((x1 - x0) / 16).round().clamp(1, w);
+      final stepY = ((y1 - y0) / 16).round().clamp(1, h);
+
+      void sample(int x, int y) {
+        if (x < 0 || x >= w || y < 0 || y >= h) return;
+        final off = (y * w + x) * 4;
+        final a = px[off + 3];
+        if (a >= 16 && a <= 115) {
+          samples.add([px[off], px[off + 1], px[off + 2], a]);
+        }
+      }
+
+      for (var x = x0; x <= x1; x += stepX) {
+        sample(x, y0);
+        sample(x, y1);
+      }
+      for (var y = y0; y <= y1; y += stepY) {
+        sample(x0, y);
+        sample(x1, y);
+      }
+      if (samples.length < 16) {
+        _stripPlateCache[cacheKey] = srcBytes;
+        return srcBytes;
+      }
+
+      // Median color & alpha of the translucent ring pixels.
+      int medianOf(int idx) {
+        final vals = [for (final s in samples) s[idx]]..sort();
+        return vals[vals.length ~/ 2];
+      }
+
+      final pr = medianOf(0);
+      final pg = medianOf(1);
+      final pb = medianOf(2);
+      final pa = medianOf(3);
+
+      var matching = 0;
+      for (final s in samples) {
+        if ((s[0] - pr).abs() <= 24 &&
+            (s[1] - pg).abs() <= 24 &&
+            (s[2] - pb).abs() <= 24 &&
+            (s[3] - pa).abs() <= 24) {
+          matching++;
+        }
+      }
+      if (matching / samples.length < 0.60) {
+        _stripPlateCache[cacheKey] = srcBytes;
+        return srcBytes;
+      }
+
+      // 3. Remove the uniform translucent plate across the image.
+      final out = Uint8List.fromList(px);
+      var removed = 0;
+      for (var i = 0; i < out.length; i += 4) {
+        final a = out[i + 3];
+        if (a == 0) continue;
+        if (a <= pa + 26 &&
+            (out[i] - pr).abs() <= 28 &&
+            (out[i + 1] - pg).abs() <= 28 &&
+            (out[i + 2] - pb).abs() <= 28) {
+          out[i] = 0;
+          out[i + 1] = 0;
+          out[i + 2] = 0;
+          out[i + 3] = 0;
+          removed++;
+        }
+      }
+      if (removed < (w * h * 0.08).round()) {
+        _stripPlateCache[cacheKey] = srcBytes;
+        return srcBytes;
+      }
+
+      final comp = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        out,
+        w,
+        h,
+        ui.PixelFormat.rgba8888,
+        comp.complete,
+      );
+      final cleanImg = await comp.future;
+      try {
+        final encoded = await cleanImg.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        final res = encoded?.buffer.asUint8List() ?? srcBytes;
+        if (_stripPlateCache.length > 32) _stripPlateCache.clear();
+        _stripPlateCache[cacheKey] = res;
+        return res;
+      } finally {
+        cleanImg.dispose();
+      }
+    } finally {
+      img.dispose();
+    }
+  } catch (_) {
+    return srcBytes;
+  }
+}
+
+/// Source and treatment of [row]'s hand-made or Studio icon, when its file is there.
+  /// Priority: saved custom `src` -> saved custom `path` -> Studio output (`studio:*`).
   ({String src, EditTreatment treatment})? customSource(PbRow row) {
     final c = custom[row.original.key];
-    final src = c?['src'];
-    if (src == null || !File(src).existsSync()) return null;
     final t =
         EditTreatment.values
             .where((v) => v.name == c?['treatment'])
             .firstOrNull ??
         EditTreatment.auto;
-    return (src: src, treatment: t);
+    final src = c?['src'];
+    if (src != null && src.isNotEmpty && File(src).existsSync()) {
+      return (src: src, treatment: t);
+    }
+    final customPath = c?['path'];
+    if (customPath != null &&
+        customPath.isNotEmpty &&
+        File(customPath).existsSync()) {
+      return (src: customPath, treatment: t);
+    }
+    if (row.generatedId != null && row.generatedId!.startsWith('studio:')) {
+      final studioPath = generatedById(row.generatedId)?.path;
+      if (studioPath != null &&
+          studioPath.isNotEmpty &&
+          File(studioPath).existsSync()) {
+        return (src: studioPath, treatment: t);
+      }
+    }
+    return null;
   }
 
   /// Whether a saved hand edit shapes the hand-made icon of [row] (only for
   /// automatic cut-outs, where the editor applies). Cached until it changes.
   Future<bool> handEditSaved(PbRow row) {
     final s = customSource(row);
-    if (s == null || s.treatment != EditTreatment.auto)
+    if (s == null || s.treatment != EditTreatment.auto) {
       return Future.value(false);
+    }
     return _handEdit.putIfAbsent(
       row.original.key,
       () => editSaved(path: s.src, settings: editSettings(EditTreatment.auto)),
@@ -1245,10 +1678,10 @@ extension PbControllerGenerate on PackBuilderController {
       for (final r in rows) {
         final g = generatedById(r.generatedId);
         if (g == null || !g.id.startsWith('studio:')) continue;
-        if (g.darkPath != null && File(g.darkPath!).existsSync()) {
+        if (g.darkPath != null && await File(g.darkPath!).exists()) {
           darkVariantByKey[r.original.key] = g.darkPath!;
         }
-        if (g.lightPath != null && File(g.lightPath!).existsSync()) {
+        if (g.lightPath != null && await File(g.lightPath!).exists()) {
           lightVariantByKey[r.original.key] = g.lightPath!;
         }
       }
@@ -1288,8 +1721,8 @@ extension PbControllerGenerate on PackBuilderController {
           generatedFrom == null &&
           (g.id.startsWith('pk') || g.id.startsWith('g')) &&
           g.path != null &&
-          File(g.path!).existsSync();
-      // Option B: imported packs (e.g. iPrismos Dark) also go through the core
+          await File(g.path!).exists();
+      // Option B: imported packs (e.g. pre-plated dark packs) also go through the core
       // cutout + Plate-to-Plate Ratio Lock pipeline so Dark and Light share the
       // exact N-Studio plate while preserving original symbol proportions.
       // Reusing the original also preserves the ratio metadata in the native

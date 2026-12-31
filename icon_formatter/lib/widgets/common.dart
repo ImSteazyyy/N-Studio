@@ -15,6 +15,7 @@ import '../services/haptics.dart';
 import 'toasts.dart';
 import 'liquid_glass.dart';
 import 'n_components.dart';
+import 'secondary_dock.dart' show SecondaryDockScope;
 
 /// Height of every button in the app (pills, tool buttons, bars).
 const double kButtonHeight = 48;
@@ -615,8 +616,8 @@ class _SliderRowState extends State<SliderRow> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 24),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
             child: Row(
               children: [
                 if (widget.icon != null) ...[
@@ -936,44 +937,58 @@ Widget pageWithHeader(
   String? subtitle,
   // false on a bottom tab: the tab has no back arrow
   bool back = true,
-}) => Scaffold(
-  body: SafeArea(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            kPageGutter,
-            AppSpace.sm,
-            kPageGutter,
-            0,
+}) {
+  final inSheet = SecondaryDockScope.isInSheet(context);
+  return Scaffold(
+    backgroundColor: inSheet ? Colors.transparent : null,
+    body: SafeArea(
+      top: !inSheet,
+      bottom: !inSheet,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              kPageGutter,
+              0,
+              kPageGutter,
+              0,
+            ),
+            child: LargeHeader(
+              title,
+              onBack: (back && !inSheet)
+                  ? () => Navigator.of(context).maybePop()
+                  : null,
+              corner: corner,
+              subtitle: subtitle,
+            ),
           ),
-          child: LargeHeader(
-            title,
-            onBack: back ? () => Navigator.of(context).maybePop() : null,
-            corner: corner,
-            subtitle: subtitle,
-          ),
-        ),
-        Expanded(child: body),
-      ],
+          Expanded(child: body),
+        ],
+      ),
     ),
-  ),
-);
+  );
+}
 
-/// Bottom padding for a scrolling body (pre-restyle dock + safe clearance so
-/// the last row, Info, Privacy and Novità are never covered by the dock).
-EdgeInsets dockPadding(BuildContext context) {
-  final m = NavMetrics.current;
+/// Single bottom clearance for scrolling bodies above the floating dock.
+/// Uses [AppSpace.sm] on top of [NavMetrics.stackH] so the visual gap above
+/// the painted pill matches the 16 dp lateral gutter (~47 px / 16.5 dp at 456 dpi).
+double dockScrollBottom(BuildContext context) {
   final bottom = MediaQuery.viewPaddingOf(context).bottom;
-  final dock = bottom + m.stackH + m.jumpColumn + 20 * m.scale;
+  final dock = bottom + NavMetrics.current.stackH + AppSpace.sm;
   final glass = GlassInsets.of(context);
+  return dock > glass ? dock : glass;
+}
+
+/// Padding for a scrolling body: 16 dp horizontal, 0 top (safe area + header
+/// handle the exact 16 dp visual gap), plus [dockScrollBottom] above the dock.
+EdgeInsets dockPadding(BuildContext context) {
   final gutter = pageGutter(context);
   return EdgeInsets.fromLTRB(
     gutter,
-    AppSpace.md,
+    0,
     gutter,
-    dock > glass ? dock : glass,
+    dockScrollBottom(context),
   );
 }
 
@@ -1501,6 +1516,7 @@ class LargeHeader extends StatelessWidget {
                   )
                 : UiText.screenTitle(context).copyWith(
                     fontSize: isTopLevel ? AppType.display : AppType.pageTitle,
+                    height: 1.0,
                   ),
           ),
         ),
@@ -1524,7 +1540,9 @@ class LargeHeader extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: BoxConstraints(
+              minHeight: (onBack != null || corner != null) ? 36 : 0,
+            ),
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -1536,8 +1554,8 @@ class LargeHeader extends StatelessWidget {
                   Positioned(
                     left: 0,
                     child: SizedBox(
-                      width: 40,
-                      height: 40,
+                      width: 36,
+                      height: 36,
                       child: IconButton(
                         key: const ValueKey('header-back'),
                         icon: const Icon(Icons.arrow_back_outlined, size: 22),
@@ -1618,7 +1636,7 @@ class SettingsCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.lg,
-                vertical: AppSpace.sm,
+                vertical: AppSpace.xs,
               ),
               decoration: BoxDecoration(
                 color: NothingColors.card,
@@ -1712,17 +1730,11 @@ class SettingsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gutter = pageGutter(context);
-    final glassBottom = 24 + GlassInsets.of(context);
-    final dockBottom =
-        MediaQuery.paddingOf(context).bottom +
-        NavMetrics.current.stackH +
-        AppSpace.xxl +
-        16;
-    final bottom = dockBottom > glassBottom ? dockBottom : glassBottom;
+    final bottom = dockScrollBottom(context);
     final body = ListView(
       padding: EdgeInsets.fromLTRB(
         gutter,
-        header == null ? 4 : 14,
+        AppSpace.lg,
         gutter,
         bottom,
       ),
@@ -1733,7 +1745,7 @@ class SettingsList extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.xl, 0, AppSpace.xl, 0),
+          padding: EdgeInsets.fromLTRB(gutter, AppSpace.lg, gutter, 0),
           child: header!,
         ),
         Expanded(

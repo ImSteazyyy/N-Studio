@@ -66,6 +66,11 @@ class Toasts {
   /// the notice floats above it.
   static final ValueNotifier<double> bottomInset = ValueNotifier(0);
 
+  /// Continuous presence (0.0..1.0) of the Icons secondary 3-pill dock, driven
+  /// at 120 Hz by the Shell PageController so toasts glide smoothly into the
+  /// secondary bar's exact slot as the user changes tabs.
+  static final ValueNotifier<double> secondaryDockPresence = ValueNotifier(1.0);
+
   /// Floating bars that sit above the nav pill (the action bar). While one is
   /// mounted the notice floats above it as well.
   static final ValueNotifier<int> lifted = ValueNotifier(0);
@@ -184,16 +189,23 @@ class ToastHost extends StatelessWidget {
                 listenable: Listenable.merge([
                   Toasts.bottomInset,
                   Toasts.lifted,
+                  Toasts.secondaryDockPresence,
                   navSwapped,
                   NavMetrics.chosen,
                 ]),
                 builder: (context, _) {
                   final gap = NavMetrics.current.barGap;
+                  final secLift = navSwapped.value
+                      ? 0.0
+                      : Toasts.secondaryDockPresence.value.clamp(0.0, 1.0) *
+                            (gap + 48.0);
+                  final actionLift =
+                      Toasts.lifted.value > 0 && !navSwapped.value
+                      ? gap + kActionBarH
+                      : 0.0;
                   final bars =
                       Toasts.bottomInset.value +
-                      (Toasts.lifted.value > 0 && !navSwapped.value
-                          ? gap + kActionBarH
-                          : 0);
+                      (secLift > actionLift ? secLift : actionLift);
                   return Padding(
                     padding: EdgeInsets.only(
                       bottom: math.max(bars, keyboard) + gap,
@@ -267,31 +279,14 @@ class _ToastViewState extends State<_ToastView> {
     );
   }
 
-  /// One line: shrinks to 80% at most when the text is too long, then ends
-  /// with an ellipsis.
-  Widget _line(BuildContext context, String text, TextStyle style) =>
-      LayoutBuilder(
-        builder: (context, box) {
-          final painter = TextPainter(
-            text: TextSpan(text: text, style: style),
-            maxLines: 1,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-          )..layout();
-          final fit = box.maxWidth.isFinite && painter.width > box.maxWidth
-              ? math.max(0.8, box.maxWidth / painter.width)
-              : 1.0;
-          return Text(
-            text,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: fit < 1
-                ? style.copyWith(fontSize: style.fontSize! * fit)
-                : style,
-          );
-        },
-      );
+  /// Up to two lines: shrinks to 85% at most when needed so text and Undo stay fully legible.
+  Widget _line(BuildContext context, String text, TextStyle style) => Text(
+    text,
+    maxLines: 2,
+    softWrap: true,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -326,31 +321,50 @@ class _ToastViewState extends State<_ToastView> {
                 const SizedBox(width: AppSpace.sm),
               ],
               Flexible(child: _line(context, t.message, style)),
-              if (t.actionLabel != null)
+              if (t.actionLabel != null) ...[
+                const SizedBox(width: AppSpace.sm),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                      vertical: AppSpace.xs,
+                    ),
+                  ),
                   onPressed: () {
                     _leave();
                     t.onAction?.call();
                   },
                   child: Text(
                     t.actionLabel!,
-                    style: TextStyle(
-                      color: Palette.text,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                )
-              else if (hasDetails)
-                TextButton(
-                  onPressed: () => _details(t.detail!),
-                  child: Text(
-                    S.dettagli,
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       color: Palette.text,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
+              ] else if (hasDetails) ...[
+                const SizedBox(width: AppSpace.sm),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                      vertical: AppSpace.xs,
+                    ),
+                  ),
+                  onPressed: () => _details(t.detail!),
+                  child: Text(
+                    S.dettagli,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: Palette.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

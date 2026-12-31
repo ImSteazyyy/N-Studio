@@ -148,11 +148,13 @@ void main() {
   setUp(() {
     Toasts.bottomInset.value = _navTop;
     Toasts.lifted.value = 0;
+    Toasts.secondaryDockPresence.value = 0;
   });
   tearDown(() {
     Toasts.dismiss();
     Toasts.bottomInset.value = 0;
     Toasts.lifted.value = 0;
+    Toasts.secondaryDockPresence.value = 0;
   });
 
   for (final phone in _phones) {
@@ -207,7 +209,7 @@ void main() {
     }
   }
 
-  _test('a long line stays one line, ends with an ellipsis at most', (t) async {
+  _test('a long line stays at most two lines, ends with an ellipsis at most', (t) async {
     await _size(t, _phones.first);
     await t.pumpWidget(_app(scale: 1.3));
     const long =
@@ -215,7 +217,7 @@ void main() {
     Toasts.show(long);
     await frames(t);
     final text = t.widget<Text>(find.text(long));
-    expect(text.maxLines, 1);
+    expect(text.maxLines, 2);
     expect(text.overflow, TextOverflow.ellipsis);
     expect(_pill(t).width, lessThanOrEqualTo(_phones.first.width * 0.85 + 0.5));
   });

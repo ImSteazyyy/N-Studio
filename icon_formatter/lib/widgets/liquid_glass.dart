@@ -158,6 +158,7 @@ Future<T?> showAppSheet<T>({
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    useRootNavigator: true,
     isScrollControlled: isScrollControlled,
     backgroundColor: Colors.transparent,
     elevation: 0,
@@ -171,43 +172,55 @@ Future<T?> showAppSheet<T>({
       // the room left below it, so its grabber and title never reach the clock
       final top = _statusBarInset(context);
       final screenH = MediaQuery.sizeOf(ctx).height;
+      final isDark = Theme.of(ctx).brightness == Brightness.dark;
+      final sheetBg = isDark ? ctx.tokens.card : theme.backgroundColor;
+      // Cap every bottom sheet at 78% of screen height (75–80% sweet spot)
+      // regardless of what individual callers pass.
+      final cappedFraction = maxFraction.clamp(0.0, 0.78);
       final maxH = [
-        screenH - top - 12 - bottom,
-        screenH * maxFraction,
+        screenH - top,
+        screenH * cappedFraction,
       ].reduce((a, b) => a < b ? a : b);
+      // Bottom-connected sheet: rises flush from the bottom edge (zero floating gap),
+      // rounded 30 dp top corners only, flat bottom anchored to the screen edge.
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, top, 12, 12 + bottom),
+        padding: EdgeInsets.only(top: top),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxH),
           child: Material(
-            color: theme.backgroundColor,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(r),
+            color: sheetBg,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(AppRadius.xl),
+              ),
             ),
             clipBehavior: Clip.antiAlias,
-            child: MediaQuery.removePadding(
-              context: ctx,
-              removeBottom: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (showDragHandle)
-                    Center(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(
-                          vertical: AppSpace.md,
-                        ),
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: ctx.tokens.handle,
-                          borderRadius: BorderRadius.circular(2),
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottom),
+              child: MediaQuery.removePadding(
+                context: ctx,
+                removeBottom: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (showDragHandle)
+                      Center(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(
+                            vertical: AppSpace.md,
+                          ),
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: ctx.tokens.handle,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
                         ),
                       ),
-                    ),
-                  Flexible(child: builder(ctx)),
-                ],
+                    Flexible(child: builder(ctx)),
+                  ],
+                ),
               ),
             ),
           ),

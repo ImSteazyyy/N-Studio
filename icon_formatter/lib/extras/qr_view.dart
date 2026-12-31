@@ -9,8 +9,10 @@ import '../app/models.dart';
 import '../app/state.dart';
 import '../l10n/strings.dart';
 import '../services/export_service.dart';
-import '../widgets/common.dart' show dockPadding, kTouchMin, showMsg;
+import '../widgets/common.dart' show kTouchMin, showMsg;
+import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 import 'extras_logic.dart';
 
 /// Shares a style preset as a QR code (or as its text code, for pasting).
@@ -98,14 +100,16 @@ class _QrSharePageState extends State<QrSharePage> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final code = presetCode([_preset]);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpace.lg,
-        AppSpace.lg,
-        AppSpace.lg,
-        dockPadding(context).bottom,
-      ),
+    return Stack(
       children: [
+        ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg,
+            secondaryDockScrollBottom(context),
+          ),
+          children: [
         DropdownButtonFormField<StylePreset>(
           key: const ValueKey('qr-preset'),
           initialValue: _preset,
@@ -124,84 +128,119 @@ class _QrSharePageState extends State<QrSharePage> {
         ),
         const SizedBox(height: AppSpace.lg),
         if (code == null)
-          Text(S.xtQrTooBig, style: TextStyle(color: t.warn))
+          Text(
+            S.xtQrTooBig,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: t.warn),
+          )
         else ...[
-          NGroupedCard(
-            padding: const EdgeInsets.all(AppSpace.lg),
-            children: [
-              Column(
-                children: [
-                  Container(
-                    key: const ValueKey('qr-code'),
-                    padding: const EdgeInsets.all(AppSpace.md),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                    ),
-                    child: QrImageView(
-                      data: code,
-                      size: 220,
-                      backgroundColor: Colors.white,
-                      errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    ),
+          SheetCard(
+            padding: const EdgeInsets.all(18),
+            radius: 22,
+            child: Column(
+              children: [
+                Container(
+                  key: const ValueKey('qr-code'),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
                   ),
-                  const SizedBox(height: AppSpace.md),
-                  Text(
-                    _preset.name,
-                    textAlign: TextAlign.center,
-                    style: UiText.sectionTitle(context),
+                  child: QrImageView(
+                    data: code,
+                    size: 184,
+                    backgroundColor: Colors.white,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
                   ),
-                  const SizedBox(height: AppSpace.md),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: NSecondaryButton(
-                          key: const ValueKey('qr-copy'),
-                          onPressed: () async {
-                            await Clipboard.setData(ClipboardData(text: code));
-                            if (context.mounted) showMsg(context, S.xtQrCopied);
-                          },
-                          icon: Icons.copy_rounded,
-                          label: S.xtQrCopy,
-                          expand: true,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: NPrimaryButton(
-                          onPressed: _saving ? null : () => _saveQr(code),
-                          busy: _saving,
-                          icon: Icons.save_alt_rounded,
-                          label: S.salvaPng,
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _preset.name,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ],
-        const SizedBox(height: AppSpace.md),
-        Text(S.xtQrSub, style: TextStyle(color: t.text2)),
-        const SizedBox(height: AppSpace.xl),
-        Text(S.xtQrPaste, style: UiText.sectionTitle(context)),
-        const SizedBox(height: AppSpace.sm),
-        TextField(
-          key: const ValueKey('qr-paste'),
-          controller: _paste,
-          minLines: 2,
-          maxLines: 4,
-          decoration: InputDecoration(hintText: presetCodePrefix),
+        const SizedBox(height: 8),
+        Text(
+          S.xtQrSub,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 12, color: t.text2),
+        ),
+        SheetSectionLabel(S.xtQrPaste),
+        SheetCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          radius: 16,
+          child: TextField(
+            key: const ValueKey('qr-paste'),
+            controller: _paste,
+            minLines: 2,
+            maxLines: 4,
+            decoration: InputDecoration(hintText: presetCodePrefix),
+          ),
         ),
         const SizedBox(height: AppSpace.md),
         SizedBox(
           height: kTouchMin,
-          child: NPrimaryButton(
+          child: NSecondaryButton(
             key: const ValueKey('qr-import'),
             onPressed: _import,
             icon: Icons.file_download_outlined,
             label: S.xtQrImport,
+            expand: true,
+          ),
+        ),
+      ],
+    ),
+        Positioned(
+          left: AppSpace.lg,
+          right: AppSpace.lg,
+          bottom: secondaryDockBottom(context),
+          child: SecondaryDock(
+            leadingKey: const ValueKey('qr-copy'),
+            leadingIcon: Icons.copy_rounded,
+            leadingTooltip: S.xtQrCopy,
+            onLeadingTap: code == null
+                ? null
+                : () async {
+                    await Clipboard.setData(ClipboardData(text: code));
+                    if (context.mounted) showMsg(context, S.xtQrCopied);
+                  },
+            centerIcon: Icons.save_alt_rounded,
+            centerLabel: S.salvaPng,
+            centerActive: code != null,
+            centerBusy: _saving,
+            onCenterTap: code == null || _saving ? null : () => _saveQr(code),
+            moreTooltip: S.altreAzioni,
+            onMoreTap: () => showMenuSheet<void>(
+              context,
+              title: S.xtQrTitle,
+              rows: (sheet) => [
+                MenuRow(
+                  icon: Icons.file_download_outlined,
+                  title: S.xtQrImport,
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    _import();
+                  },
+                ),
+                if (code != null)
+                  MenuRow(
+                    icon: Icons.copy_rounded,
+                    title: S.xtQrCopy,
+                    onTap: () async {
+                      Navigator.of(sheet).pop();
+                      await Clipboard.setData(ClipboardData(text: code));
+                      if (context.mounted) showMsg(context, S.xtQrCopied);
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
       ],

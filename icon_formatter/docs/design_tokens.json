@@ -6,76 +6,76 @@
       "dark": "#FF000000"
     },
     "card": {
-      "light": "#FFFCFCFC",
-      "dark": "#FF141414"
+      "light": "#FFFFFFFF",
+      "dark": "#FF121212"
     },
     "raised": {
-      "light": "#FFE9E9E9",
-      "dark": "#FF1C1C1C"
+      "light": "#FFE8E8E8",
+      "dark": "#FF1A1A1A"
     },
     "control": {
-      "light": "#FFE3E3E3",
-      "dark": "#FF292929"
+      "light": "#FFE2E2E2",
+      "dark": "#FF242424"
     },
     "tertiary": {
       "light": "#FFC8C8C8",
       "dark": "#FF323232"
     },
     "overlay": {
-      "light": "#FFF7F7F9",
-      "dark": "#FF1C1C1F"
+      "light": "#FFF5F5F5",
+      "dark": "#FF181818"
     },
     "menuTint": {
-      "light": "#FFE2E2E8",
-      "dark": "#FF2A2930"
+      "light": "#FFE6E6E6",
+      "dark": "#FF262626"
     },
     "toast": {
       "light": "#F2FFFFFF",
-      "dark": "#F2242329"
+      "dark": "#F21E1E1E"
     },
     "navPill": {
-      "light": "#99FFFFFF",
-      "dark": "#8C2E2E2E"
+      "light": "#D9FFFFFF",
+      "dark": "#D9161616"
     },
     "checkA": {
-      "light": "#FFD9D9DE",
-      "dark": "#FF55555C"
+      "light": "#FFDCDCDC",
+      "dark": "#FF6E6E6E"
     },
     "checkB": {
-      "light": "#FFF1F1F3",
-      "dark": "#FF3E3E44"
+      "light": "#FFF0F0F0",
+      "dark": "#FF8C8C8C"
     },
     "handle": {
       "light": "#FF888888",
       "dark": "#FF666666"
     },
     "text": {
-      "light": "#FF1C1C1C",
+      "light": "#FF0A0A0A",
       "dark": "#FFF2F2F2"
     },
     "text2": {
-      "light": "#FF484848",
-      "dark": "#FFC8C8C8"
+      "light": "#FF525252",
+      "dark": "#FFB0B0B0"
     },
     "text3": {
-      "light": "#FF6E6E6E",
-      "dark": "#FF929292"
+      "light": "#FF6B6B6B",
+      "dark": "#FF7D7D7D"
     },
     "fg": {
-      "light": "#FF111114",
+      "light": "#FF0A0A0A",
       "dark": "#FFFFFFFF"
     },
     "onFg": {
       "light": "#FFFFFFFF",
-      "dark": "#FF111114"
+      "dark": "#FF0A0A0A"
     },
     "on": {
-      "light": "#FF1C1C1C",
+      "light": "#FF0A0A0A",
       "dark": "#FFF2F2F2"
     },
     "onOn": {
       "light": "#FFFFFFFF",
-      "dark": "#FF000000"
+      "dark": "#FF0A0A0A"
     },
     "thumb": {
       "light": "#FFFFFFFF",
@@ -144,6 +144,7 @@
     "sm": 8.0,
     "md": 12.0,
     "lg": 16.0,
+    "page": 20.0,
     "xl": 24.0,
     "xxl": 32.0
   },
@@ -152,6 +153,7 @@
     "sm": 10.0,
     "md": 14.0,
     "lg": 20.0,
+    "card": 24.0,
     "xl": 28.0
   },
   "type": {

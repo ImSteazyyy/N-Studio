@@ -59,21 +59,21 @@ double _size(WidgetTester tester, String text) =>
 
 void main() {
   for (final scale in [1.0, 1.3]) {
-    testWidgets('menu look (text scale $scale): title 22 bold, sections 14 semibold, rows 56 dp+', (
+    testWidgets('menu look (text scale $scale): InstrumentSerif 30 title, caps caption sections, rows 48 dp+', (
       tester,
     ) async {
       await _open(tester, scale);
-      expect(_size(tester, 'Icons'), AppType.title);
-      expect(tester.widget<Text>(find.text('Icons')).style!.fontWeight, FontWeight.w700);
+      expect(_size(tester, 'Icons'), AppType.pageTitle);
+      expect(tester.widget<Text>(find.text('Icons')).style!.fontWeight, FontWeight.w400);
       expect(find.text('3'), findsOneWidget, reason: 'count chip');
-      final section = tester.widget<Text>(find.text('Selection'));
-      expect(section.style!.fontSize, AppType.label);
-      expect(section.style!.fontWeight, FontWeight.w700);
+      final section = tester.widget<Text>(find.text('SELECTION'));
+      expect(section.style!.fontSize, AppType.caption);
+      expect(section.style!.fontWeight, FontWeight.w600);
       for (final row in [
         find.byKey(const ValueKey('menu-Select all')),
         find.byKey(const ValueKey('menu-Clean again')),
       ]) {
-        expect(tester.getSize(row).height, greaterThanOrEqualTo(56));
+        expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
       }
       expect(tester.takeException(), isNull);
     });

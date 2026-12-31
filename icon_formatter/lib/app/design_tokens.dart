@@ -178,8 +178,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     menuTint: Color(0xFF262626),
     toast: Color(0xF21E1E1E),
     navPill: Color(0xD9161616),
-    checkA: Color(0xFF222222),
-    checkB: Color(0xFF1A1A1A),
+    checkA: Color(0xFF6E6E6E),
+    checkB: Color(0xFF8C8C8C),
     handle: Color(0xFF666666),
     text: Color(0xFFF2F2F2),
     text2: Color(0xFFB0B0B0),
@@ -268,9 +268,11 @@ extension AppTokensOf on BuildContext {
 abstract final class UiText {
   /// Screen heading: pre-Monolith title style.
   static TextStyle screenTitle(BuildContext context) => TextStyle(
-    fontSize: AppType.title,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    fontFamily: 'InstrumentSerif',
+    fontSize: 34,
+    fontWeight: FontWeight.w400,
+    letterSpacing: -0.3,
+    height: 1.05,
     color: context.tokens.text,
   );
 
@@ -332,50 +334,38 @@ abstract final class UiText {
   static TextStyle note(BuildContext context) =>
       TextStyle(fontSize: AppType.label, color: context.tokens.text2);
 
-  /// Font family of the dot-matrix titles (SIL OFL, assets/fonts/Doto-Variable.ttf).
-  static const String dotFamily = 'Doto';
+  /// Main UI font family (Inter, dot-matrix font removed across the app).
+  static const String dotFamily = 'Inter';
 
-  /// Numeric KPI/counter style using Doto dot-matrix (fallback to Inter).
+  /// Numeric KPI/counter style using Inter with tabular figures.
   static TextStyle dotNumber({
     required double fontSize,
     required Color color,
     FontWeight fontWeight = FontWeight.w600,
   }) => TextStyle(
     fontFamily: dotFamily,
-    fontFamilyFallback: const ['Inter'],
-    fontVariations: [FontVariation('wght', fontWeight.value.toDouble())],
+    fontFeatures: const [FontFeature.tabularFigures()],
+    fontWeight: fontWeight,
     fontSize: fontSize,
     letterSpacing: 0.2,
     height: 1.05,
     color: color,
   );
 
-  /// Large page title (LargeHeader). With the dot-matrix option on, Doto for Latin text;
-  /// other scripts fall back to Inter. Otherwise clean Inter sans-serif.
+  /// Large page title (LargeHeader), always using the clean main app font.
   static TextStyle largeTitle({
     required bool nothing,
     required bool dotMatrix,
     required Color color,
   }) {
-    if (dotMatrix) {
-      return TextStyle(
-        fontFamily: dotFamily,
-        fontFamilyFallback: const ['Inter'],
-        fontVariations: const [FontVariation('wght', 400)],
-        fontSize: AppType.display,
-        letterSpacing: 0,
-        height: 1.05,
-        color: color,
-      );
-    }
     return nothing
         ? TextStyle(
-            fontFamily: 'Inter',
-            fontSize: AppType.pageTitle,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.6,
+            fontFamily: 'InstrumentSerif',
+            fontSize: 34,
+            fontWeight: FontWeight.w400,
+            letterSpacing: -0.3,
             color: color,
-            height: 1.1,
+            height: 1.05,
           )
         : TextStyle(
             fontFamily: 'Inter',

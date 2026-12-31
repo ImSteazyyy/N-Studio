@@ -1,5 +1,6 @@
 import 'dart:ffi';
-import 'dart:io';
+
+import 'native_bridge_lib.dart';
 
 typedef _SetLightTuningNative = Void Function(Uint32, Uint8);
 typedef _SetLightTuningDart = void Function(int, int);
@@ -16,14 +17,8 @@ void syncLightTuningToNative({
   if (!_lookupAttempted) {
     _lookupAttempted = true;
     try {
-      final lib = Platform.isAndroid
-          ? DynamicLibrary.open('libicon_bridge.so')
-          : Platform.isWindows
-          ? DynamicLibrary.open('icon_bridge.dll')
-          : Platform.isLinux
-          ? DynamicLibrary.open('libicon_bridge.so')
-          : DynamicLibrary.process();
-      _cachedFn = lib.lookupFunction<_SetLightTuningNative, _SetLightTuningDart>(
+      final lib = openIconBridgeLibrary();
+      _cachedFn = lib?.lookupFunction<_SetLightTuningNative, _SetLightTuningDart>(
         'nstudio_set_light_tuning',
       );
     } catch (_) {

@@ -25,37 +25,37 @@ extension _PbScreenRows on _PackBuilderScreenState {
                       size: 28,
                     )));
 
-    // Card background deliberately contrasts with the translucent Lucent plate (#000000 / #F2F4F8 at 0x38)
-    // so every icon silhouette reads crisply in both Dark and Light previews.
+    // Neutral medium-dark tile (#28282E) so every icon's own translucent dark
+    // Lucent plate stays clearly visible without altering the icon itself.
     final isLightPage = Theme.of(context).brightness == Brightness.light;
     final tileBg = picked
-        ? t.accentRed.withValues(alpha: 0.16)
-        : (isLightPage ? const Color(0xFFFFFFFF) : const Color(0xFF1F2127));
+        ? t.accentRed.withValues(alpha: 0.20)
+        : (isLightPage ? const Color(0xFFFFFFFF) : const Color(0xFF28282E));
 
     return Material(
       key: ValueKey('pb-card-${r.original.id}'),
       color: tileBg,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.xl),
       clipBehavior: Clip.antiAlias,
       child: Builder(
         builder: (cctx) => InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: selecting ? () => _togglePick(r) : () => _details(r),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          onTap: selecting ? () => _togglePick(r) : () => _edit(r),
           onLongPress: () => _menu(r, anchorOf(cctx)),
           onSecondaryTap: () => _menu(r, anchorOf(cctx)),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(3, 8, 3, 6),
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.max,
+              mainAxisAlignment: MainAxisAlignment.start,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
                     SizedBox(
-                      width: 62,
-                      height: 62,
+                      width: 60,
+                      height: 60,
                       child: Center(child: img),
                     ),
                     // Show a subtle dot/badge ONLY for issues/review/missing/excluded (zero Matched noise).
@@ -92,39 +92,27 @@ extension _PbScreenRows on _PackBuilderScreenState {
                       ),
                   ],
                 ),
-                const SizedBox(height: 5),
-                Builder(
-                  builder: (_) {
-                    final label = c.nameOf(r);
-                    final style = TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: AppType.caption,
-                      letterSpacing: -0.2,
-                      height: 1.12,
-                      fontWeight: FontWeight.w500,
-                      color: t.text,
-                    );
-                    if (!label.contains(' ')) {
-                      return FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          softWrap: false,
-                          textAlign: TextAlign.center,
-                          style: style,
-                        ),
-                      );
-                    }
-                    return Text(
-                      label,
+                const SizedBox(height: 6),
+                // Fixed 2-line label slot so every icon stays aligned on the same row baseline.
+                SizedBox(
+                  height: 26,
+                  child: Center(
+                    child: Text(
+                      c.nameOf(r),
                       maxLines: 2,
                       softWrap: true,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: style,
-                    );
-                  },
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: AppType.caption,
+                        letterSpacing: -0.15,
+                        height: 1.12,
+                        fontWeight: FontWeight.w500,
+                        color: t.text,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -160,19 +148,93 @@ extension _PbScreenRows on _PackBuilderScreenState {
       case 'pick':
         await _pick(r);
       case 'exclude':
-        c.setExcluded(r, !r.excluded);
+        final prevExcluded = r.excluded;
+        c.setExcluded(r, !prevExcluded);
+        if (mounted) {
+          showMsg(
+            context,
+            !prevExcluded ? S.editEsclusaMsg : S.editInclusaMsg,
+            actionLabel: S.btnAnnulla,
+            onAction: () => c.setExcluded(r, prevExcluded),
+          );
+        }
     }
   }
 
   Future<void> _edit(PbRow r) async {
     c.clearFresh(r);
-    final png = await Navigator.of(context).push<Uint8List>(
-      MaterialPageRoute(
-        builder: (_) => IconEditPage(controller: c, row: r),
+    final undoSnap = c.captureEditUndo(r);
+    final res = await showCreateToolSheet<IconEditResult>(
+      context: context,
+      builder: (_) => IconEditPage(
+          controller: c,
+          row: r,
+          onChoosePackIcon: () => _pick(r),
+          onReuseForOthers: c.generatedById(r.generatedId) == null
+              ? null
+              : () => _alias(r),
+          onRefineCutout: () => _refineCutout(r),
+          onRename: () async {
+            final prevName = c.nameOf(r);
+            await _rename(r);
+            if (!mounted) return;
+            final nextName = c.nameOf(r);
+            if (nextName != prevName) {
+              showMsg(
+                context,
+                S.editRinominataMsg,
+                actionLabel: S.btnAnnulla,
+                onAction: () => c.setLabel(r, prevName),
+              );
+            }
+          },
+          onToggleExclude: () async {
+            final prevExcluded = r.excluded;
+            c.setExcluded(r, !prevExcluded);
+            if (mounted) {
+              showMsg(
+                context,
+                !prevExcluded ? S.editEsclusaMsg : S.editInclusaMsg,
+                actionLabel: S.btnAnnulla,
+                onAction: () => c.setExcluded(r, prevExcluded),
+              );
+            }
+          },
+          onRestoreCustom: () async {
+            await _run(() => c.restoreEdit(r));
+          },
+          onPickVariant: () => _pick(r, variant: true),
+          onGenerateFromApp: (dark) => _run(
+            () => c.generateFromOriginals(
+              only: [r],
+              dark: dark,
+              forceFromApp: true,
+              overwriteCustom: true,
+            ),
+          ),
+          onAutoCounterparts: (dark) => _run(() async {
+            if (c.hasThemePair(r)) {
+              await c.regenerateRowCounterpart(r);
+            } else {
+              await c.generateFromOriginals(
+                only: [r],
+                dark: dark,
+                forceFromApp: true,
+                overwriteCustom: !c.isUserCustomized(r),
+              );
+            }
+          }),
       ),
     );
-    if (png == null || !mounted) return;
-    await c.applyEdit(r, png);
+    if (res == null || !mounted) return;
+    await c.applyEdit(r, res.png, glyphScale: res.glyphScale);
+    if (!mounted) return;
+    showMsg(
+      context,
+      S.pbIconaAggiornata(c.nameOf(r)),
+      actionLabel: S.btnAnnulla,
+      onAction: () => unawaited(c.undoEditSnapshot(r, undoSnap)),
+    );
     await _refreshPack();
   }
 

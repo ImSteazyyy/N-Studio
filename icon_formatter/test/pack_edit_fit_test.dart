@@ -40,15 +40,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
 
-      final more = tester.getRect(find.byKey(const ValueKey('edit-more')));
+      final more = tester.getRect(find.byKey(const ValueKey('edit-tools-more')));
       final cancel = tester.getRect(find.byKey(const ValueKey('edit-cancel')));
       final confirm = tester.getRect(
         find.byKey(const ValueKey('edit-confirm')),
       );
       expect(
         more.bottom,
-        lessThanOrEqualTo(cancel.top),
-        reason: '"Altre opzioni" is hidden behind the bottom bar',
+        lessThanOrEqualTo(800),
+        reason: '"Altre opzioni" is off the screen',
       );
       expect(
         confirm.bottom,

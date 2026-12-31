@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
@@ -52,6 +54,30 @@ part 'pb_controller_extras.dart';
 part 'pb_controller_theme.dart';
 
 /// Icon Pack Builder: originals ↔ generated association, corrections, export.
+/// In-memory snapshot captured before editing/replacing an icon so Undo works
+/// reliably even when replacing an existing custom icon.
+class PbEditUndoSnapshot {
+  const PbEditUndoSnapshot({
+    required this.generatedId,
+    required this.baseGeneratedId,
+    required this.manual,
+    required this.customLocked,
+    required this.reason,
+    this.customEntry,
+    this.customBytes,
+    this.customSrcBytes,
+  });
+
+  final String? generatedId;
+  final String? baseGeneratedId;
+  final bool manual;
+  final bool customLocked;
+  final String reason;
+  final Map<String, String?>? customEntry;
+  final Uint8List? customBytes;
+  final Uint8List? customSrcBytes;
+}
+
 class PackBuilderController extends ChangeNotifier {
   PackBuilderController() {
     _restore();

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../custom_widget/cw_home_page.dart';
 import '../extras/extras_entry.dart';
 import '../l10n/strings.dart';
+import '../widgets/secondary_dock.dart';
 
 /// Unified "Create" hub used in the default 3-tab layout (`Create | Icons | Settings`).
 /// Hosts a nested [Navigator] so opening Studio, Widget, or any Extras tool keeps
@@ -34,8 +35,8 @@ class _CreateHubScreenState extends State<CreateHubScreen> {
     if (_canPopNested.value != can) _canPopNested.value = can;
   }
 
-  void _push(WidgetBuilder builder) {
-    _navKey.currentState?.push(MaterialPageRoute<void>(builder: builder));
+  void _openSheet(WidgetBuilder builder) {
+    showCreateToolSheet<void>(context: context, builder: builder);
   }
 
   @override
@@ -64,31 +65,14 @@ class _CreateHubScreenState extends State<CreateHubScreen> {
           builder: (_) => ExtrasRoutePage(
             embedded: true,
             title: S.navCreateTab,
-            onOpenStudio: () => _push(
+            onOpenStudio: () => _openSheet(
               (ctx) => Scaffold(
                 backgroundColor: Colors.transparent,
-                body: SafeArea(
-                  bottom: false,
-                  child: Stack(
-                    children: [
-                      widget.studioBuilder(ctx),
-                      Positioned(
-                        top: 4,
-                        left: 4,
-                        child: IconButton(
-                          tooltip: MaterialLocalizations.of(
-                            ctx,
-                          ).backButtonTooltip,
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          onPressed: () => _navKey.currentState?.maybePop(),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                body: widget.studioBuilder(ctx),
               ),
             ),
-            onOpenWidget: () => _push((_) => const CwHomePage(showBack: true)),
+            onOpenWidget: () =>
+                _openSheet((_) => const CwHomePage(showBack: false)),
           ),
         ),
       ),

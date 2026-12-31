@@ -62,12 +62,11 @@ class SettingsAutoBackupTile extends StatelessWidget {
               },
             ),
             if (dir != null)
-              ListTile(
-                minTileHeight: kRowMinHeight,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.folder_outlined),
-                title: Text(S.extra2BkAutoCartella),
-                subtitle: Text(dir),
+              NSettingsRow(
+                key: const ValueKey('settings-auto-backup-folder'),
+                icon: Icons.folder_outlined,
+                title: S.extra2BkAutoCartella,
+                subtitle: dir,
                 onTap: () => _pick(context),
               ),
           ],
@@ -410,7 +409,9 @@ class _SettingsDeveloperGroupState extends State<SettingsDeveloperGroup> {
     final st = AppState.I;
     return ListenableBuilder(
       listenable: st,
-      builder: (context, _) => SettingsCard(
+      builder: (context, _) => NGroupedCard(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+        dividerIndent: 48,
         children: [
           SettingSwitch(
             icon: Icons.speed_rounded,
@@ -429,79 +430,58 @@ class _SettingsDeveloperGroupState extends State<SettingsDeveloperGroup> {
           if (st.devCutoutNotes)
             FutureBuilder<int>(
               future: _cacheBytes,
-              builder: (context, snap) => Padding(
-                padding: const EdgeInsets.only(
-                  left: AppSpace.lg,
-                  right: AppSpace.lg,
-                  bottom: AppSpace.sm,
-                ),
-                child: Text(
-                  S.devCacheInfo(
-                    ((snap.data ?? 0) / (1024 * 1024)).toStringAsFixed(1),
-                  ),
-                  style: TextStyle(
-                    fontSize: AppType.body,
-                    color: context.tokens.text2,
-                  ),
+              builder: (context, snap) => NSettingsRow(
+                icon: Icons.storage_outlined,
+                title: S.cache,
+                subtitle: S.devCacheInfo(
+                  ((snap.data ?? 0) / (1024 * 1024)).toStringAsFixed(1),
                 ),
               ),
             ),
-          Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              key: const ValueKey('dev-clear-cache'),
-              leading: const Icon(Icons.delete_sweep_outlined),
-              title: Text(S.devClearCache),
-              subtitle: Text(S.devClearCacheSub),
-              onTap: () async {
-                if (!await confirm(
-                  context,
-                  S.eliminare(S.ux3cCutoutTitle),
-                  S.fileOriginaliNonVengonoToccati,
-                  ok: S.elimina,
-                  destructive: true,
-                )) {
-                  return;
-                }
-                await st.clearCutCache();
-                if (!context.mounted) return;
-                _refreshCache();
-                showMsg(context, S.devCacheCleared);
-              },
-            ),
+          NSettingsRow(
+            key: const ValueKey('dev-clear-cache'),
+            icon: Icons.delete_sweep_outlined,
+            title: S.devClearCache,
+            subtitle: S.devClearCacheSub,
+            onTap: () async {
+              if (!await confirm(
+                context,
+                S.eliminare(S.ux3cCutoutTitle),
+                S.fileOriginaliNonVengonoToccati,
+                ok: S.elimina,
+                destructive: true,
+              )) {
+                return;
+              }
+              await st.clearCutCache();
+              if (!context.mounted) return;
+              _refreshCache();
+              showMsg(context, S.devCacheCleared);
+            },
           ),
-          Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              key: const ValueKey('dev-reset-onboarding'),
-              leading: const Icon(Icons.restart_alt_rounded),
-              title: Text(S.devResetOnboarding),
-              subtitle: Text(S.devResetOnboardingSub),
-              onTap: () {
-                st.update(() => st.setupDone = false);
-                showMsg(context, S.devOnboardingReset);
-              },
-            ),
+          NSettingsRow(
+            key: const ValueKey('dev-reset-onboarding'),
+            icon: Icons.restart_alt_rounded,
+            title: S.devResetOnboarding,
+            subtitle: S.devResetOnboardingSub,
+            onTap: () {
+              st.update(() => st.setupDone = false);
+              showMsg(context, S.devOnboardingReset);
+            },
           ),
-          Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              key: const ValueKey('dev-export'),
-              leading: const Icon(Icons.bug_report_outlined),
-              title: Text(S.devExport),
-              subtitle: Text(S.devExportSub),
-              onTap: () => SettingsDiagnosticsTile.copyText(widget.version),
-            ),
+          NSettingsRow(
+            key: const ValueKey('dev-export'),
+            icon: Icons.bug_report_outlined,
+            title: S.devExport,
+            subtitle: S.devExportSub,
+            onTap: () => SettingsDiagnosticsTile.copyText(widget.version),
           ),
-          Material(
-            type: MaterialType.transparency,
-            child: ListTile(
-              key: const ValueKey('dev-hide'),
-              leading: const Icon(Icons.visibility_off_outlined),
-              title: Text(S.devHide),
-              subtitle: Text(S.devHideSub),
-              onTap: st.hideDeveloperOptions,
-            ),
+          NSettingsRow(
+            key: const ValueKey('dev-hide'),
+            icon: Icons.visibility_off_outlined,
+            title: S.devHide,
+            subtitle: S.devHideSub,
+            onTap: st.hideDeveloperOptions,
           ),
         ],
       ),

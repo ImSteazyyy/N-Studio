@@ -1919,6 +1919,20 @@ void main() {
         S.creaStudioSub,
         S.creaWidgetSub,
         S.creaStrumentiSez,
+        S.editScalaSingola,
+        S.editScalaSingolaHint,
+        S.editMatchedVia,
+        S.editProtettaBadge,
+        S.editAutoContropartiTitolo,
+        S.editAutoContropartiHint,
+        S.editAutoContropartiBtn,
+        S.editSalvaPngSingola,
+        S.editEsportataPng,
+        S.editEsclusaMsg,
+        S.editInclusaMsg,
+        S.editRinominataMsg,
+        S.editVarianteMsg,
+        S.editAssegnataMsg,
       ];
       for (final s in all) {
         expect(s.trim(), isNotEmpty);

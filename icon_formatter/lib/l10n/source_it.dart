@@ -3427,4 +3427,18 @@ class S {
   static const creaStudioSub = 'Pulisci o scontorna icone singole (priorità nel pack)';
   static const creaWidgetSub = 'Crea o gestisci i widget per la home';
   static const creaStrumentiSez = 'Strumenti';
+  static const editScalaSingola = 'Scala simbolo';
+  static const editScalaSingolaHint = 'Solo questa icona, indipendente dalle altre';
+  static const editMatchedVia = 'Abbinata via';
+  static const editProtettaBadge = 'Manuale protetta';
+  static const editAutoContropartiTitolo = 'Auto controparti';
+  static const editAutoContropartiHint = 'Parte solo al click: genera o aggiorna la coppia chiaro/scuro. Le icone manuali restano protette.';
+  static const editAutoContropartiBtn = 'Applica Auto controparti';
+  static const editSalvaPngSingola = 'Salva PNG singola';
+  static const editEsportataPng = 'PNG salvata';
+  static const editEsclusaMsg = 'Icona esclusa dal pack';
+  static const editInclusaMsg = 'Icona inclusa nel pack';
+  static const editRinominataMsg = 'Nome aggiornato';
+  static const editVarianteMsg = 'Variante aggiornata';
+  static const editAssegnataMsg = 'Icona sostituita';
 }

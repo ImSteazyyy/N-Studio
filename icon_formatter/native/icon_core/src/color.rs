@@ -9,6 +9,20 @@ pub fn srgb_to_linear(c: f32) -> f32 {
     }
 }
 
+/// Converts a single sRGB byte (`0..=255`) into linear light (`0.0..=1.0`).
+#[inline]
+pub fn srgb_u8_to_linear(u: u8) -> f32 {
+    srgb_to_linear(u as f32 / 255.0)
+}
+
+/// WCAG contrast ratio between two relative luminances.
+#[inline]
+pub fn contrast_ratio(l1: f32, l2: f32) -> f32 {
+    let hi = l1.max(l2);
+    let lo = l1.min(l2);
+    (hi + 0.05) / (lo + 0.05)
+}
+
 /// Lookup table for u8 sRGB -> linear.
 pub fn linear_lut() -> [f32; 256] {
     let mut t = [0f32; 256];

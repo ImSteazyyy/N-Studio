@@ -234,7 +234,7 @@ class NToggleTile extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.md),
             child: Row(
               children: [
                 if (icon != null) ...[
@@ -268,9 +268,7 @@ class NToggleTile extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           subtitle!,
-                          maxLines: 2,
                           softWrap: true,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppType.caption,
                             height: 1.25,
@@ -491,6 +489,21 @@ class NSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    if (onInfo == null && restoreLabel == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpace.sm, bottom: AppSpace.lg),
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: UiText.sectionTitle(context).copyWith(height: 1.0),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       height: height,
       child: LayoutBuilder(
@@ -746,7 +759,7 @@ class NSettingsRow extends StatelessWidget {
     this.subtitle,
     this.trailing,
     this.onTap,
-    this.padding = const EdgeInsets.symmetric(vertical: AppSpace.sm),
+    this.padding = const EdgeInsets.symmetric(vertical: AppSpace.md),
   });
 
   final IconData? icon;
@@ -787,9 +800,7 @@ class NSettingsRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      maxLines: 2,
                       softWrap: true,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: AppType.caption,
                         height: 1.25,
@@ -826,7 +837,7 @@ class NGroupedCard extends StatelessWidget {
     required this.children,
     this.padding = const EdgeInsets.symmetric(
       horizontal: AppSpace.lg,
-      vertical: 0,
+      vertical: AppSpace.xs,
     ),
     this.dividerIndent = AppSpace.lg,
   });

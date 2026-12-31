@@ -1013,7 +1013,12 @@ class WorkspaceView extends StatelessWidget {
         // it. The actions live in the header row ("..." opens the Altro menu).
         final under = GlassInsets.of(context);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpace.lg, 8, AppSpace.lg, 0),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.lg,
+            AppSpace.lg,
+            0,
+          ),
           child: Stack(
             children: [
               Column(
@@ -1675,7 +1680,7 @@ Future<void> showArrangeSheet(BuildContext context, WorkspaceController c) {
       builder: (ctx, _) => SafeArea(
         top: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.all(AppSpace.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,

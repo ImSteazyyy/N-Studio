@@ -232,3 +232,37 @@ fn soft_blob_alpha_ramp_has_no_dark_fringe() {
     assert!(ramp > 200, "expected a soft edge, got {ramp} ramp pixels");
     assert!(dark * 10 <= ramp, "dark fringe on {dark} of {ramp} soft-edge pixels");
 }
+
+#[test]
+fn soft_tile_has_no_bright_neutral_halo_on_dark_plate() {
+    let src = soft_tile(192);
+    let src_256 = imageops::resize(&src, 256, 256);
+    let out = render_auto(&src, &LucentParams::dark());
+    // Inspect pixels around the glow transition where the source is dark neutral
+    // (l <= 105, spread < 24) on the right half (x >= 135, away from the white glyph).
+    // Before Phase 4B, the whole_tile neutral lift turned this dark transition ring
+    // into a bright neutral halo (l >= 145). After Phase 4B, it stays dark/soft.
+    let mut bright_halo = 0usize;
+    let mut checked = 0usize;
+    for y in 20..236 {
+        for x in 135..236 {
+            let s = src_256.get_pixel(x, y);
+            let s_spread = s[0].max(s[1]).max(s[2]) - s[0].min(s[1]).min(s[2]);
+            let s_l = (s[0] as u32 + s[1] as u32 + s[2] as u32) / 3;
+            if s[3] >= 200 && s_spread < 24 && s_l <= 105 {
+                checked += 1;
+                let q = out.get_pixel(x, y);
+                let q_spread = q[0].max(q[1]).max(q[2]) - q[0].min(q[1]).min(q[2]);
+                let q_l = (q[0] as u32 + q[1] as u32 + q[2] as u32) / 3;
+                if q[3] >= 120 && q_spread < 28 && q_l >= 145 {
+                    bright_halo += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 1000, "expected dark neutral ring pixels in source, got {checked}");
+    assert!(
+        bright_halo <= 12,
+        "bright neutral halo around soft glow on dark plate: {bright_halo} of {checked} px"
+    );
+}

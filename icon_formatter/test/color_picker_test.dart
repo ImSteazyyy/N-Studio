@@ -51,6 +51,8 @@ void main() {
     expect(_swatch(tester), const Color(0xFF12AB34));
     expect(find.text(S.formatoRrggbb), findsNothing);
 
+    await tester.ensureVisible(find.text(S.applica));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(S.applica));
     await tester.pumpAndSettle();
     expect(await result, 0xFF12AB34);
@@ -95,6 +97,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('picker-hex')), '#00FF00');
     await tester.pump();
+    await tester.ensureVisible(find.text(S.annulla));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(S.annulla));
     await tester.pumpAndSettle();
     expect(await result, isNull);

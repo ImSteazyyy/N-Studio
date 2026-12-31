@@ -1355,6 +1355,9 @@ IconCounterpartResult _renderCounterpartFromUncomposited({
   final forcePlateOnly = modeOverride == IconThemeTransformMode.plateOnly;
   final forceInvertExposed =
       modeOverride == IconThemeTransformMode.invertNeutralGlyph;
+  final holeSolidThr = (u.semiTransparentPlate && u.srcPlateA <= 0.30)
+      ? 0.15
+      : 0.35;
 
   for (var i = 0; i < n; i++) {
     if (u.isNeutralPx[i] == 0 || visited[i] == 1) continue;
@@ -1368,7 +1371,7 @@ IconCounterpartResult _renderCounterpartFromUncomposited({
     while (q.isNotEmpty) {
       final cur = q.removeFirst();
       comp.add(cur);
-      if (u.fgA[cur] >= 0.35) {
+      if (u.fgA[cur] >= holeSolidThr) {
         sumL += u.okL[cur];
         solidCnt++;
       }
@@ -1410,7 +1413,7 @@ IconCounterpartResult _renderCounterpartFromUncomposited({
         var dSum = 0.0, aSum = 0.0;
         var unifCnt = 0;
         for (final idx in comp) {
-          if (u.fgA[idx] >= 0.35) {
+          if (u.fgA[idx] >= holeSolidThr) {
             final dl = u.okL[idx] - u.plateOkL;
             final da = u.okA[idx] - u.plateOkA;
             final db = u.okB[idx] - u.plateOkB;

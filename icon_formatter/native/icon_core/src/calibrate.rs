@@ -134,7 +134,7 @@ pub fn measure_sample(name: &str, base: Option<&RgbaImage>, sample: &RgbaImage) 
             method.push_str(" (ambiguous)");
         }
     }
-    let (x0, y0, x1, y1) = bbox.unwrap();
+    let (x0, y0, x1, y1) = bbox.unwrap_or((0.0, 0.0, w as f32, h as f32));
     let (fw, fh) = (w as f32, h as f32);
     let size = fw.min(fh);
     let (gw, gh) = (x1 - x0, y1 - y0);
@@ -158,7 +158,7 @@ fn median(v: &[f32]) -> f32 {
         return 0.0;
     }
     let mut s = v.to_vec();
-    s.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    s.sort_by(f32::total_cmp);
     let m = s.len() / 2;
     if s.len() % 2 == 0 {
         (s[m - 1] + s[m]) / 2.0
@@ -172,7 +172,7 @@ fn percentile(v: &[f32], p: f32) -> f32 {
         return 0.0;
     }
     let mut s = v.to_vec();
-    s.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    s.sort_by(f32::total_cmp);
     let idx = ((s.len() - 1) as f32 * p).round() as usize;
     s[idx]
 }

@@ -1547,6 +1547,20 @@ wallGrid	"Grid"
 wallDotWave	"Dot wave"
 wallPaletteHex	"HEX palette · up to 4 colors"
 wallDensity	"Density"
+editScalaSingola	'Symbol scale'
+editScalaSingolaHint	'This icon only, independent from the others'
+editMatchedVia	'Matched via'
+editProtettaBadge	'Manual protected'
+editAutoContropartiTitolo	'Auto counterparts'
+editAutoContropartiHint	'Runs only on click: updates the light/dark pair. Manual icons stay protected.'
+editAutoContropartiBtn	'Apply Auto counterparts'
+editSalvaPngSingola	'Save single PNG'
+editEsportataPng	'PNG saved'
+editEsclusaMsg	'Icon excluded from pack'
+editInclusaMsg	'Icon included in pack'
+editRinominataMsg	'Name updated'
+editVarianteMsg	'Variant updated'
+editAssegnataMsg	'Icon replaced'
 wallGlow	"Glow"
 wallRedAccent	"Nothing Red"
 wallWhiteAccent	"Pure white"

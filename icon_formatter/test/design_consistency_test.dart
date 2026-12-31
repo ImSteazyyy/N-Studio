@@ -52,10 +52,6 @@ const _allowList = <String, (Set<String>, String)>{
     {'edge'},
     'compact icon card padding',
   ),
-  'lib/widgets/home_preview.dart': (
-    {'type'},
-    'simulated home screen preview typography',
-  ),
   'lib/workspace/preset_chooser.dart': (
     {'type'},
     'miniature preset swatch label',
@@ -91,7 +87,6 @@ const _scrollExempt = <String, String>{
   'lib/widgets/color_picker.dart': 'modal popup: opens above the bar',
   'lib/widgets/glass_menu.dart': 'menu sheet adapter (no scroll of its own)',
   'lib/widgets/menu_sheet.dart': 'modal menu sheet: opens above the bar',
-  'lib/widgets/home_preview.dart': 'preview inside a page, not a page body',
   'lib/widgets/ignored_apps_sheet.dart': 'modal sheet: opens above the bar',
   'lib/widgets/import_sheet.dart': 'modal sheet: opens above the bar',
   'lib/widgets/onboarding_pages.dart':
@@ -448,7 +443,10 @@ void main() {
       if (_scrollExempt.containsKey(rel)) continue;
       final src = f.readAsStringSync();
       if (!scroll.hasMatch(src)) continue;
-      if (!src.contains('dockPadding(') && !src.contains('GlassInsets')) {
+      if (!src.contains('dockPadding(') &&
+          !src.contains('dockScrollBottom(') &&
+          !src.contains('secondaryDockScrollBottom(') &&
+          !src.contains('GlassInsets')) {
         bad.add(rel);
       }
     }

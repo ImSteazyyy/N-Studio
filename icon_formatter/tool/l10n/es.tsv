@@ -1547,6 +1547,20 @@ wallGrid	"Cuadrícula"
 wallDotWave	"Onda de puntos"
 wallPaletteHex	"Paleta HEX · hasta 4 colores"
 wallDensity	"Densidad"
+editScalaSingola	'Escala del símbolo'
+editScalaSingolaHint	'Solo este icono, independiente de los demás'
+editMatchedVia	'Emparejado por'
+editProtettaBadge	'Manual protegido'
+editAutoContropartiTitolo	'Contrapartes auto'
+editAutoContropartiHint	'Solo al pulsar: actualiza el par claro/oscuro. Los manuales siguen protegidos.'
+editAutoContropartiBtn	'Aplicar Auto contrapartes'
+editSalvaPngSingola	'Guardar PNG individual'
+editEsportataPng	'PNG guardado'
+editEsclusaMsg	'Icono excluido del paquete'
+editInclusaMsg	'Icono incluido en el paquete'
+editRinominataMsg	'Nombre actualizado'
+editVarianteMsg	'Variante actualizada'
+editAssegnataMsg	'Icono reemplazado'
 wallGlow	"Resplandor"
 wallRedAccent	"Rojo Nothing"
 wallWhiteAccent	"Blanco puro"

@@ -263,7 +263,7 @@ fn dark_lens(img: &RgbaImage) -> bool {
     false
 }
 
-fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
+pub(crate) fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -646,7 +646,7 @@ fn frosted_tile_source(img: &RgbaImage) -> bool {
 }
 
 /// Smoothly fades out the semi-transparent dark frosted plate from an
-/// already-styled dark icon (e.g. iPrism) when rendering its Light-mode
+/// already-styled dark icon (e.g. a third-party dark pack) when rendering its Light-mode
 /// variant, leaving opaque artwork, coloured tabs, roads, and bright details
 /// intact without jagged transitions.
 fn strip_frosted_dark_plate(art: &mut RgbaImage) {
@@ -859,7 +859,9 @@ fn remove_tile_plate(art: &mut RgbaImage) {
     let Some(seed) = border_candidates_above(art, 24).first().copied() else {
         return;
     };
-    let seed_spread = *seed.iter().max().unwrap() - *seed.iter().min().unwrap();
+    let seed_max = seed.iter().copied().max().unwrap_or(0);
+    let seed_min = seed.iter().copied().min().unwrap_or(0);
+    let seed_spread = seed_max - seed_min;
     // Vivid saturated border colours belong to artwork/frames (e.g. Getir's yellow g),
     // not a neutral/frosted plate to strip from a whole tile.
     if seed_spread >= 45 {
@@ -885,7 +887,7 @@ fn remove_tile_plate(art: &mut RgbaImage) {
     // border colour is body there; a very dark neutral plate is also kept flat so bright
     // artwork touching part of the border cannot tilt a fitted plane across the icon.
     let soft = soft_colour_whole(art);
-    let dark_flat = *seed.iter().max().unwrap() <= 45 && seed_spread <= 20;
+    let dark_flat = seed_max <= 45 && seed_spread <= 20;
     let tol = if soft { 12 } else { 14 };
     let Some(expect) = (if soft || dark_flat { Some(vec![seed; n]) } else { body_plane(art, seed) }) else {
         return;
@@ -1503,7 +1505,7 @@ pub fn monochrome_mask(glyph: &RgbaImage) -> (Vec<u8>, bool) {
     if solid.is_empty() {
         return (glyph.pixels().map(|p| p[3]).collect(), complex);
     }
-    solid.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    solid.sort_by(|a, b| a.0.total_cmp(&b.0));
     let total: u64 = solid.iter().map(|s| s.1 as u64).sum();
     let mut acc = 0u64;
     let mut body = solid[0].0;
@@ -1884,25 +1886,44 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
     use GlyphStrategy as G;
     let clean_edge = p.strategy == G::CleanEdge;
     let st = if clean_edge { G::Auto } else { p.strategy };
+    let transparent_subject =
+        st != G::FullBleed && crate::segment::has_real_transparent_background(src);
     // launcher icons often carry a transparent margin around the tile:
     // detect the tile on the icon cropped to its visible box
     let src_tile = crate::compose::crop_to_content(src);
+    // Centred adaptive foregrounds (e.g. Calendar 31 inside a generous transparent frame)
+    // are symbols to place on the plate, not full-bleed tiles to stretch edge-to-edge.
+    let centred_symbol_box = src_tile.width() * 100 < src.width().max(1) * 68
+        && src_tile.height() * 100 < src.height().max(1) * 68;
     // Auto: pages and full-artwork tiles (maps, gradients) are kept whole
-    let st = if st == G::Auto && crate::compose::is_tile_loose(&src_tile) && keep_whole(&src_tile) { G::Tile } else { st };
+    let st = if !transparent_subject
+        && st == G::Auto
+        && !centred_symbol_box
+        && crate::compose::is_tile_loose(&src_tile)
+        && keep_whole(&src_tile)
+    {
+        G::Tile
+    } else {
+        st
+    };
     // the source is already a finished frosted icon: its tones were already
     // lifted once, a second lift turns dark outlines into speckled grey
     let mut already_styled = false;
     // a ready-made icon (its own transparent surroundings): its colours are kept as they are
-    let ready = ready_source(src);
+    let ready = transparent_subject || ready_source(src);
     // whole-tile art: the plate opacity is applied to its background region
     let mut whole_tile = false;
     let mut keep_source_frame = false;
     // extra cover for tiles whose own corners must not show the plate behind
     let mut cover_scale = 1.0f32;
     let mut tile_rounded = false;
-    let src_unwrap = match st {
-        G::Auto | G::FullBleed if crate::compose::is_tile(&src_tile) => crate::compose::unwrap_tile(&src_tile),
-        _ => None,
+    let src_unwrap = if transparent_subject {
+        None
+    } else {
+        match st {
+            G::Auto | G::FullBleed if crate::compose::is_tile(&src_tile) => crate::compose::unwrap_tile(&src_tile),
+            _ => None,
+        }
     };
     // dark symbol on a coloured disc/tile: the symbol takes the plate colour
     // (also when the coloured disc sits on a dark/neutral tile: the tile's
@@ -1914,13 +1935,17 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
         .count()
         * 10
         >= src_tile.pixels().count().max(1);
-    let recolored = match st {
-        G::Auto if frosted_src => None,
-        G::Auto if src_unwrap.is_none() => crate::compose::recolor_on_colored_plate(src, false),
-        G::Auto => on_tile().and_then(|c| crate::compose::recolor_on_colored_plate(&c, false)),
-        G::PlateColor => crate::compose::recolor_on_colored_plate(src, true)
-            .or_else(|| on_tile().and_then(|c| crate::compose::recolor_on_colored_plate(&c, true))),
-        _ => None,
+    let recolored = if transparent_subject {
+        None
+    } else {
+        match st {
+            G::Auto if frosted_src => None,
+            G::Auto if src_unwrap.is_none() => crate::compose::recolor_on_colored_plate(src, false),
+            G::Auto => on_tile().and_then(|c| crate::compose::recolor_on_colored_plate(&c, false)),
+            G::PlateColor => crate::compose::recolor_on_colored_plate(src, true)
+                .or_else(|| on_tile().and_then(|c| crate::compose::recolor_on_colored_plate(&c, true))),
+            _ => None,
+        }
     };
     if recolored.is_some() {
         notes.push("Simbolo ricolorato con il colore del piatto originale".to_string());
@@ -1959,7 +1984,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
         // untouched; a tile covers the plate edge to edge (without its own
         // light outline), anything else keeps its proportions on the plate
         already_styled = true;
-        if crate::compose::is_tile_loose(&src_tile) {
+        if !transparent_subject && crate::compose::is_tile_loose(&src_tile) {
             whole_tile = true;
             let frosted_tile = src_tile
                 .pixels()
@@ -2088,7 +2113,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
             notes.push("Immagine com'è: solo posizione e dimensione".to_string());
             (glyph.dimensions(), None)
         }
-    } else if st == G::AsIs {
+    } else if st == G::AsIs || transparent_subject {
         (glyph.dimensions(), None)
     } else {
         // the "symbol" is the whole icon and that icon is a translucent tile:
@@ -2226,6 +2251,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
             }
         }
     }
+    let soft_colour_tile = whole_tile && notes.iter().any(|n| n == SOFT_COLOUR_NOTE);
     if whole_tile {
         if keep_source_frame && dark_plate_of(p) && !p.monochrome && !p.nothing_tone {
             // Already a dark frosted tile: keep its own plate and colours intact.
@@ -2233,14 +2259,23 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
             // the tile's own background is its plate: it is removed here, so the common style
             // plate (drawn below, identical for every icon) shows through it
             remove_tile_plate(&mut layer);
-            if p.adapt_neutrals && dark_plate_of(p) && p.backdrop[3] > 0 && !p.monochrome && !dark_lens(&layer) {
+            // Lift dark opaque neutral foreground glyphs (e.g. calendar day text) for
+            // readability on the uniform dark plate without touching saturated colours or
+            // soft colour-blur transitions (which would gain an artificial bright halo).
+            if !soft_colour_tile
+                && p.adapt_neutrals
+                && dark_plate_of(p)
+                && p.backdrop[3] > 0
+                && !p.monochrome
+                && !dark_lens(&layer)
+            {
                 for q in layer.pixels_mut() {
-                    if q[3] > 32 {
+                    if q[3] >= 180 {
                         let (r, g, b) = (q[0] as f32, q[1] as f32, q[2] as f32);
                         let spread = r.max(g).max(b) - r.min(g).min(b);
                         let l = (r + g + b) / 3.0;
-                        if spread < 24.0 && (35.0..=125.0).contains(&l) {
-                            let lifted = 165.0 + (l - 35.0) * 0.45;
+                        if spread < 24.0 && (10.0..=135.0).contains(&l) {
+                            let lifted = 155.0 + (l - 10.0) * 0.42;
                             let k = lifted / l.max(1.0);
                             q[0] = (r * k).round().clamp(0.0, 255.0) as u8;
                             q[1] = (g * k).round().clamp(0.0, 255.0) as u8;
@@ -2255,9 +2290,10 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
     if p.adapt_neutrals && dark_plate_of(p) && !whole_tile && !p.monochrome && !already_styled && !dark_lens(&layer) {
         adapt_neutral_pixels(&mut layer);
     }
-    if !dark_plate_of(p) && !p.monochrome && !p.nothing_tone {
-        adapt_light_pixels(&mut layer, whole_tile || already_styled);
-        if !(whole_tile || already_styled) {
+    if !dark_plate_of(p) && !p.monochrome && !p.nothing_tone && !transparent_subject {
+        if whole_tile || already_styled {
+            adapt_light_pixels(&mut layer, true);
+        } else {
             crate::ratio_lock::remap_light_glyph_cielab(&mut layer);
             crate::ratio_lock::defringe_light_perimeter(&mut layer);
         }
@@ -2298,7 +2334,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
     // glass artwork (a translucent body): its base is the dark background of the source, so it
     // is baked over black and the plate no longer shows through it
     let keep_dark_frosted = keep_source_frame && dark_plate && !p.monochrome && !p.nothing_tone;
-    let glass = if p.monochrome || keep_dark_frosted || !dark_plate || frosted_source {
+    let glass = if p.monochrome || keep_dark_frosted || !dark_plate || frosted_source || transparent_subject {
         0
     } else {
         bake_glass(&mut layer)
@@ -2320,7 +2356,56 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
         }
         (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
     };
-    let (cx, cy, scale) = if let (Some(ib), Some((x0, y0, x1, y1))) = (inner_box, plate_box) {
+    let (pcx, pcy) = match plate_box {
+        Some((x0, y0, x1, y1)) => ((x0 + x1) as f32 / 2.0, (y0 + y1) as f32 / 2.0),
+        None => (size as f32 / 2.0, size as f32 / 2.0),
+    };
+    let plate_span = match plate_box {
+        Some((x0, y0, x1, y1)) => (x1 - x0).min(y1 - y0) as f32,
+        None => size as f32,
+    };
+    let safe_margin_px = (plate_span * crate::compose::SAFE_PLATE_MARGIN_FRAC).max(2.0);
+    // Automatic composition margin on the plate: keeps standard icons/shields/emblems
+    // balanced (~65-73% of squircle, matching Studio/Varianti) while allowing wide/tall
+    // wordmarks (aspect >= 1.8) enough horizontal/vertical span without becoming tiny.
+    let layer_aspect = (gw / gh.max(1.0)).max(gh / gw.max(1.0));
+    let auto_margin_frac = if layer_aspect >= 1.8 { 0.085 } else { 0.135 };
+    let auto_margin_px = (plate_span * auto_margin_frac).max(safe_margin_px);
+    let explicit_full_bleed = st == G::FullBleed;
+    let contain_safe = !whole_tile && !explicit_full_bleed;
+
+    let (mut cx, mut cy, base_scale) = if explicit_full_bleed && !whole_tile {
+        // Explicit FullBleed choice from the editor: fill the plate edge-to-edge.
+        let s_fb = (plate_span * WHOLE_TILE_SCALE / gw.max(gh)).min(MAX_GLYPH_UPSCALE).max(0.01);
+        (pcx, pcy, s_fb)
+    } else if transparent_subject && contain_safe {
+        // Already-transparent free subject (e.g. Android adaptive foregrounds like Drive,
+        // ShizuWall, Krylo, or transparent PNG artwork like characters):
+        // use the pack's balanced scale (preserving natural source composition when
+        // keep_composition is on, and at least LUCENT_GLYPH_FILL for tiny subjects),
+        // then cap strictly inside the real plate shape with auto_margin_px so no
+        // extremity is ever clipped and no icon is over-zoomed near the plate edges.
+        let s_safe = crate::compose::safe_contain_scale(
+            &plate,
+            size,
+            &layer,
+            pcx,
+            pcy,
+            auto_margin_px,
+            1,
+        )
+        .min(MAX_GLYPH_UPSCALE)
+        .max(0.01);
+        let s_fill = fit_scale(fill_side(&plate, size, plate_box, p.shape), gw, gh);
+        let s_target = if p.keep_composition {
+            let (sw, sh) = (src.width().max(1) as f32, src.height().max(1) as f32);
+            let k0 = size as f32 / sw.max(sh);
+            k0.max(s_fill)
+        } else {
+            s_fill
+        };
+        (pcx, pcy, s_target.min(s_safe).max(0.01))
+    } else if let (Some(ib), Some((x0, y0, x1, y1))) = (inner_box, plate_box) {
         let (tw0, th0) = (tile_dims.0.max(1) as f32, tile_dims.1.max(1) as f32);
         let (bw, bh) = ((ib.2 - ib.0).max(1) as f32, (ib.3 - ib.1).max(1) as f32);
         let k = if keep_tile_scale {
@@ -2341,7 +2426,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
         ((x0 + x1) as f32 / 2.0 + icx * k, (y0 + y1) as f32 / 2.0 + icy * k, k)
     } else if fallback {
         // bare logo: the same 75% box as any glyph, centred on the plate
-        (size as f32 / 2.0, size as f32 / 2.0, fit_scale(fill_side(&plate, size, plate_box, p.shape), gw, gh))
+        (pcx, pcy, fit_scale(fill_side(&plate, size, plate_box, p.shape), gw, gh))
     } else if p.keep_composition {
         let (sw, sh) = (src.width().max(1) as f32, src.height().max(1) as f32);
         let k0 = size as f32 / sw.max(sh);
@@ -2354,18 +2439,73 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
         let k = k0;
         (ox + bx * k0, oy + by * k0, k)
     } else {
-        (size as f32 / 2.0, size as f32 / 2.0, fit_scale(fill_side(&plate, size, plate_box, p.shape), gw, gh))
+        (pcx, pcy, fit_scale(fill_side(&plate, size, plate_box, p.shape), gw, gh))
     };
     // optical balance (bare/adaptive/opaque-tile glyphs): icons from a
-    // translucent pack already carry their calibrated proportion relative to the plate.
-    let skip_optical = whole_tile || already_styled || frosted_source;
+    // translucent pack or already-transparent subjects sized directly to the
+    // inscribed safe area keep their exact safe proportion.
+    let skip_optical = whole_tile || already_styled || frosted_source || transparent_subject;
     let opt = if skip_optical { None } else { optical_stats(&layer) };
-    let scale = if skip_optical { scale } else { scale * optical_multiplier(&layer, scale, size) };
+    let mut auto_scale = if skip_optical {
+        base_scale
+    } else {
+        base_scale * optical_multiplier(&layer, base_scale, size)
+    };
     // a page's own rounded corners must not show the plate behind them
-    let scale = scale * cover_scale;
-    let scale = scale * p.glyph_scale.clamp(0.2, 3.0);
-    // the calibration multiplier may not push a symbol past the safe area
-    let scale = if p.keep_composition && !whole_tile { scale.min(size as f32 * SAFE_AREA_FRACTION / gw.max(gh)) } else { scale };
+    auto_scale *= cover_scale;
+    // the calibration multiplier may not push a symbol past the safe area;
+    // full-frame legacy circles/badges touching the source edges (e.g. Chrome)
+    // cap at 0.72 so the plate margin stays visible around them.
+    let edge_touching_legacy = !transparent_subject
+        && bare
+        && !whole_tile
+        && gw >= src.width().max(1) as f32 * 0.90
+        && gh >= src.height().max(1) as f32 * 0.90;
+    let max_fraction = if edge_touching_legacy {
+        0.72
+    } else {
+        SAFE_AREA_FRACTION
+    };
+    if !transparent_subject && p.keep_composition && !whole_tile {
+        auto_scale = auto_scale.min(size as f32 * max_fraction / gw.max(gh));
+    }
+    // Inscribed safe-area guard for automatic placement: never let default
+    // auto-sizing (including optical_multiplier or large opaque cut-outs) push
+    // extremities outside circle, squircle or custom plates or bloat past the
+    // balanced composition margin. Explicit user scale/offset/FullBleed apply AFTER.
+    if contain_safe && !transparent_subject && !already_styled {
+        let guard_margin = if frosted_source { safe_margin_px } else { auto_margin_px };
+        let mut s_safe = crate::compose::safe_contain_scale(
+            &plate,
+            size,
+            &layer,
+            cx,
+            cy,
+            guard_margin,
+            16,
+        );
+        if s_safe < auto_scale * 0.5 && (cx - pcx).abs() + (cy - pcy).abs() > 1.0 {
+            let s_centered = crate::compose::safe_contain_scale(
+                &plate,
+                size,
+                &layer,
+                pcx,
+                pcy,
+                guard_margin,
+                16,
+            );
+            if s_centered > s_safe {
+                cx = pcx;
+                cy = pcy;
+                s_safe = s_centered;
+            }
+        }
+        if s_safe > 0.0 {
+            auto_scale = auto_scale.min(s_safe);
+        }
+    }
+    // Apply explicit editor scale AFTER safe-area containment so manual zoom is never overridden.
+    let scale = auto_scale * p.glyph_scale.clamp(0.2, 3.0);
     // vertical blend: the symbol moves toward its visual centre (centroid) by OPTICAL_CENTROID_BLEND
     // of the bbox-to-centroid offset, and its box stays inside the safe area
     let opt_dy = match &opt {
@@ -2376,14 +2516,30 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
             let top = cy + (o.bbox_y.0 - gh / 2.0) * scale;
             let bot = cy + (o.bbox_y.1 - gh / 2.0) * scale;
             let (lo, hi) = (half - lim - top, half + lim - bot);
-            if lo <= hi { dy.clamp(lo, hi) } else { 0.0 }
+            let cand = if lo <= hi { dy.clamp(lo, hi) } else { 0.0 };
+            if contain_safe && (p.glyph_scale - 1.0).abs() <= 1e-3 {
+                let dist = crate::compose::plate_inner_distance(&plate, size);
+                let contour = crate::compose::silhouette_contour(&layer, 16);
+                if crate::compose::contour_fits_plate(&dist, size, &contour, cx, cy + cand, scale, safe_margin_px) {
+                    cand
+                } else {
+                    0.0
+                }
+            } else {
+                cand
+            }
         }
         None => 0.0,
     };
     let cy = cy + opt_dy;
-    let (tw, th) =((gw * scale).round().max(1.0) as u32, (gh * scale).round().max(1.0) as u32);
-    // jagged (non anti-aliased) outlines get a one-pixel alpha step
-    let scaled = soften_hard_edges(resize(&layer, tw, th));
+    let (tw, th) = ((gw * scale).round().max(1.0) as u32, (gh * scale).round().max(1.0) as u32);
+    // jagged (non anti-aliased) outlines get a one-pixel alpha step; already-transparent
+    // artwork keeps its own anti-aliasing and semi-transparencies untouched
+    let scaled = if transparent_subject {
+        resize(&layer, tw, th)
+    } else {
+        soften_hard_edges(resize(&layer, tw, th))
+    };
     let cx = cx + p.offset_x * size as f32;
     let cy = cy + p.offset_y * size as f32;
     // optical centring (opt-in): the alpha centroid goes to the anchor
@@ -2446,7 +2602,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
                 continue;
             }
             // premultiplied accumulation
-            let pa = if keep_dark_frosted {
+            let pa = if keep_dark_frosted || bd[3] == 0 {
                 0.0
             } else {
                 bd[3] as f32 / 255.0 * m
@@ -2455,7 +2611,7 @@ fn render_layers(src: &RgbaImage, glyph: &RgbaImage, glyph_bbox: (u32, u32, u32,
             let mut g = bd[1] as f32 / 255.0 * pa;
             let mut b = bd[2] as f32 / 255.0 * pa;
             // Subtle deterministic frosted micro-grain on translucent glass plates
-            if !keep_dark_frosted && bd[3] < 245 && pa > 0.02 {
+            if !keep_dark_frosted && bd[3] > 0 && bd[3] < 245 && pa > 0.02 {
                 let h = (x.wrapping_mul(374761393) ^ y.wrapping_mul(668265263))
                     .wrapping_mul(1274126177);
                 let grain = (((h >> 24) as f32 / 255.0) - 0.5) * 0.024 * pa;
@@ -3416,11 +3572,11 @@ mod outline_tests {
     #[test]
     #[ignore]
     fn chilly_real_file_render_keeps_outline() {
-        let p = "D:/Claude/perf-test/chilly/chilly.png";
-        if !std::path::Path::new(p).exists() {
+        let Ok(p) = std::env::var("NSTUDIO_CHILLY_ICON_PATH") else { return };
+        if !std::path::Path::new(&p).exists() {
             return;
         }
-        let img = image::open(p).unwrap().to_rgba8();
+        let img = image::open(&p).unwrap().to_rgba8();
         let seg = crate::segment::isolate(&img, &crate::segment::SegmentOptions::default());
         for size in [192u32, 512] {
             for adapt in [true, false] {

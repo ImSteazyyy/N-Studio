@@ -197,7 +197,12 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Writes `bytes` to a unique temp file next to `path`, then renames it over
 /// `path`. Two writers of the same key never share a temp name.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
     let tmp = PathBuf::from(format!(
         "{}.{}-{}.tmp",
         path.display(),
@@ -205,6 +210,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         SEQ.fetch_add(1, Ordering::Relaxed)
     ));
     fs::write(&tmp, bytes)?;
+    #[cfg(windows)]
+    if path.exists() {
+        let _ = fs::remove_file(path);
+    }
     fs::rename(&tmp, path).inspect_err(|_| {
         let _ = fs::remove_file(&tmp);
     })
@@ -581,7 +590,8 @@ mod tests {
     #[test]
     #[ignore]
     fn bench_hit_vs_miss() {
-        let inputs = Path::new("D:/Claude/cleanroom-lucent/shared/inputs");
+        let Ok(inputs_str) = std::env::var("NSTUDIO_SHARED_INPUTS_DIR") else { return };
+        let inputs = Path::new(&inputs_str);
         let Ok(rd) = fs::read_dir(inputs) else { return };
         let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png")).collect();
         files.sort();

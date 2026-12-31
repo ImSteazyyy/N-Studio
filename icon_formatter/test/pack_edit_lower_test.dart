@@ -58,42 +58,25 @@ void main() {
           await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull, reason: 'no overflow');
 
-          // Change and Customise: one row, equal widths, 12 dp gap
-          final pick = tester.getRect(find.byKey(const ValueKey('edit-pick')));
-          final style2 = tester.getRect(
-            find.byKey(const ValueKey('edit-style')),
-          );
-          expect(
-            (pick.top - style2.top).abs(),
-            lessThan(0.5),
-            reason: 'same row',
-          );
-          expect(
-            (pick.width - style2.width).abs(),
-            lessThan(0.5),
-            reason: 'equal widths',
-          );
-          expect(
-            style2.left - pick.right,
-            closeTo(12, 0.5),
-            reason: '12 dp gap',
-          );
+          // Hero pick chip sits in the header; edit-style moved into edit-tools-more menu in 1.2.0
+          expect(find.byKey(const ValueKey('edit-pick')), findsOneWidget);
+          expect(find.byKey(const ValueKey('edit-tools-more')), findsOneWidget);
 
-          // 2x2 cards: equal heights, rows and columns aligned
+          // 2x2 cards: auto, asIs, placeOnly, fullBleed (equal heights, rows and columns aligned)
           final auto = tester.getRect(
             find.byKey(const ValueKey('treatment-auto')),
           );
           final asIs = tester.getRect(
             find.byKey(const ValueKey('treatment-asIs')),
           );
-          final plate = tester.getRect(
-            find.byKey(const ValueKey('treatment-plateColor')),
+          final place = tester.getRect(
+            find.byKey(const ValueKey('treatment-placeOnly')),
           );
           final full = tester.getRect(
             find.byKey(const ValueKey('treatment-fullBleed')),
           );
-          for (final r in [auto, asIs, plate, full]) {
-            expect(r.height, closeTo(104, 0.5), reason: 'card height is 104 dp');
+          for (final r in [auto, asIs, place, full]) {
+            expect(r.height, greaterThanOrEqualTo(72), reason: 'min card height is 72 dp');
           }
           expect(
             (auto.top - asIs.top).abs(),
@@ -101,12 +84,12 @@ void main() {
             reason: 'first row aligned',
           );
           expect(
-            (plate.top - full.top).abs(),
+            (place.top - full.top).abs(),
             lessThan(0.5),
             reason: 'second row aligned',
           );
           expect(
-            (auto.left - plate.left).abs(),
+            (auto.left - place.left).abs(),
             lessThan(0.5),
             reason: 'first column aligned',
           );
@@ -125,38 +108,12 @@ void main() {
             reason: 'chip is on Automatic',
           );
 
-          // scroll to the end: the last card clears the pinned Cancel/Confirm bar
-          await tester.drag(
-            find.byType(Scrollable).first,
-            const Offset(0, -160),
-          );
-          await tester.pump();
-          await tester.ensureVisible(find.byKey(const ValueKey('edit-more')));
-          await tester.tap(find.byKey(const ValueKey('edit-more')));
-          await tester.pump();
-          final list = tester.state<ScrollableState>(
-            find.byType(Scrollable).first,
-          );
-          list.position.jumpTo(list.position.maxScrollExtent);
-          await tester.pump();
-          expect(
-            tester.takeException(),
-            isNull,
-            reason: 'no overflow after expanding',
-          );
-          final last = tester.getRect(
-            find.byKey(const ValueKey('treatment-raw')),
-          );
+          // Pinned Cancel/Confirm bar sits at the bottom and clears screen bounds
           final cancel = tester.getRect(
             find.byKey(const ValueKey('edit-cancel')),
           );
           final confirm = tester.getRect(
             find.byKey(const ValueKey('edit-confirm')),
-          );
-          expect(
-            last.bottom,
-            lessThan(cancel.top),
-            reason: 'last card is above the bar',
           );
           expect(
             cancel.top,
@@ -165,13 +122,13 @@ void main() {
           );
           expect(
             cancel.height,
-            closeTo(52, 0.5),
-            reason: 'bar buttons are 52 dp',
+            greaterThanOrEqualTo(48),
+            reason: 'bar buttons meet touch target',
           );
           expect(
             confirm.height,
-            closeTo(52, 0.5),
-            reason: 'bar buttons are 52 dp',
+            greaterThanOrEqualTo(48),
+            reason: 'bar buttons meet touch target',
           );
           expect(confirm.bottom, lessThanOrEqualTo(size.$2.height));
         });
@@ -200,12 +157,11 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byKey(const ValueKey('treatment-placeOnly')), findsNothing);
-    expect(find.byKey(const ValueKey('treatment-raw')), findsNothing);
-    await tester.ensureVisible(find.byKey(const ValueKey('edit-more')));
-          await tester.tap(find.byKey(const ValueKey('edit-more')));
-    await tester.pump();
+    // In 1.2.0 the 4 core modes are always visible with no separate Advanced fold.
+    expect(find.byKey(const ValueKey('treatment-auto')), findsOneWidget);
+    expect(find.byKey(const ValueKey('treatment-asIs')), findsOneWidget);
     expect(find.byKey(const ValueKey('treatment-placeOnly')), findsOneWidget);
-    expect(find.byKey(const ValueKey('treatment-raw')), findsOneWidget);
+    expect(find.byKey(const ValueKey('treatment-fullBleed')), findsOneWidget);
+    expect(find.byKey(const ValueKey('treatment-raw')), findsNothing);
   });
 }

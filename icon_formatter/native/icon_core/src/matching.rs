@@ -269,11 +269,22 @@ fn decode_cache(b: &[u8]) -> Vec<(u64, Option<Signature>)> {
     if !b.starts_with(b"SIG1") {
         return out;
     }
-    let f32_at = |i: usize| f32::from_le_bytes(b[i..i + 4].try_into().unwrap());
+    let f32_at = |i: usize| {
+        b.get(i..i + 4)
+            .and_then(|s| s.try_into().ok())
+            .map(f32::from_le_bytes)
+            .unwrap_or(0.0)
+    };
     let mut i = 4;
     while i + 10 <= b.len() {
-        let k = u64::from_le_bytes(b[i..i + 8].try_into().unwrap());
-        let n = u16::from_le_bytes(b[i + 8..i + 10].try_into().unwrap()) as usize;
+        let (Some(kb), Some(nb)) = (
+            b.get(i..i + 8).and_then(|s| s.try_into().ok()),
+            b.get(i + 8..i + 10).and_then(|s| s.try_into().ok()),
+        ) else {
+            break;
+        };
+        let k = u64::from_le_bytes(kb);
+        let n = u16::from_le_bytes(nb) as usize;
         i += 10;
         if n == 0 {
             out.push((k, None));

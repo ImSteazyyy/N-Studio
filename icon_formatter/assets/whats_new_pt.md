@@ -1,22 +1,6 @@
-# Novidades em 1.1.0
-- Menus e estilo: cabeçalhos e linhas de menu mais claros, e a comparação antes/depois mostra cada imagem só do seu lado.
-- Pack: pré-visualização escura ou clara dos ícones. Enviar ao Pack agora envia a fonte original, aplicada uma só vez.
-- Importação: com um pack de ícones, pode importar só os ícones dos apps instalados neste telemóvel.
-- Estilo: um novo sistema de design com preto real (AMOLED) no modo escuro e cores mais uniformes em toda a app.
-- Boas-vindas: um guia no primeiro arranque apresenta o Studio, o Pack e as definições principais.
-- Fonte de matriz de pontos opcional (Doto) para os títulos, e um brilho dos glifos se o quiser. Ambos estão nas Definições.
-- Modo programador: active-o nas Definições para ver as opções avançadas.
-- Extras: Dock inteligente, inspetor do pack, sugestões de ícones, partilha por QR, gerador de fundos e Widget Studio.
-- Extras agora é um separador em baixo, já não está nas Definições. Dois botões levam ao topo e ao fim de uma lista.
-- Gerador com IA: crie ícones com a sua própria chave Gemini, que fica no dispositivo.
-- Projetos .nip: guarde o trabalho num único ficheiro e abra-o de novo quando quiser.
-- Editor do Icon Studio: mais controlo sobre cada ícone, com pré-visualização imediata.
-- Descontaminação de cor: as margens de um ícone perdem a tonalidade do fundo antigo.
-- Notificações e vibração: avisos discretos sobre o trabalho em curso, desativáveis um a um.
-- Widgets para o ecrã principal que mostram o estado do pack de relance.
-- Separador Widget: crie os seus widgets para o ecrã principal com texto, formas, imagens, ícones do pack e bateria.
-- Gerador de fundos: seis estilos (degradês, halos, vidro, grelha de pontos), cores por código HEX e estilos guardados.
-- Pack: a tela própria do pack também ganhou o novo visual, com preto real no modo escuro, tema claro, pesquisa e filtros novos.
-- Studio: um botão claro no topo (Limpar todas, depois Enviar para o Pack), o estilo numa linha e o menu "..." por grupos.
-- Aparência: a barra de navegação de baixo pode ficar menor ou maior, com pré-visualização.
-- Menus: uma única folha de menu em toda a app, com grupos claros; o estilo do Studio agora é um botão.
+# Novidades em 1.2.0-early.1 (Early GitHub)
+- Ícones claros adaptados (versão inicial): novo motor baseado em regiões para gerar variantes claras, melhorando teclados (`Gboard`), mapas (`Maps`), fundos de marca (`CieID`, `Instagram`) e texto exposto (`ATM`).
+- Exportação de projeto Pack (`.nip`): botão visível diretamente no cartão superior do separador Ícones para guardar o pack completo com originais e personalizações.
+- Interface e menus mais limpos: menu Ícones reduzido de 22 para 11 opções sem duplicados, cartão duplicado inferior removido, folha `.nip` unificada, verificações do pack reunidas e pré-visualização Antes/Depois interativa.
+- Correções de layout e traduções: textos completos em 360dp e em Aspeto/Recorte/Onboarding, folga da barra inferior corrigida e 35 novas strings traduzidas nos 6 idiomas (it, en, es, fr, de, pt).
+- Resíduos conhecidos: `1.2.0-early.1` é uma pré-versão feita para instalar por cima de `1.1.1` mantendo os dados; a versão final seguirá com um `versionCode` superior. Alguns detalhes visuais continuam em trabalho (`M.I.C RAMEN` rosto ligeiramente escuro, gradiente `Instagram` mais quente, corte/borda de origem em `Contatti` e `Gboard`).

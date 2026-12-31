@@ -313,7 +313,7 @@ Future<bool> ensureThemePreviewCacheReady(String cacheDirStr) async {
   await dir.create(recursive: true);
   final schemaFile = File(p.join(cacheDirStr, 'cache_schema.json'));
   var valid = false;
-  if (schemaFile.existsSync()) {
+  if (await schemaFile.exists()) {
     try {
       final raw = jsonDecode(await schemaFile.readAsString());
       if (raw is Map && raw['version'] == kThemePreviewCacheSchemaVersion) {
@@ -325,9 +325,9 @@ Future<bool> ensureThemePreviewCacheReady(String cacheDirStr) async {
   }
   if (!valid) {
     try {
-      for (final ent in dir.listSync()) {
+      await for (final ent in dir.list()) {
         if (ent is File && ent.path != schemaFile.path) {
-          ent.deleteSync();
+          await ent.delete();
         }
       }
     } catch (_) {}
@@ -454,10 +454,11 @@ extension PbControllerTheme on PackBuilderController {
   }
 
   /// Real dark plate RGBA (`[R, G, B, A]`) configured in the current pack.
-  /// Stays in the Lucent Nothing translucent range (12–35%, default 0x38 = 22%).
+  /// `0` produces no plate; non-zero stays in the Lucent Nothing range (12–35%, default 0x38 = 22%).
   List<int> get currentDarkPlateRgba {
     final look = _packLook;
     final op = plate?.opacity ?? look?.backdropAlphaDark;
+    if (op != null && op <= 0.001) return const [0, 0, 0, 0];
     final a = op != null
         ? (op.clamp(0.12, 0.35) * 255.0).round().clamp(1, 255)
         : kDefaultDarkPlateAlpha;
@@ -465,10 +466,11 @@ extension PbControllerTheme on PackBuilderController {
   }
 
   /// Real light plate RGBA (`[R, G, B, A]`) configured in the current pack.
-  /// Stays in the Lucent Nothing translucent range (12–35%, default 0x38 = 22%).
+  /// `0` produces no plate; non-zero stays in the Lucent Nothing range (12–35%, default 0x38 = 22%).
   List<int> get currentLightPlateRgba {
     final look = _packLook;
     final op = plate?.opacity ?? look?.backdropAlphaLight;
+    if (op != null && op <= 0.001) return const [0xF2, 0xF4, 0xF8, 0];
     final a = op != null
         ? (op.clamp(0.12, 0.35) * 255.0).round().clamp(1, 255)
         : kDefaultLightPlateAlpha;
@@ -603,9 +605,9 @@ extension PbControllerTheme on PackBuilderController {
     final origDir = cacheBase != null
         ? Directory(p.join(cacheBase, 'orig_unmasked'))
         : null;
-    if (origDir != null && !origDir.existsSync()) {
+    if (origDir != null && !await origDir.exists()) {
       try {
-        origDir.createSync(recursive: true);
+        await origDir.create(recursive: true);
       } catch (_) {}
     }
 
@@ -622,8 +624,9 @@ extension PbControllerTheme on PackBuilderController {
       final key = r.original.key;
       if (origDir != null && getIconsOverride == null) {
         // Check if we already cached this app's unmasked full icon on disk
-        final origMtime = (r.original.path != null && File(r.original.path!).existsSync())
-            ? File(r.original.path!).lastModifiedSync().millisecondsSinceEpoch
+        final origMtime =
+            (r.original.path != null && await File(r.original.path!).exists())
+            ? (await File(r.original.path!).lastModified()).millisecondsSinceEpoch
             : 0;
         final cFile = File(
           p.join(
@@ -631,7 +634,7 @@ extension PbControllerTheme on PackBuilderController {
             '${_sanitizeDrawable(r.original.package)}_${key.hashCode.toUnsigned(32).toRadixString(16)}_${origMtime}_${fetchSize}_v7.png',
           ),
         );
-        if (cFile.existsSync() && cFile.lengthSync() > 0) {
+        if (await cFile.exists() && await cFile.length() > 0) {
           out[key] = (path: cFile.path, bytes: null);
           continue;
         }
@@ -668,8 +671,9 @@ extension PbControllerTheme on PackBuilderController {
         final r = missingRows[i];
         final key = r.original.key;
         if (origDir != null && getIconsOverride == null) {
-          final origMtime = (r.original.path != null && File(r.original.path!).existsSync())
-              ? File(r.original.path!).lastModifiedSync().millisecondsSinceEpoch
+          final origMtime =
+              (r.original.path != null && await File(r.original.path!).exists())
+              ? (await File(r.original.path!).lastModified()).millisecondsSinceEpoch
               : 0;
           final cFile = File(
             p.join(
@@ -697,7 +701,7 @@ extension PbControllerTheme on PackBuilderController {
   ) async {
     final key = row.original.key;
     final cSrc = custom[key]?['src'];
-    if (cSrc != null && cSrc.isNotEmpty && File(cSrc).existsSync()) {
+    if (cSrc != null && cSrc.isNotEmpty && await File(cSrc).exists()) {
       return (path: cSrc, bytes: null, source: 'custom_src');
     }
     final g =
@@ -706,12 +710,12 @@ extension PbControllerTheme on PackBuilderController {
     if (g != null &&
         g.sourcePath != null &&
         g.sourcePath!.isNotEmpty &&
-        File(g.sourcePath!).existsSync()) {
+        await File(g.sourcePath!).exists()) {
       return (path: g.sourcePath, bytes: null, source: 'studio_src');
     }
     final fullLauncher = fullLauncherByKey[key];
     if (fullLauncher != null) {
-      if (fullLauncher.path != null && File(fullLauncher.path!).existsSync()) {
+      if (fullLauncher.path != null && await File(fullLauncher.path!).exists()) {
         return (path: fullLauncher.path, bytes: null, source: 'android_launcher_full');
       }
       if (fullLauncher.bytes != null && fullLauncher.bytes!.isNotEmpty) {
@@ -720,7 +724,7 @@ extension PbControllerTheme on PackBuilderController {
     }
     if (row.original.path != null &&
         row.original.path!.isNotEmpty &&
-        File(row.original.path!).existsSync()) {
+        await File(row.original.path!).exists()) {
       return (path: row.original.path, bytes: null, source: 'row_original');
     }
     if (row.original.bytes != null && row.original.bytes!.isNotEmpty) {
@@ -855,7 +859,7 @@ extension PbControllerTheme on PackBuilderController {
   _existingGlyphSourceBytes(PbRow row) async {
     final key = row.original.key;
     final cSrc = custom[key]?['src'];
-    if (cSrc != null && cSrc.isNotEmpty && File(cSrc).existsSync()) {
+    if (cSrc != null && cSrc.isNotEmpty && await File(cSrc).exists()) {
       return (
         bytes: await File(cSrc).readAsBytes(),
         kind: 'custom_src',
@@ -863,7 +867,7 @@ extension PbControllerTheme on PackBuilderController {
       );
     }
     final cPath = custom[key]?['path'];
-    if (cPath != null && cPath.isNotEmpty && File(cPath).existsSync()) {
+    if (cPath != null && cPath.isNotEmpty && await File(cPath).exists()) {
       return (
         bytes: await File(cPath).readAsBytes(),
         kind: 'custom_icon',
@@ -876,14 +880,14 @@ extension PbControllerTheme on PackBuilderController {
     if (g != null) {
       if (g.sourcePath != null &&
           g.sourcePath!.isNotEmpty &&
-          File(g.sourcePath!).existsSync()) {
+          await File(g.sourcePath!).exists()) {
         return (
           bytes: await File(g.sourcePath!).readAsBytes(),
           kind: 'studio_src',
           alphaFg: g.alphaForeground,
         );
       }
-      if (g.path != null && File(g.path!).existsSync()) {
+      if (g.path != null && await File(g.path!).exists()) {
         return (
           bytes: await File(g.path!).readAsBytes(),
           kind: 'generated',
@@ -900,7 +904,7 @@ extension PbControllerTheme on PackBuilderController {
     }
     if (row.original.path != null &&
         row.original.path!.isNotEmpty &&
-        File(row.original.path!).existsSync()) {
+        await File(row.original.path!).exists()) {
       return (
         bytes: await File(row.original.path!).readAsBytes(),
         kind: 'original',
@@ -1041,12 +1045,12 @@ extension PbControllerTheme on PackBuilderController {
           metaPath != null &&
           darkCachePath != null &&
           lightCachePath != null &&
-          File(metaPath).existsSync() &&
-          File(darkCachePath).existsSync() &&
-          File(lightCachePath).existsSync()) {
+          await File(metaPath).exists() &&
+          await File(darkCachePath).exists() &&
+          await File(lightCachePath).exists()) {
         try {
           final meta =
-              (jsonDecode(File(metaPath).readAsStringSync()) as Map)
+              (jsonDecode(await File(metaPath).readAsString()) as Map)
                   .cast<String, dynamic>();
           final qa = IconThemeQaMetrics.fromJson(
             (meta['qa'] as Map).cast<String, dynamic>(),
@@ -1162,7 +1166,7 @@ extension PbControllerTheme on PackBuilderController {
             'key': w.cacheKey,
             'pack_png_path': pPath,
             'orig_png_path': ?oPath,
-            if (fgPath != null && File(fgPath).existsSync())
+            if (fgPath != null && await File(fgPath).exists())
               'foreground_png_path': fgPath,
             'orig_unavailable': w.origUnavailable,
             'mode_override': w.savedMode.name,
@@ -1183,7 +1187,7 @@ extension PbControllerTheme on PackBuilderController {
 
         for (final tf in tempFiles) {
           try {
-            if (tf.existsSync()) tf.deleteSync();
+            if (await tf.exists()) await tf.delete();
           } catch (_) {}
         }
 
@@ -1246,7 +1250,7 @@ extension PbControllerTheme on PackBuilderController {
           if (isCancelled?.call() == true) break;
           final rawPack =
               w.packBytes ??
-              (w.packPath != null && File(w.packPath!).existsSync()
+              (w.packPath != null && await File(w.packPath!).exists()
                   ? await File(w.packPath!).readAsBytes()
                   : null);
           if (rawPack == null || rawPack.isEmpty) continue;
@@ -1257,7 +1261,7 @@ extension PbControllerTheme on PackBuilderController {
           if (!fullBleed && w.savedMode == IconThemeTransformMode.auto) {
             final rawOrig =
                 w.origBytes ??
-                (w.origPath != null && File(w.origPath!).existsSync()
+                (w.origPath != null && await File(w.origPath!).exists()
                     ? await File(w.origPath!).readAsBytes()
                     : null);
             if (rawOrig != null && rawOrig.isNotEmpty) {
@@ -1529,25 +1533,48 @@ extension PbControllerTheme on PackBuilderController {
       final dPath = p.join(darkDir.path, safeName);
       final lPath = p.join(lightDir.path, safeName);
 
-      // Bit-for-bit file copy from disk preview cache when present!
-      if (d.hasDiskCacheFiles) {
-        await File(d.darkCachePath!).copy(dPath);
-        await File(d.lightCachePath!).copy(lPath);
-      } else {
-        await File(dPath).writeAsBytes(d.darkBytes, flush: true);
-        await File(lPath).writeAsBytes(d.lightBytes, flush: true);
+      final existingTp = existingCorr?['themePair'] is Map
+          ? Map<String, dynamic>.from(existingCorr!['themePair'] as Map)
+          : null;
+      final keepManualDark = existingTp?['manualDark'] == true;
+      final keepManualLight = existingTp?['manualLight'] == true;
+      if (keepManualDark && keepManualLight) {
+        continue;
       }
-      _evictImage(dPath);
-      _evictImage(lPath);
-      darkVariantByKey[key] = dPath;
-      lightVariantByKey[key] = lPath;
+
+      // Bit-for-bit file copy from disk preview cache when present!
+      // Preserve any side explicitly edited by hand (`manualDark`/`manualLight`).
+      if (!keepManualDark) {
+        if (d.hasDiskCacheFiles) {
+          await File(d.darkCachePath!).copy(dPath);
+        } else {
+          await File(dPath).writeAsBytes(d.darkBytes, flush: true);
+        }
+        _evictImage(dPath);
+        darkVariantByKey[key] = dPath;
+      }
+      if (!keepManualLight) {
+        if (d.hasDiskCacheFiles) {
+          await File(d.lightCachePath!).copy(lPath);
+        } else {
+          await File(lPath).writeAsBytes(d.lightBytes, flush: true);
+        }
+        _evictImage(lPath);
+        lightVariantByKey[key] = lPath;
+      }
       final nextCorr = Map<String, dynamic>.from(existingCorr ?? {});
       if (d.modeOverride != IconThemeTransformMode.auto) {
         nextCorr['themeMode'] = d.modeOverride.name;
       }
       nextCorr['themePair'] = {
-        'darkPath': dPath,
-        'lightPath': lPath,
+        'darkPath': keepManualDark
+            ? (darkVariantByKey[key] ?? existingTp?['darkPath'] ?? dPath)
+            : dPath,
+        'lightPath': keepManualLight
+            ? (lightVariantByKey[key] ?? existingTp?['lightPath'] ?? lPath)
+            : lPath,
+        if (keepManualDark) 'manualDark': true,
+        if (keepManualLight) 'manualLight': true,
         'schemaVersion': kThemePreviewCacheSchemaVersion,
         'sourcePolarity': d.sourceIsDark ? 'dark' : 'light',
         'semanticClass': d.qa.semanticClass.name,

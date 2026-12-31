@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app/models.dart';
 import '../app/preset_names.dart';
+import '../widgets/secondary_dock.dart';
 import '../app/state.dart';
 import '../app/storage.dart';
 import '../app/theme.dart';
@@ -905,22 +906,29 @@ Future<void> openShapeStudio(
       !context.mounted) {
     return;
   }
-  final nav = Navigator.of(context);
-  await shapes.loadLibrary();
-  await nav.push(
-    MaterialPageRoute<void>(
-      builder: (_) => shapes.ShapeStudioPage(
-        initial: l.customShape,
-        presetName: presetDisplayName(st.activePreset),
-        plateDark: l.dark,
-        onApply: (spec) => st.update(() => l.customShape = spec),
-        onSaveNamed: (name, spec) => st.savePresetLucent(
-          name,
-          LucentConfig()
-            ..load(l.toJson())
-            ..customShape = spec,
-        ),
-      ),
+  if (!context.mounted) return;
+  final loadFuture = shapes.loadLibrary();
+  await showCreateToolSheet<void>(
+    context: context,
+    builder: (_) => FutureBuilder<void>(
+      future: loadFuture,
+      builder: (ctx, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return shapes.ShapeStudioPage(
+          initial: l.customShape,
+          presetName: presetDisplayName(st.activePreset),
+          plateDark: l.dark,
+          onApply: (spec) => st.update(() => l.customShape = spec),
+          onSaveNamed: (name, spec) => st.savePresetLucent(
+            name,
+            LucentConfig()
+              ..load(l.toJson())
+              ..customShape = spec,
+          ),
+        );
+      },
     ),
   );
 }

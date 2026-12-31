@@ -19,6 +19,7 @@ import '../widgets/common.dart'
         showMsg;
 import '../widgets/menu_sheet.dart';
 import '../widgets/n_components.dart';
+import '../widgets/secondary_dock.dart';
 import 'shape_geometry.dart';
 
 /// Shape Studio: pick a plate shape, adjust it, see it on one icon or on a
@@ -413,30 +414,36 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
     final (main, fine) = _sliders();
     final tiles = _tiles();
 
+    final isSheet = SecondaryDockScope.isInSheet(context);
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _leave();
       },
       child: Scaffold(
+        backgroundColor: isSheet ? Colors.transparent : null,
         body: SafeArea(
+          top: !isSheet,
+          bottom: !isSheet,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   kPageGutter,
-                  AppSpace.sm,
+                  isSheet ? 0 : AppSpace.sm,
                   kPageGutter,
                   0,
                 ),
                 child: LargeHeader(
                   S.shpTitle,
-                  onBack: () => Navigator.of(context).maybePop(),
+                  onBack: isSheet
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
                 ),
               ),
               SizedBox(
-                height: size.height * 0.35,
+                height: isSheet ? size.height * 0.24 : size.height * 0.35,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
                     kPageGutter,
@@ -449,12 +456,9 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
                       _segmented(t),
                       const SizedBox(height: AppSpace.sm),
                       Expanded(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: t.card,
-                            borderRadius: BorderRadius.circular(AppRadius.lg),
-                          ),
-                          child: Padding(
+                        child: RepaintBoundary(
+                          child: SheetCard(
+                            radius: 20,
                             padding: const EdgeInsets.all(AppSpace.sm),
                             child: _view == _View.icon
                                 ? _iconStage()
@@ -477,11 +481,7 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
                     AppSpace.lg,
                   ),
                   children: [
-                    Text(
-                      S.shpSecShape,
-                      style: TextStyle(fontSize: AppType.label, color: t.text2),
-                    ),
-                    const SizedBox(height: AppSpace.sm),
+                    SheetSectionLabel(S.shpSecShape),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -502,15 +502,16 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpace.lg),
-                    Text(
-                      S.shpSecAdjust,
-                      style: TextStyle(fontSize: AppType.label, color: t.text2),
-                    ),
-                    const SizedBox(height: AppSpace.sm),
-                    NGroupedCard(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.md),
-                      children: main,
+                    SheetSectionLabel(S.shpSecAdjust),
+                    SheetCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.md,
+                        vertical: AppSpace.xs,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: main,
+                      ),
                     ),
                     if (fine.isNotEmpty)
                       Theme(
@@ -697,70 +698,44 @@ class _ShapeStudioPageState extends State<ShapeStudioPage> {
     ],
   );
 
-  /// Reset / apply / more: above the floating dock, so [dock] is its bottom inset.
-  Widget _actionBar(AppTokens t, double dock) => DecoratedBox(
-    decoration: BoxDecoration(color: t.page),
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.sm, kPageGutter, dock),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            S.shpAppliesTo(widget.presetName),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: AppType.label, color: t.text2),
-          ),
-          const SizedBox(height: AppSpace.xs),
-          Row(
-            children: [
-              NSecondaryButton(
-                key: const ValueKey('shape-reset'),
-                label: S.shpReset,
-                onPressed: _dirty ? () => _commit(_opened) : null,
-              ),
-              const SizedBox(width: AppSpace.sm),
-              Expanded(
-                child: NPrimaryButton(
-                  key: const ValueKey('shape-apply'),
-                  label: S.shpApply,
-                  onPressed: _dirty ? _apply : null,
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('shape-more'),
-                tooltip: S.altreAzioni,
-                icon: const Icon(Icons.more_vert_rounded),
-                constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-                onPressed: () async {
-                  final m = await showMenuSheet<_More>(
-                    context,
-                    title: S.shpSaveAs,
-                    rows: (sheet) => [
-                      MenuRow(
-                        key: const ValueKey('shape-save-named'),
-                        icon: Icons.save_outlined,
-                        title: S.shpSaveNamed,
-                        onTap: () => Navigator.of(sheet).pop(_More.save),
-                      ),
-                      MenuRow(
-                        key: const ValueKey('shape-share'),
-                        icon: Icons.ios_share_rounded,
-                        title: S.shpShare,
-                        onTap: () => Navigator.of(sheet).pop(_More.share),
-                      ),
-                    ],
-                  );
-                  if (!context.mounted || m == null) return;
-                  m == _More.save ? _saveNamed() : _share();
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
+  /// Reset / apply / more: shared 3-pill secondary dock above the primary dock.
+  Widget _actionBar(AppTokens t, double dock) => Padding(
+    padding: EdgeInsets.fromLTRB(kPageGutter, AppSpace.xs, kPageGutter, dock),
+    child: SecondaryDock(
+      caption: S.shpAppliesTo(widget.presetName),
+      leadingKey: const ValueKey('shape-reset'),
+      leadingIcon: Icons.restart_alt_rounded,
+      leadingTooltip: S.shpReset,
+      onLeadingTap: _dirty ? () => _commit(_opened) : null,
+      centerKey: const ValueKey('shape-apply'),
+      centerIcon: Icons.check_rounded,
+      centerLabel: S.shpApply,
+      centerActive: _dirty,
+      onCenterTap: _dirty ? _apply : null,
+      moreKey: const ValueKey('shape-more'),
+      moreTooltip: S.altreAzioni,
+      onMoreTap: () async {
+        final m = await showMenuSheet<_More>(
+          context,
+          title: S.shpSaveAs,
+          rows: (sheet) => [
+            MenuRow(
+              key: const ValueKey('shape-save-named'),
+              icon: Icons.save_outlined,
+              title: S.shpSaveNamed,
+              onTap: () => Navigator.of(sheet).pop(_More.save),
+            ),
+            MenuRow(
+              key: const ValueKey('shape-share'),
+              icon: Icons.ios_share_rounded,
+              title: S.shpShare,
+              onTap: () => Navigator.of(sheet).pop(_More.share),
+            ),
+          ],
+        );
+        if (!context.mounted || m == null) return;
+        m == _More.save ? _saveNamed() : _share();
+      },
     ),
   );
 }

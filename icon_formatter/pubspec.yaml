@@ -1,7 +1,7 @@
 name: icon_formatter
 description: "N-Studio: icon composition, translucent styling, AI theming, pack cleanup and Android icon packs."
 publish_to: 'none'
-version: 1.2.0-early.1+14
+version: 1.2.0+15
 
 environment:
   sdk: ^3.13.7
@@ -48,7 +48,6 @@ flutter:
     - assets/iconpack_base.apk
     - assets/iconpack_base_night.apk
     - assets/fonts/OFL.txt
-    - assets/fonts/Doto-OFL.txt
     - assets/models/u2netp.onnx
     - assets/models/U2NET-LICENSE.txt
     - assets/whats_new.md
@@ -64,6 +63,3 @@ flutter:
     - family: InstrumentSerif
       fonts:
         - asset: assets/fonts/InstrumentSerif-Regular.ttf
-    - family: Doto
-      fonts:
-        - asset: assets/fonts/Doto-Variable.ttf

@@ -1,22 +1,6 @@
-# Neuigkeiten in 1.1.0
-- Menüs und Stil: klarere Menükopfzeilen und besser lesbare Zeilen, und der Vorher/Nachher-Vergleich zeigt jedes Bild nur auf seiner Seite.
-- Pack: Vorschau der Icons dunkel oder hell. 
-- Import: Bei einem Icon-Pack kannst du nur die Icons der auf diesem Telefon installierten Apps importieren.
-- Stil: ein neues Designsystem mit echtem Schwarz (AMOLED) im dunklen Design und einheitlicheren Farben in der ganzen App.
-- Willkommen: eine Einführung beim ersten Start erklärt Studio, Pack und die wichtigsten Einstellungen.
-- Optionale Punktmatrix-Schrift (Doto) für Titel und ein Glyphen-Leuchten, beides in den Einstellungen.
-- Entwicklermodus: in den Einstellungen aktivieren, dann erscheinen die erweiterten Optionen.
-- Extras: Smart Dock, Pack-Inspektor, Icon-Vorschläge, Teilen per QR-Code, ein Hintergrundgenerator und der Widget Studio.
-- Extras ist jetzt ein Tab unten, nicht mehr in den Einstellungen. Zwei Knöpfe bringen ganz nach oben und unten in eine Liste.
-- KI-Generator: Icons mit deinem eigenen Gemini-Schlüssel erstellen. Der Schlüssel bleibt auf dem Gerät.
-- .nip-Projekte: speichere deine Arbeit in einer Datei und öffne sie später wieder.
-- Editor des Icon Studio: mehr Kontrolle über jedes Icon, mit sofortiger Vorschau.
-- Farbbereinigung: die Kanten eines Icons verlieren den Farbstich des alten Hintergrunds.
-- Benachrichtigungen und Vibration: dezente Hinweise zum Fortschritt, jede einzeln abschaltbar.
-- Widgets für den Startbildschirm, die den Zustand deines Packs auf einen Blick zeigen.
-- Widget-Tab: eigene Startbildschirm-Widgets mit Text, Formen, Bildern, Pack-Icons und Akku erstellen.
-- Hintergrundgenerator: sechs Stile (Verläufe, Leuchten, Glas, Punktraster), Farben per Hex-Code und eigene gespeicherte Stile.
-- Pack: Die eigene Seite des Packs hat jetzt auch den neuen Look, mit echtem Schwarz im Dunkelmodus, hellem Design, neuer Suche und neuen Filtern.
-- Studio: ein klarer Knopf oben (Alle bereinigen, dann An das Pack senden), der Stil in einer Zeile und das Menü "..." nach Gruppen.
-- Darstellung: die Navigationsleiste unten lässt sich kleiner oder größer stellen, mit Vorschau.
-- Menüs: ein einheitliches Menüblatt in der ganzen App mit klaren Gruppen; der Symbolstil im Studio ist jetzt eine Schaltfläche.
+# Neu in 1.2.0-early.1 (Early GitHub)
+- Angepasste helle Symbole (frühe Version): neue regionsbasierte Engine für helle Varianten mit Verbesserungen bei Tastaturen (`Gboard`), Karten (`Maps`), Markenflächen (`CieID`, `Instagram`) und freigestelltem Text (`ATM`).
+- Pack-Projektexport (`.nip`): direkt in der oberen Karte im Tab Symbole sichtbar, um das gesamte Pack samt Originalen und Anpassungen zu sichern.
+- Klarere Oberfläche und Menüs: Symbole-Menü von 22 auf 11 Einträge ohne Duplikate gekürzt, doppelte untere Pack-Karte entfernt, einheitlicher `.nip`-Dialog, Pack-Prüfungen gebündelt und interaktive Vorher/Nachher-Vorschau.
+- Layout-Korrekturen und Übersetzungen: abgeschnittene Texte bei 360dp sowie in Aussehen/Freistellung/Onboarding behoben, Abstand zur unteren Leiste korrigiert und 35 neue Strings in allen 6 Sprachen (it, en, es, fr, de, pt) übersetzt.
+- Bekannte Restpunkte: `1.2.0-early.1` ist eine Vorabversion zum Drüberinstallieren über `1.1.1` ohne Datenverlust; die finale Version folgt mit höherem `versionCode`. Einige visuelle Restpunkte sind noch in Arbeit (`M.I.C RAMEN` etwas dunkles Gesicht, wärmerer `Instagram`-Verlauf, Quellzuschnitt/-rand bei `Contatti` und `Gboard`).
